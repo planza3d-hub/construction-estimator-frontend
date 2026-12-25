@@ -1,0 +1,420 @@
+{
+ "materials": {
+  "walnut": {
+   "source": "walnut_veneer",
+   "metres": 1.8,
+   "color": "#8a6a51",
+   "normal": true,
+   "rough": true
+  },
+  "oak": {
+   "source": "oak_veneer_01",
+   "metres": 1.83,
+   "color": "#a27f58",
+   "normal": true,
+   "rough": true
+  },
+  "teak": {
+   "source": "teak_veneer",
+   "metres": 1.6,
+   "color": "#b08257",
+   "normal": true,
+   "rough": true
+  },
+  "herringbone": {
+   "source": "herringbone_parquet",
+   "metres": 3.4,
+   "color": "#94714e",
+   "normal": true,
+   "rough": true
+  },
+  "planks": {
+   "source": "laminate_floor_02",
+   "metres": 1.7,
+   "color": "#9c8164",
+   "normal": true,
+   "rough": true
+  },
+  "marble_white": {
+   "source": "acg:Marble012",
+   "metres": 2.4,
+   "color": "#aeafb7",
+   "normal": true,
+   "rough": true
+  },
+  "marble_beige": {
+   "source": "acg:Marble020",
+   "metres": 2.4,
+   "color": "#b4a297",
+   "normal": true,
+   "rough": true
+  },
+  "marble_black": {
+   "source": "acg:Marble016",
+   "metres": 2.4,
+   "color": "#424443",
+   "normal": true,
+   "rough": true
+  },
+  "travertine": {
+   "source": "acg:Travertine009",
+   "metres": 1.8,
+   "color": "#dfccac",
+   "normal": true,
+   "rough": true
+  },
+  "granite": {
+   "source": "acg:Granite002A",
+   "metres": 1.0,
+   "color": "#bab6b1",
+   "normal": true,
+   "rough": true
+  },
+  "texture_paint": {
+   "source": "clay_plaster",
+   "metres": 2.0,
+   "color": "#725a3c",
+   "normal": true,
+   "rough": true
+  },
+  "brick": {
+   "source": "painted_brick",
+   "metres": 1.8,
+   "color": "#7aa0ac",
+   "normal": true,
+   "rough": true
+  },
+  "stone": {
+   "source": "stone_wall_04",
+   "metres": 1.7,
+   "color": "#746c65",
+   "normal": true,
+   "rough": true
+  },
+  "wallpaper": {
+   "source": "acg:Wallpaper001A",
+   "metres": 1.0,
+   "color": "#e0e1dc",
+   "normal": true,
+   "rough": true
+  },
+  "grasscloth": {
+   "source": "hessian_230",
+   "metres": 0.269,
+   "color": "#907b5c",
+   "normal": true,
+   "rough": true
+  },
+  "linen": {
+   "source": "acg:Fabric066",
+   "metres": 0.5,
+   "color": "#8a8779",
+   "normal": true,
+   "rough": true
+  },
+  "weave": {
+   "source": "acg:Fabric061",
+   "metres": 0.3,
+   "color": "#928c86",
+   "normal": true,
+   "rough": true
+  },
+  "boucle": {
+   "source": "acg:Fabric084",
+   "metres": 0.45,
+   "color": "#5c8dbf",
+   "normal": true,
+   "rough": true
+  },
+  "velvet": {
+   "source": "acg:Fabric023",
+   "metres": 0.6,
+   "color": "#2d4357",
+   "normal": true,
+   "rough": true
+  },
+  "leather": {
+   "source": "leather_white",
+   "metres": 0.3,
+   "color": "#969380",
+   "normal": true,
+   "rough": true
+  },
+  "rug": {
+   "source": "acg:Carpet016",
+   "metres": 0.6,
+   "color": "#bcb094",
+   "normal": true,
+   "rough": true
+  }
+ },
+ "models": {
+  "sofa_02": {
+   "size": [
+    1.807,
+    0.709,
+    0.818
+   ],
+   "triangles": 2728,
+   "parts": [
+    "sofa_02_Base",
+    "sofa_02_Seat"
+   ]
+  },
+  "sofa_03": {
+   "size": [
+    2.731,
+    1.118,
+    0.925
+   ],
+   "triangles": 8004,
+   "parts": [
+    "sofa_03"
+   ]
+  },
+  "Sofa_01": {
+   "size": [
+    1.571,
+    0.797,
+    0.658
+   ],
+   "triangles": 4101,
+   "parts": [
+    "Sofa_01"
+   ]
+  },
+  "modern_arm_chair_01": {
+   "size": [
+    0.82,
+    1.023,
+    0.987
+   ],
+   "triangles": 8916,
+   "parts": [
+    "modern_arm_chair_01"
+   ]
+  },
+  "mid_century_lounge_chair": {
+   "size": [
+    1.009,
+    1.169,
+    1.19
+   ],
+   "triangles": 6148,
+   "parts": [
+    "mid_century_lounge_chair"
+   ]
+  },
+  "ArmChair_01": {
+   "size": [
+    0.848,
+    1.065,
+    0.766
+   ],
+   "triangles": 5626,
+   "parts": [
+    "ArmChair_01"
+   ]
+  },
+  "modern_coffee_table_01": {
+   "size": [
+    0.6,
+    0.39,
+    1.202
+   ],
+   "triangles": 4504,
+   "parts": [
+    "modern_coffee_table_01"
+   ]
+  },
+  "modern_coffee_table_02": {
+   "size": [
+    1.199,
+    0.369,
+    1.2
+   ],
+   "triangles": 13645,
+   "parts": [
+    "modern_coffee_table_02"
+   ]
+  },
+  "coffee_table_round_01": {
+   "size": [
+    1.301,
+    0.491,
+    1.301
+   ],
+   "triangles": 4044,
+   "parts": [
+    "coffee_table_round_01"
+   ]
+  },
+  "industrial_coffee_table": {
+   "size": [
+    0.778,
+    0.758,
+    0.638
+   ],
+   "triangles": 41300,
+   "parts": [
+    "industrial_coffee_table"
+   ]
+  },
+  "side_table_01": {
+   "size": [
+    0.55,
+    0.551,
+    0.45
+   ],
+   "triangles": 2756,
+   "parts": [
+    "side_table_01"
+   ]
+  },
+  "modern_wooden_cabinet": {
+   "size": [
+    2.44,
+    0.68,
+    0.684
+   ],
+   "triangles": 24976,
+   "parts": [
+    "modern_wooden_cabinet_body",
+    "modern_wooden_cabinet_door_l",
+    "modern_wooden_cabinet_door_r",
+    "modern_wooden_cabinet_path_l",
+    "modern_wooden_cabinet_path_r"
+   ]
+  },
+  "potted_plant_01": {
+   "size": [
+    0.587,
+    1.336,
+    0.634
+   ],
+   "triangles": 176226,
+   "parts": [
+    "potted_plant_01_stem",
+    "potted_plant_01_pebbles",
+    "potted_plant_01_pot",
+    "potted_plant_01_leaves"
+   ]
+  },
+  "potted_plant_02": {
+   "size": [
+    0.729,
+    0.633,
+    0.757
+   ],
+   "triangles": 69806,
+   "parts": [
+    "potted_plant_02_pot",
+    "potted_plant_02_leaves",
+    "potted_plant_02_dirt"
+   ]
+  },
+  "potted_plant_04": {
+   "size": [
+    0.168,
+    0.267,
+    0.185
+   ],
+   "triangles": 8929,
+   "parts": [
+    "potted_plant_04_ground",
+    "potted_plant_04_dirt",
+    "potted_plant_04_plant",
+    "potted_plant_04_pot"
+   ]
+  },
+  "modern_ceiling_lamp_01": {
+   "size": [
+    0.432,
+    0.952,
+    0.432
+   ],
+   "triangles": 5602,
+   "parts": [
+    "modern_ceiling_lamp_01"
+   ]
+  },
+  "Chandelier_02": {
+   "size": [
+    0.679,
+    0.848,
+    0.619
+   ],
+   "triangles": 21514,
+   "parts": [
+    "Chandelier_02"
+   ]
+  },
+  "ceramic_vase_01": {
+   "size": [
+    0.204,
+    0.4,
+    0.204
+   ],
+   "triangles": 10296,
+   "parts": [
+    "ceramic_vase_01"
+   ]
+  },
+  "ceramic_vase_02": {
+   "size": [
+    0.218,
+    0.309,
+    0.218
+   ],
+   "triangles": 11128,
+   "parts": [
+    "ceramic_vase_02"
+   ]
+  },
+  "throw_pillows_01": {
+   "size": [
+    0.583,
+    0.42,
+    0.45
+   ],
+   "triangles": 6362,
+   "parts": [
+    "throw_pillows_01_pillow02",
+    "throw_pillows_01_pillow01"
+   ]
+  },
+  "hanging_picture_frame_01": {
+   "size": [
+    0.594,
+    0.841,
+    0.016
+   ],
+   "triangles": 2586,
+   "parts": [
+    "hanging_picture_frame_01"
+   ]
+  },
+  "hanging_picture_frame_02": {
+   "size": [
+    0.752,
+    0.5,
+    0.033
+   ],
+   "triangles": 3678,
+   "parts": [
+    "hanging_picture_frame_02"
+   ]
+  },
+  "dining_chair_02": {
+   "size": [
+    0.434,
+    0.973,
+    0.576
+   ],
+   "triangles": 22013,
+   "parts": [
+    "dining_chair_02"
+   ]
+  }
+ }
+}

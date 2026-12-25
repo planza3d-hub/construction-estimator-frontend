@@ -1,0 +1,247 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+/* laptop windows: little height left for panels over the 3D view */
+@custom-variant short (@media (max-height: 760px));
+
+/*
+ * Design tokens. Neutral zinc base, one confident indigo accent,
+ * semantic success / warning / danger / info.
+ */
+:root {
+  --radius: 0.75rem;
+
+  --background: oklch(0.985 0.002 286);
+  --foreground: oklch(0.21 0.006 286);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.21 0.006 286);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.21 0.006 286);
+  --muted: oklch(0.967 0.003 286);
+  --muted-foreground: oklch(0.52 0.014 286);
+  --accent: oklch(0.955 0.006 286);
+  --accent-foreground: oklch(0.21 0.006 286);
+  --border: oklch(0.92 0.004 286);
+  --input: oklch(0.9 0.006 286);
+  --ring: oklch(0.55 0.2 274);
+
+  --primary: oklch(0.47 0.2 274);
+  --primary-foreground: oklch(0.985 0 0);
+  --primary-soft: oklch(0.95 0.03 274);
+  --primary-soft-foreground: oklch(0.42 0.19 274);
+
+  --success: oklch(0.56 0.14 155);
+  --success-soft: oklch(0.95 0.04 155);
+  --success-soft-foreground: oklch(0.4 0.11 155);
+  --warning: oklch(0.74 0.16 70);
+  --warning-soft: oklch(0.96 0.05 85);
+  --warning-soft-foreground: oklch(0.45 0.11 60);
+  --danger: oklch(0.58 0.21 25);
+  --danger-soft: oklch(0.95 0.03 25);
+  --danger-soft-foreground: oklch(0.47 0.18 25);
+  --info: oklch(0.6 0.13 235);
+  --info-soft: oklch(0.95 0.03 235);
+  --info-soft-foreground: oklch(0.43 0.11 240);
+
+  --sidebar: oklch(0.975 0.003 286);
+
+  /* Chart tokens (dataviz reference palette, light). */
+  --chart-surface: #ffffff;
+  --chart-grid: #e7e7e7;
+  --chart-axis: #c2c2c2;
+  --chart-ink: #191919;
+  --chart-ink-2: #666666;
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+
+  /* Plan editor */
+  --plan-bg: oklch(0.99 0.002 250);
+  --plan-ink: #2d3035;
+  --plan-object-opacity: 1;
+  --plan-grid: oklch(0.92 0.01 250);
+  --plan-grid-major: oklch(0.85 0.02 250);
+  --wall-external: oklch(0.32 0.03 265);
+  --wall-internal: oklch(0.5 0.04 265);
+  --wall-partition: oklch(0.68 0.04 265);
+}
+
+.dark {
+  --background: oklch(0.155 0.004 286);
+  --foreground: oklch(0.96 0.002 286);
+  --card: oklch(0.19 0.005 286);
+  --card-foreground: oklch(0.96 0.002 286);
+  --popover: oklch(0.2 0.005 286);
+  --popover-foreground: oklch(0.96 0.002 286);
+  --muted: oklch(0.24 0.006 286);
+  --muted-foreground: oklch(0.7 0.012 286);
+  --accent: oklch(0.26 0.006 286);
+  --accent-foreground: oklch(0.96 0.002 286);
+  --border: oklch(0.28 0.006 286);
+  --input: oklch(0.32 0.008 286);
+  --ring: oklch(0.65 0.17 274);
+
+  --primary: oklch(0.62 0.18 274);
+  --primary-foreground: oklch(0.99 0 0);
+  --primary-soft: oklch(0.3 0.08 274);
+  --primary-soft-foreground: oklch(0.85 0.08 274);
+
+  --success: oklch(0.68 0.15 155);
+  --success-soft: oklch(0.3 0.06 155);
+  --success-soft-foreground: oklch(0.86 0.1 155);
+  --warning: oklch(0.8 0.15 75);
+  --warning-soft: oklch(0.32 0.06 75);
+  --warning-soft-foreground: oklch(0.88 0.11 85);
+  --danger: oklch(0.66 0.2 25);
+  --danger-soft: oklch(0.3 0.08 25);
+  --danger-soft-foreground: oklch(0.85 0.09 25);
+  --info: oklch(0.7 0.12 235);
+  --info-soft: oklch(0.3 0.06 240);
+  --info-soft-foreground: oklch(0.86 0.07 235);
+
+  --sidebar: oklch(0.17 0.004 286);
+
+  --chart-surface: #191919;
+  --chart-grid: #303030;
+  --chart-axis: #474747;
+  --chart-ink: #efefef;
+  --chart-ink-2: #9c9c9c;
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --series-4: #d28e05;
+
+  --plan-bg: oklch(0.17 0.006 260);
+  --plan-ink: #7d8794;
+  --plan-object-opacity: 0.88;
+  --plan-grid: oklch(0.23 0.01 260);
+  --plan-grid-major: oklch(0.3 0.015 260);
+  --wall-external: oklch(0.86 0.02 265);
+  --wall-internal: oklch(0.7 0.03 265);
+  --wall-partition: oklch(0.55 0.03 265);
+}
+
+@theme inline {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  --radius-sm: calc(var(--radius) - 6px);
+  --radius-md: calc(var(--radius) - 4px);
+  --radius-lg: calc(var(--radius) - 2px);
+  --radius-xl: var(--radius);
+  --radius-2xl: calc(var(--radius) + 4px);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-soft-foreground: var(--primary-soft-foreground);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-success-soft-foreground: var(--success-soft-foreground);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-soft-foreground: var(--warning-soft-foreground);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-soft-foreground: var(--danger-soft-foreground);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-info-soft-foreground: var(--info-soft-foreground);
+  --color-sidebar: var(--sidebar);
+
+  --animate-in: enter 160ms ease-out;
+  --animate-shimmer: shimmer 1.6s ease-in-out infinite;
+
+  @keyframes enter {
+    from {
+      opacity: 0;
+      transform: translateY(4px) scale(0.99);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes shimmer {
+    0% {
+      opacity: 0.55;
+    }
+    50% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0.55;
+    }
+  }
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-feature-settings: "cv11", "ss01";
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: color-mix(in oklch, var(--primary) 25%, transparent);
+  }
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@utility blueprint-grid {
+  background-image:
+    linear-gradient(to right, rgb(255 255 255 / 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(255 255 255 / 0.06) 1px, transparent 1px),
+    linear-gradient(to right, rgb(255 255 255 / 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(255 255 255 / 0.03) 1px, transparent 1px);
+  background-size:
+    80px 80px,
+    80px 80px,
+    16px 16px,
+    16px 16px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.cmdk-group [cmdk-group-heading] {
+  padding: 0.5rem 0.75rem 0.25rem;
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted-foreground);
+}

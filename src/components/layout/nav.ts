@@ -1,0 +1,14 @@
+import { Calculator, FolderKanban, LayoutDashboard, BookOpenText, PencilRuler, Settings } from "lucide-react";
+
+export const NAV = [
+  { href: "/", label: "Dashboard", icon: LayoutDashboard, exact: true },
+  { href: "/design", label: "Design studio", icon: PencilRuler },
+  { href: "/projects", label: "Projects", icon: FolderKanban },
+  { href: "/rates", label: "Rates", icon: Calculator },
+  { href: "/norms", label: "Norms", icon: BookOpenText },
+  { href: "/settings", label: "Settings", icon: Settings },
+] as const;
+
+export function isActive(pathname: string, href: string, exact?: boolean): boolean {
+  return exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
+}

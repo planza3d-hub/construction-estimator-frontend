@@ -1,0 +1,239 @@
+"use client";
+import * as React from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { FolderPlus, LayoutGrid, List, Plus, Search, SearchX } from "lucide-react";
+import type { ProjectStatus, ProjectSummary } from "@/lib/types";
+import { PROJECT_STATUSES } from "@/lib/types";
+import { toNumber } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { useOptionLabel, useProjects } from "@/hooks/queries";
+import { canEdit, useAuth } from "@/lib/auth";
+import { PageContainer } from "@/components/layout/page";
+import { PageHeader } from "@/components/common/page-header";
+import { statusLabel } from "@/components/common/status-badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
+import { Segmented } from "@/components/ui/segmented";
+import { useSort } from "@/components/ui/table";
+import { TableSkeleton, Skeleton } from "@/components/ui/skeleton";
+import { EmptyState, ErrorState } from "@/components/ui/states";
+import { CreateProjectDialog } from "@/components/projects/create-project-dialog";
+import { ProjectsTable, type ProjectSortKey } from "@/components/projects/projects-table";
+import { ProjectCard } from "@/components/projects/project-card";
+
+const VIEW_KEY = "ce.projects.view";
+
+function sortVal(p: ProjectSummary, k: ProjectSortKey): string | number {
+  switch (k) {
+    case "name":
+      return p.name.toLowerCase();
+    case "city":
+      return (p.city ?? "").toLowerCase();
+    case "floors":
+      return p.floors ?? -1;
+    case "latest_total":
+      return toNumber(p.latest_total) ?? -1;
+    case "updated_at":
+      return new Date(p.updated_at).getTime();
+  }
+}
+
+export default function ProjectsPage() {
+  const params = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const { user } = useAuth();
+  const projects = useProjects();
+  const label = useOptionLabel();
+  const [query, setQuery] = React.useState("");
+  const [status, setStatus] = React.useState<ProjectStatus | "all">("all");
+  const [city, setCity] = React.useState<string | null>(null);
+  const [viewState, setView] = React.useState<"table" | "grid" | null>(null);
+  const storedView = React.useSyncExternalStore(
+    () => () => {},
+    () => (window.localStorage.getItem(VIEW_KEY) === "grid" ? "grid" : "table"),
+    () => "table" as const,
+  );
+  const view = viewState ?? storedView;
+  const { sort, onSort } = useSort<ProjectSortKey>({ key: "updated_at", dir: "desc" });
+  const createOpen = params.get("new") === "1";
+  const setCreateOpen = (o: boolean) => router.replace(o ? `${pathname}?new=1` : pathname, { scroll: false });
+
+  const all = React.useMemo(() => projects.data ?? [], [projects.data]);
+  const cities = React.useMemo(
+    () =>
+      [...new Set(all.map((p) => p.city).filter((c): c is string => !!c))]
+        .sort()
+        .map((c) => ({ value: c, label: c })),
+    [all],
+  );
+  const counts = React.useMemo(() => {
+    const m: Record<string, number> = { all: all.length };
+    for (const p of all) m[p.status] = (m[p.status] ?? 0) + 1;
+    return m;
+  }, [all]);
+
+  const rows = React.useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const list = all.filter(
+      (p) =>
+        (status === "all" || p.status === status) &&
+        (!city || p.city === city) &&
+        (!q ||
+          p.name.toLowerCase().includes(q) ||
+          (p.client_name ?? "").toLowerCase().includes(q) ||
+          (p.city ?? "").toLowerCase().includes(q)),
+    );
+    if (sort) {
+      const d = sort.dir === "asc" ? 1 : -1;
+      list.sort((a, b) => {
+        const va = sortVal(a, sort.key);
+        const vb = sortVal(b, sort.key);
+        return va < vb ? -d : va > vb ? d : 0;
+      });
+    }
+    return list;
+  }, [all, query, status, city, sort]);
+
+  const filtered = query || status !== "all" || city;
+
+  return (
+    <PageContainer>
+      <PageHeader
+        title="Projects"
+        description="Every building you're estimating, with its latest revision."
+        actions={
+          canEdit(user) && (
+            <Button onClick={() => setCreateOpen(true)}>
+              <Plus /> New project
+            </Button>
+          )
+        }
+      />
+
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+        <div className="relative lg:w-80">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search name, client or city…"
+            className="pl-9"
+            aria-label="Search projects"
+          />
+        </div>
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by status">
+          {(["all", ...PROJECT_STATUSES] as const).map((s) => (
+            <button
+              key={s}
+              type="button"
+              aria-pressed={status === s}
+              onClick={() => setStatus(s)}
+              className={cn(
+                "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                status === s
+                  ? "border-primary/30 bg-primary-soft text-primary-soft-foreground"
+                  : "bg-card text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {s === "all" ? "All" : statusLabel(s)}
+              <span className="tabular opacity-70">{counts[s] ?? 0}</span>
+            </button>
+          ))}
+        </div>
+        <div className="flex items-center gap-2 lg:ml-auto">
+          <Select
+            className="w-44"
+            aria-label="Filter by city"
+            value={city}
+            onChange={setCity}
+            options={cities}
+            allowNone
+            noneLabel="All cities"
+          />
+          <Segmented
+            aria-label="View"
+            value={view}
+            onChange={(v) => {
+              setView(v);
+              window.localStorage.setItem(VIEW_KEY, v);
+            }}
+            options={[
+              { value: "table", label: <span className="sr-only">Table</span>, icon: <List /> },
+              { value: "grid", label: <span className="sr-only">Cards</span>, icon: <LayoutGrid /> },
+            ]}
+          />
+        </div>
+      </div>
+
+      {projects.isPending ? (
+        view === "table" ? (
+          <Card>
+            <TableSkeleton rows={6} cols={6} />
+          </Card>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <Skeleton key={i} className="h-52 rounded-xl" />
+            ))}
+          </div>
+        )
+      ) : projects.isError ? (
+        <Card>
+          <ErrorState error={projects.error} onRetry={() => projects.refetch()} />
+        </Card>
+      ) : all.length === 0 ? (
+        <Card>
+          <EmptyState
+            icon={<FolderPlus />}
+            title="No projects yet"
+            description="Create your first project to capture requirements, draw plans and generate a material-level estimate."
+            action={
+              canEdit(user) && (
+                <Button onClick={() => setCreateOpen(true)}>
+                  <Plus /> Create project
+                </Button>
+              )
+            }
+          />
+        </Card>
+      ) : rows.length === 0 ? (
+        <Card>
+          <EmptyState
+            icon={<SearchX />}
+            title="No projects match"
+            description="Try a different search term or clear the filters."
+            action={
+              filtered && (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setQuery("");
+                    setStatus("all");
+                    setCity(null);
+                  }}
+                >
+                  Clear filters
+                </Button>
+              )
+            }
+          />
+        </Card>
+      ) : view === "table" ? (
+        <Card className="overflow-hidden">
+          <ProjectsTable projects={rows} sort={sort} onSort={onSort} />
+        </Card>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {rows.map((p) => (
+            <ProjectCard key={p.id} project={p} typeLabel={label("property_subtype", p.subtype)} />
+          ))}
+        </div>
+      )}
+
+      <CreateProjectDialog open={createOpen} onOpenChange={setCreateOpen} />
+    </PageContainer>
+  );
+}

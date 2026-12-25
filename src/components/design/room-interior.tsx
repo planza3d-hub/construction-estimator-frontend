@@ -1,0 +1,182 @@
+"use client";
+// Draws the interior design of one room: walls, floor, false ceiling,
+// curtains and lamps. The furniture itself is on the plan (Objects3D).
+import * as React from "react";
+import * as THREE from "three";
+import { useFrame, useThree } from "@react-three/fiber";
+import type { FloorPlan, Room, RoomDesign } from "@/lib/types";
+import { pointInPolygon } from "@/lib/geometry";
+import { centroid, type Box, type Heights } from "@/components/plan3d/model";
+import { libraryBusy, libraryMaterial, mirrorRoom, onLibraryLoad } from "@/components/plan3d/library";
+import { LibraryModel } from "@/components/plan3d/library-model";
+import { Merged } from "@/components/plan3d/merged";
+import { TONE, ceilingPlan, ceilingSurfaces, curtainParts, featureOf, lampSpot, floorGeometry, haloMaterial, roomFaces, wallSurfaces } from "@/components/plan3d/room-surfaces";
+
+/** Height of the camera that photographs a room for its light. */
+const EYE = 1.45;
+const probeAt = (room: Room) => {
+  const c = centroid(room.polygon);
+  return pointInPolygon(c, room.polygon) ? c : room.polygon[0];
+};
+
+export function RoomInterior({ plan, room, design, pieces, z, top, heights }: { z: number; plan: FloorPlan; room: Room; design: RoomDesign; pieces: Box[]; top: number; heights: Heights }) {
+  const model = React.useMemo(() => {
+    const ceiling = ceilingPlan(room, design, top);
+    const walls = wallSurfaces(roomFaces(pieces, room, top), design, featureOf(plan, room, design));
+    const roof = ceilingSurfaces(room, design, ceiling, top);
+    return { parts: [...walls.parts, ...roof.parts, ...curtainParts(plan, room, design, ceiling.low, heights)], halos: [...walls.halos, ...roof.halos], low: ceiling.low };
+  }, [plan, room, design, pieces, top, heights]);
+  const floor = React.useMemo(() => {
+    if (!design.floor) return null;
+    const shared = libraryMaterial(design.floor.material, design.floor.color, { polish: true });
+    return { shared, geometry: floorGeometry(room, design.floor.material, (shared.userData.project as number) ?? 2) };
+  }, [design.floor, room]);
+  // the scanned pictures arrive later, so the mirroring copy is made again then
+  const [loaded, setLoaded] = React.useState(0);
+  React.useEffect(() => onLibraryLoad(() => setLoaded((n) => n + 1)), []);
+  const base = floor?.shared;
+  const mirror = React.useMemo(() => {
+    if (!base || loaded < 0) return null;
+    const xs = room.polygon.map((p) => p.x);
+    const ys = room.polygon.map((p) => p.y);
+    const eye = probeAt(room);
+    return mirrorRoom(base, new THREE.Vector3(Math.min(...xs), z, -Math.max(...ys)), new THREE.Vector3(Math.max(...xs), z + top, -Math.min(...ys)), new THREE.Vector3(eye.x, z + EYE, -eye.y));
+  }, [base, loaded, room, z, top]);
+  const get = useThree((x) => x.get);
+  React.useEffect(() => {
+    // a new kind of floor: its program is built before it is drawn
+    if (mirror) get().scene.userData.prepare = true;
+    return () => mirror?.dispose();
+  }, [mirror, get]);
+  React.useEffect(() => () => model.halos.forEach((g) => g.dispose()), [model]);
+  React.useEffect(() => () => floor?.geometry.dispose(), [floor]);
+  const at = lampSpot(plan, room, probeAt(room));
+  const halo = haloMaterial(TONE[design.light.tone], 1.9);
+  return (
+    <group>
+      <Merged parts={model.parts} />
+      {model.halos.map((g, i) => (
+        <mesh key={i} geometry={g} material={halo} />
+      ))}
+      {floor && (
+        <>
+          <mesh geometry={floor.geometry} material={mirror ?? floor.shared} position={[0, 0.014, 0]} receiveShadow />
+          <Joints room={room} color={design.floor!.color} />
+        </>
+      )}
+      {design.light.fixture !== "none" && (
+        <LibraryModel name={design.light.fixture === "chandelier" ? "Chandelier_02" : "modern_ceiling_lamp_01"} position={[at.x, top - 0.005, -at.y]} height={design.light.fixture === "chandelier" ? 0.72 : 0.8} hang cast={false} />
+      )}
+    </group>
+  );
+}
+
+/** The joint filler seen between stone slabs. */
+function Joints({ room, color }: { room: Room; color: string }) {
+  const geometry = React.useMemo(() => new THREE.ShapeGeometry(new THREE.Shape(room.polygon.map((q) => new THREE.Vector2(q.x, q.y)))), [room]);
+  React.useEffect(() => () => geometry.dispose(), [geometry]);
+  const c = React.useMemo(() => new THREE.Color(color).multiplyScalar(0.55), [color]);
+  return (
+    <mesh geometry={geometry} position={[0, 0.0125, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      <meshStandardMaterial color={c} roughness={0.9} />
+    </mesh>
+  );
+}
+
+/** Draws again when a picture or model has arrived. */
+export function LibraryWatch() {
+  const get = useThree((s) => s.get);
+  React.useEffect(
+    () =>
+      onLibraryLoad(() => {
+        const { gl, scene } = get();
+        gl.shadowMap.needsUpdate = true;
+        scene.userData.redraw = 30;
+        scene.userData.relight = true;
+        scene.userData.prepare = true;
+      }),
+    [get],
+  );
+  return null;
+}
+
+/**
+ * Light that bounces around the room. The room is photographed in all
+ * directions from its middle and that picture lights everything in it, so
+ * walls colour each other, glossy floors mirror the room and hidden strips
+ * really light the ceiling. Taken again only when something changed.
+ */
+export function RoomProbe({ plan, z, top }: { plan: FloorPlan; z: number; top: number }) {
+  const gl = useThree((x) => x.gl);
+  const get = useThree((x) => x.get);
+  const rig = React.useMemo(() => {
+    const target = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+    return { camera: new THREE.CubeCamera(0.05, 400, target), target, pmrem: new THREE.PMREMGenerator(gl) };
+  }, [gl]);
+  // what a white-painted room gives back; without it shaded walls turn sky blue
+  const fill = React.useRef<THREE.HemisphereLight>(null);
+  const state = React.useRef<{ sky: THREE.Texture | null; strength: number; mine: THREE.WebGLRenderTarget | null; room: string; wait: number }>({ sky: null, strength: 0.5, mine: null, room: "", wait: 0 });
+  React.useEffect(() => {
+    const s = state.current;
+    return () => {
+      const { scene } = get();
+      if (s.mine && scene.environment === s.mine.texture) {
+        scene.environment = s.sky;
+        scene.environmentIntensity = s.strength;
+      }
+      s.mine?.dispose();
+      s.mine = null;
+      rig.target.dispose();
+      rig.pmrem.dispose();
+    };
+  }, [rig, get]);
+  // new furniture or finishes
+  React.useEffect(() => {
+    get().scene.userData.relight = true;
+  }, [get, plan, z, top]);
+  useFrame(({ gl, scene, camera }) => {
+    const s = state.current;
+    // the programs for new materials are still being built
+    if (!scene.environment || scene.userData.preparing || scene.userData.prepare !== false) return;
+    if (scene.environment !== s.mine?.texture) {
+      s.sky = scene.environment;
+      s.strength = scene.environmentIntensity;
+      s.wait = Math.max(s.wait, 2);
+    }
+    const p = { x: camera.position.x, y: -camera.position.z };
+    const room = plan.rooms.find((r) => r.polygon.length >= 3 && pointInPolygon(p, r.polygon));
+    if (room && room.id !== s.room) {
+      s.room = room.id;
+      s.wait = 2; // the lamps move first
+    }
+    if (scene.userData.relight) {
+      scene.userData.relight = false;
+      s.wait = Math.max(s.wait, libraryBusy() ? 12 : 3);
+    }
+    if (!s.wait || --s.wait > 0) return;
+    const here = plan.rooms.find((r) => r.id === s.room);
+    if (!here || here.kind === "balcony" || here.kind === "terrace") {
+      scene.environment = s.sky;
+      scene.environmentIntensity = s.strength;
+      scene.userData.redraw = 4;
+      return;
+    }
+    if (fill.current) fill.current.intensity = plan.designs?.some((d) => d.room_id === here.id) ? 0.95 : 0;
+    const at = probeAt(here);
+    rig.camera.position.set(at.x, z + EYE, -at.y);
+    gl.shadowMap.needsUpdate = true;
+    scene.environment = s.sky;
+    scene.environmentIntensity = s.strength * 0.35;
+    // second time with the light of the first: another bounce
+    for (let k = 0; k < 2; k++) {
+      rig.camera.update(gl, scene);
+      const next = rig.pmrem.fromCubemap(rig.target.texture);
+      s.mine?.dispose();
+      s.mine = next;
+      scene.environment = next.texture;
+      scene.environmentIntensity = 1;
+    }
+    scene.userData.redraw = 4;
+  });
+  return <hemisphereLight ref={fill} args={["#fff3e2", "#f3dfc6", 0]} />;
+}
