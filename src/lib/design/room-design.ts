@@ -4,6 +4,8 @@
 import type { DesignFinish, DesignItem, FloorPlan, KitchenDesign, RoomDesign } from "@/lib/types";
 import { pointInPolygon } from "@/lib/geometry";
 import { KITCHEN_DEFAULT, KITCHEN_ITEMS, missingUnits } from "./arrange-kitchen";
+import { tidyCustom, tidyMoves, type CustomJob } from "./arrange-custom";
+import type { StorageJob } from "./arrange-storage";
 import { arrangeDesign } from "./auto-furnish";
 
 export const WALL_MATERIALS: Record<string, string> = {
@@ -85,6 +87,14 @@ export const SPLASH_MATERIALS: Record<string, string> = {
   paint: "Paint",
 };
 
+/** Storage fixed to the wall. */
+export const STORAGE_OPTIONS = {
+  place: { tv: "At the TV", sofa: "At the sofa", bed: "At the bed", wall: "On a free wall" },
+  side: { left: "On the left", right: "On the right", both: "On both sides", above: "Above" },
+  style: { open: "Open boxes", cubes: "Separate cubes", mixed: "Open and closed", closed: "Closed cabinets", boards: "Floating shelves" },
+  size: { small: "Small", medium: "Medium", large: "Large" },
+} as const;
+
 /** The choices of a kitchen besides its colours. */
 export const KITCHEN_OPTIONS = {
   layout: { auto: "Best fit for the room", straight: "One wall", l: "L-shape", parallel: "Two facing walls", u: "U-shape" },
@@ -96,16 +106,16 @@ export const KITCHEN_OPTIONS = {
 } as const;
 
 /** Rooms that share a list of furniture and ready-made looks. */
-export type RoomGroup = "living" | "bedroom" | "entry" | "kitchen";
+export type RoomGroup = "living" | "bedroom" | "entry" | "kitchen" | "other";
 
 export function groupOf(kind: string): RoomGroup | null {
   if (kind === "living" || kind === "hall") return "living";
   if (kind === "bedroom") return "bedroom";
   if (kind === "kitchen") return "kitchen";
   if (kind === "passage" || kind === "lobby" || kind === "utility") return "entry";
-  return null;
+  return kind === "duct" || kind === "lift" || kind === "staircase" ? null : "other";
 }
-export const GROUP_NAME: Record<RoomGroup, string> = { living: "living room", bedroom: "bedroom", entry: "entrance passage", kitchen: "kitchen" };
+export const GROUP_NAME: Record<RoomGroup, string> = { living: "living room", bedroom: "bedroom", entry: "entrance passage", kitchen: "kitchen", other: "room" };
 
 export interface DesignItemInfo {
   name: string;
@@ -120,6 +130,8 @@ export interface DesignItemInfo {
 const SOFT = ["linen", "weave", "boucle", "velvet", "leather"];
 const WOOD = ["walnut", "oak", "teak", "paint"];
 const HARD = ["walnut", "oak", "teak", "paint", "marble_white", "marble_beige", "marble_black", "travertine"];
+/** What wall storage is made of. */
+export const STORAGE_MATERIALS: Record<string, string> = Object.fromEntries(HARD.map((m) => [m, FURNITURE_MATERIALS[m]]));
 const SOFA = { modern: "Modern", soft: "Soft, rounded", classic: "Classic" };
 
 const L: RoomGroup[] = ["living"];
@@ -166,6 +178,40 @@ export interface Look {
 
 /** Ready-made looks: a start without a reference picture. */
 export const LOOKS: Look[] = [
+  {
+    id: "plain-white",
+    name: "Clean and white",
+    room: "other",
+    design: {
+      summary: "Calm white walls, a pale stone floor and a hidden light in the ceiling.",
+      references: [],
+      wall: { material: "paint", color: "#f1ede5" },
+      feature: { place: "none", style: "plain", material: "paint", color: "#f1ede5", centre: null, glow: false },
+      floor: { material: "vitrified", color: "#e4dfd5" },
+      ceiling: { style: "plain", color: "#fcfbf8", glow: false, spots: true },
+      light: { tone: "neutral", fixture: "none" },
+      curtain: { style: "none", color: "#efe9dd" },
+      accent: "#94a187",
+      furniture: [],
+    },
+  },
+  {
+    id: "warm-stone",
+    name: "Warm travertine",
+    room: "other",
+    design: {
+      summary: "Travertine walls and floor in warm, soft light.",
+      references: [],
+      wall: { material: "travertine", color: "#d9c8ad" },
+      feature: { place: "none", style: "plain", material: "travertine", color: "#d9c8ad", centre: null, glow: false },
+      floor: { material: "travertine", color: "#cdbb9f" },
+      ceiling: { style: "plain", color: "#fbf8f2", glow: false, spots: true },
+      light: { tone: "warm", fixture: "none" },
+      curtain: { style: "none", color: "#e6dccb" },
+      accent: "#a5673f",
+      furniture: [],
+    },
+  },
   {
     id: "italian-walnut",
     name: "Italian walnut",
@@ -561,8 +607,15 @@ export function tidyDesign(d: RoomDesign): RoomDesign {
         splash: finish(k.splash, SPLASH_MATERIALS),
       }
     : null;
-  return { ...d, ...(kitchen ? { kitchen } : {}), furniture, feature: stands ? d.feature : { ...d.feature, place: "none" } };
+  const storage = (d.storage ?? []).slice(0, 6).flatMap((s) => {
+    if (kitchen || !(s.place in STORAGE_OPTIONS.place) || (s.place !== "wall" && !(s.place === "bed" ? seen.has("bed") : seen.has(s.place === "tv" ? "tv-unit" : "sofa")))) return [];
+    return [{ ...s, side: known(s.side, STORAGE_OPTIONS.side, "left"), style: known(s.style, STORAGE_OPTIONS.style, "open"), size: known(s.size, STORAGE_OPTIONS.size, "small"), material: HARD.includes(s.material) ? s.material : "walnut" }];
+  });
+  return { ...d, ...(d.custom ? { custom: tidyCustom(d.custom) } : {}), ...(d.moves ? { moves: tidyMoves(d.moves) } : {}), ...(storage.length || d.storage ? { storage } : {}), ...(kitchen ? { kitchen } : {}), furniture, feature: stands ? d.feature : { ...d.feature, place: "none" } };
 }
+
+/** How far each covering stands out from the wall (drawn by room-surfaces.ts). */
+const COVER: Record<string, number> = { plain: 0.009, moulding: 0.03, fluted: 0.036, panels: 0.034, mural: 0.012, arch: 0.008 };
 
 /** Rooms a design can be made for. */
 export const canDesign = (kind: string) => groupOf(kind) !== null;
@@ -593,12 +646,13 @@ const family = (item: string) => (item.startsWith("sofa") ? "sofa" : item.starts
  * stays where it is and takes the new look; the rest is arranged with doors,
  * windows and walking space kept clear. `clear` is the height below the slab.
  */
-export function applyDesign(plan: FloorPlan, design: RoomDesign, clear = 2.7): { plan: FloorPlan; left: string[] } {
+export function applyDesign(plan: FloorPlan, design: RoomDesign, clear = 2.7): { plan: FloorPlan; left: string[]; tight: string[] } {
   const room = plan.rooms.find((r) => r.id === design.room_id);
-  if (!room) return { plan, left: [] };
+  if (!room) return { plan, left: [], tight: [] };
   const base = removeDesign(plan, room.id);
   const todo = design.furniture.flatMap((f) => Array.from({ length: Math.min(f.count, DESIGN_ITEMS[f.item]?.max ?? 1) }, () => f));
   const kitchen = room.kind === "kitchen" ? (design.kitchen ?? KITCHEN_DEFAULT) : null;
+  const job: StorageJob & CustomJob = { moves: design.moves ?? [], custom: design.custom ?? [], ...(design.feature.place !== "none" ? { cover: { kind: design.feature.place === "tv" ? "tv-unit" : design.feature.place, depth: design.feature.centre && design.feature.style !== "arch" ? 0.063 : (COVER[design.feature.style] ?? 0.035) } } : {}), list: design.storage ?? [], niche: design.feature.style === "arch" && design.feature.place === "tv", missed: [], tight: [] };
   const objects = base.objects!.map((o) => {
     if (!pointInPolygon(o, room.polygon)) return o;
     if (kitchen && KITCHEN_ITEMS.has(o.item)) return { ...o, color: kitchen.lower_finish.color, material: kitchen.lower_finish.material, style: "design:kitchen" };
@@ -607,7 +661,7 @@ export function applyDesign(plan: FloorPlan, design: RoomDesign, clear = 2.7): {
     const [f] = todo.splice(k, 1);
     return { ...o, color: f.color, material: f.material, style: `design:${f.style}`, second: f.second ?? null };
   });
-  const added = arrangeDesign({ ...base, objects }, room, todo, design.ceiling.style === "plain" ? clear : clear - 0.17, kitchen).map((o, i) => ({ ...o, id: `${mark(room.id)}${i}` }));
+  const added = arrangeDesign({ ...base, objects }, room, todo, design.ceiling.style === "plain" ? clear : clear - 0.17, kitchen, job).map((o, i) => ({ ...o, id: `${mark(room.id)}${i}` }));
   const got = [...added];
   const left = todo
     .filter((f) => {
@@ -618,7 +672,9 @@ export function applyDesign(plan: FloorPlan, design: RoomDesign, clear = 2.7): {
     })
     .map((f) => DESIGN_ITEMS[f.item]?.name ?? f.item);
   if (kitchen) left.push(...missingUnits(kitchen, [...objects.filter((o) => pointInPolygon(o, room.polygon)), ...added]));
-  return { plan: { ...base, objects: [...objects, ...added], designs: [...base.designs!, design] }, left };
+  // asked for by name, it is named once
+  left.push(...new Set(job.missed));
+  return { plan: { ...base, objects: [...objects, ...added], designs: [...base.designs!, design] }, left, tight: job.tight };
 }
 
 export const styleOf = (style: string | null | undefined) => (style?.startsWith("design:") ? style.slice(7) : null);

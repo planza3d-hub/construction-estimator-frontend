@@ -1,10 +1,13 @@
 // Sample furniture for rooms the user has not furnished, so an imported plan
 // can be walked through as a home instead of empty boxes. It is only shown in
 // the walkthrough: it is never saved to the plan and never reaches the BOQ.
-import type { DesignItem, FloorPlan, KitchenDesign, PlacedObject, Point, Room } from "@/lib/types";
+import type { CustomPiece, DesignItem, FloorPlan, KitchenDesign, PlacedObject, Point, Room } from "@/lib/types";
 import { dist, pointInPolygon, polygonArea, projectOnSegment, signedArea, wallLength } from "@/lib/geometry";
 import { KITCHEN_DEFAULT, arrangeKitchen } from "./arrange-kitchen";
+import { movePieces, placeCustom, type CustomJob } from "./arrange-custom";
+import { hangOnFreeWall, hangStorage, type StorageJob } from "./arrange-storage";
 import { catalogItem } from "./catalog";
+import { DESIGN_ITEMS } from "./room-design";
 
 export interface Edge {
   a: Point;
@@ -22,7 +25,7 @@ interface Spot {
   along: number;
 }
 
-type Rect = Pick<PlacedObject, "x" | "y" | "rotation" | "width" | "depth">;
+export type Rect = Pick<PlacedObject, "x" | "y" | "rotation" | "width" | "depth">;
 
 const corner = (r: Rect, lx: number, ly: number): Point => {
   const a = (r.rotation * Math.PI) / 180;
@@ -54,6 +57,9 @@ export class Furnisher {
   readonly placed: PlacedObject[] = [];
   readonly edges: Edge[];
   private keepFree: Rect[] = [];
+  /** Wishes may stand in the swing of a door when there is no other place, but never in the doorway. */
+  tight = false;
+  private doorways: Rect[] = [];
   private doors: Point[] = [];
   private windows: { p: Point; half: number; sill: number; head: number }[] = [];
   readonly poly: Point[];
@@ -94,6 +100,7 @@ export class Furnisher {
       // the swing of a door leaf, or room to step through an opening
       const deep = o.kind === "door" ? Math.max(0.85, o.width + 0.1) : 0.8;
       this.keepFree.push({ ...c, rotation, width: o.width + 0.15, depth: w.thickness + 2 * deep });
+      this.doorways.push({ ...c, rotation, width: o.width - 0.04, depth: w.thickness + 0.3 });
       for (const s of [-1, 1]) {
         const q = { x: c.x - u.y * s * (w.thickness / 2 + 0.4), y: c.y + u.x * s * (w.thickness / 2 + 0.4) };
         if (pointInPolygon(q, this.poly)) this.doors.push(q);
@@ -181,7 +188,7 @@ export class Furnisher {
     if (!c) return null;
     const o: PlacedObject = { id: `sample-${this.room.id}-${this.placed.length}`, item, x: at.x, y: at.y, rotation: at.rotation, width: size.width ?? c.w, depth: size.depth ?? c.d, height: size.height ?? c.h, elevation: size.elevation ?? c.elev ?? 0 };
     this.placed.push(o);
-    if ((o.elevation ?? 0) < 1.2 && (o.height ?? 0) >= 0.3 && !this.passable()) {
+    if ((o.elevation ?? 0) < 1.2 && (o.height ?? 0) >= 0.3 && !this.tight && !this.passable()) {
       this.placed.pop();
       return null;
     }
@@ -206,6 +213,40 @@ export class Furnisher {
       return Math.abs(v.x * -u.y + v.y * u.x) < 0.6 && Math.abs(v.x * u.x + v.y * u.y) < q.half + w / 2;
     });
   }
+
+  /** Whether something can hang here between two heights: on the wall, clear of doors, windows and other pieces. */
+  hangs(r: Rect, z0: number, z1: number, beside?: PlacedObject): boolean {
+    const a = (r.rotation * Math.PI) / 180;
+    const u = { x: Math.cos(a), y: Math.sin(a) };
+    return (
+      samples({ ...r, width: r.width - 0.02, depth: r.depth - 0.03 }).every((p) => pointInPolygon(p, this.poly)) &&
+      !(this.tight ? this.doorways : this.keepFree).some((k) => overlap(k, r)) &&
+      !this.windows.some((w) => {
+        const v = { x: w.p.x - r.x, y: w.p.y - r.y };
+        return Math.abs(v.x * -u.y + v.y * u.x) < 0.6 && Math.abs(v.x * u.x + v.y * u.y) < w.half + r.width / 2 && w.sill < z1 && w.head > z0;
+      }) &&
+      !this.placed.some((o) => {
+        const from = o.elevation ?? catalogItem(o.item)?.elev ?? 0;
+        return o !== beside && from < z1 - 0.01 && from + (o.height ?? catalogItem(o.item)?.h ?? 1) > z0 + 0.01 && overlap(o, r);
+      })
+    );
+  }
+
+  /** Whether a piece can be here between two heights; only what hangs on the wall minds the windows. */
+  clearAt(r: Rect, z0: number, z1: number, wall: boolean, beside?: PlacedObject): boolean {
+    if (wall && z0 < 2.05) return this.hangs(r, z0, z1, beside);
+    return (
+      samples({ ...r, width: r.width - 0.02, depth: Math.max(0.002, r.depth - 0.03) }).every((p) => pointInPolygon(p, this.poly)) &&
+      (z0 >= 2.05 || !(this.tight ? this.doorways : this.keepFree).some((k) => overlap(k, r))) &&
+      !this.placed.some((o) => {
+        const from = o.elevation ?? catalogItem(o.item)?.elev ?? 0;
+        const to = from + (o.height ?? catalogItem(o.item)?.h ?? 1);
+        return o !== beside && to > 0.05 && from < z1 - 0.01 && to > z0 + 0.01 && overlap(o, r);
+      })
+    );
+  }
+
+  canPass = () => this.passable();
 
   /** Places against a wall (back to the wall) where item w × d fits, best score first. */
   spots(w: number, d: number, tall = false): Spot[] {
@@ -336,6 +377,57 @@ function bath(f: Furnisher, room: Room) {
   if (polygonArea(room.polygon) > 2.6 && !/powder|wc/i.test(room.name)) f.wall("shower", (s) => inCorner(s) * 2 + f.doorDistance(s), { width: 0.85, depth: 0.85, tall: false });
 }
 
+/** The usual furniture of a kind of room. */
+function furnishAs(f: Furnisher, room: Room) {
+  switch (room.kind) {
+    case "living":
+    case "hall":
+      living(f, room);
+      break;
+    case "dining":
+      dining(f, room);
+      break;
+    case "bedroom":
+      bedroom(f, room);
+      break;
+    case "kitchen":
+      arrangeKitchen(f, KITCHEN_DEFAULT, 2.7, [], (o) => o);
+      break;
+    case "toilet":
+    case "bathroom":
+      bath(f, room);
+      break;
+    case "study":
+      if (f.wall("study-desk", (s) => Math.min(2, f.doorDistance(s)))) f.wall("bookshelf", (s) => inCorner(s), { tall: true });
+      break;
+    case "pooja":
+      f.wall("pooja-unit", (s) => middle(s) + f.doorDistance(s), { tall: true });
+      break;
+    case "utility":
+      f.wall("washing-machine", (s) => inCorner(s) + f.doorDistance(s) * 0.2);
+      break;
+    case "balcony":
+    case "verandah":
+    case "terrace":
+      for (let i = 0; i < 2; i++) f.wall("potted-plant", (s) => inCorner(s) * 3 + (f.placed[0] ? Math.min(3, dist(f.placed[0], s)) : 0), { width: 0.4, depth: 0.4, tall: false });
+      break;
+  }
+}
+
+/** The usual pieces of a bathroom, dining or other room, as wishes that can be changed one by one. */
+export function usualPieces(plan: FloorPlan, room: Room): CustomPiece[] {
+  if ((plan.objects ?? []).some((o) => pointInPolygon(o, room.polygon))) return [];
+  const f = new Furnisher(room, plan);
+  furnishAs(f, room);
+  const x0 = Math.min(...room.polygon.map((p) => p.x));
+  const y0 = Math.min(...room.polygon.map((p) => p.y));
+  return f.placed.map((o, i) => ({
+    name: `${catalogItem(o.item)?.name ?? o.item}${f.placed.findIndex((x) => x.item === o.item) < i ? ` ${i + 1}` : ""}`,
+    near: "room", x: o.x - x0, y: o.y - y0, turn: o.rotation, mount: "floor" as const, elevation: o.elevation ?? 0,
+    width: o.width, depth: o.depth, height: o.height ?? 0, model: o.item, material: "paint", color: catalogItem(o.item)?.color ?? "#e9e4da", parts: [],
+  }));
+}
+
 /** Sample furniture for every room of the plan that has none of its own. */
 export function sampleFurniture(plan: FloorPlan): PlacedObject[] {
   const out: PlacedObject[] = [];
@@ -343,39 +435,7 @@ export function sampleFurniture(plan: FloorPlan): PlacedObject[] {
     if (room.polygon.length < 3) continue;
     if ((plan.objects ?? []).some((o) => pointInPolygon(o, room.polygon))) continue;
     const f = new Furnisher(room, plan);
-    switch (room.kind) {
-      case "living":
-      case "hall":
-        living(f, room);
-        break;
-      case "dining":
-        dining(f, room);
-        break;
-      case "bedroom":
-        bedroom(f, room);
-        break;
-      case "kitchen":
-        arrangeKitchen(f, KITCHEN_DEFAULT, 2.7, [], (o) => o);
-        break;
-      case "toilet":
-      case "bathroom":
-        bath(f, room);
-        break;
-      case "study":
-        if (f.wall("study-desk", (s) => Math.min(2, f.doorDistance(s)))) f.wall("bookshelf", (s) => inCorner(s), { tall: true });
-        break;
-      case "pooja":
-        f.wall("pooja-unit", (s) => middle(s) + f.doorDistance(s), { tall: true });
-        break;
-      case "utility":
-        f.wall("washing-machine", (s) => inCorner(s) + f.doorDistance(s) * 0.2);
-        break;
-      case "balcony":
-      case "verandah":
-      case "terrace":
-        for (let i = 0; i < 2; i++) f.wall("potted-plant", (s) => inCorner(s) * 3 + (f.placed[0] ? Math.min(3, dist(f.placed[0], s)) : 0), { width: 0.4, depth: 0.4, tall: false });
-        break;
-    }
+    furnishAs(f, room);
     out.push(...f.placed);
   }
   return out;
@@ -384,7 +444,7 @@ export function sampleFurniture(plan: FloorPlan): PlacedObject[] {
 type Dress = (o: PlacedObject | null, i: DesignItem | undefined) => PlacedObject | null;
 
 /** Bed on the best wall, then wardrobe, dressing unit and shelf side by side. */
-function arrangeBedroom(f: Furnisher, room: Room, items: DesignItem[], clear: number, dress: Dress) {
+function arrangeBedroom(f: Furnisher, room: Room, items: DesignItem[], clear: number, dress: Dress, job: (StorageJob & CustomJob) | undefined, early: () => void) {
   const has = (id: string) => items.find((i) => i.item === id);
   const free = (s: Spot, w: number) => wallFree(f, s, w);
   const wanted = items.find((i) => i.item.startsWith("bed-"));
@@ -399,6 +459,9 @@ function arrangeBedroom(f: Furnisher, room: Room, items: DesignItem[], clear: nu
     }
   }
   if (bed) bed.height = Math.max(1, bed.height ?? 1);
+  early();
+  hangStorage(f, room, job, "bed", bed, clear);
+  const aboveBed = f.placed.some((o) => o.item === "wall-storage" && job?.list.some((s) => s.place === "bed" && s.side === "above"));
   // the built-in wall: the shelf next to the door, the dressing unit at the quiet end
   const wardrobe = f.placed.some((o) => o.item === "wardrobe") ? undefined : has("wardrobe");
   const niche = has("dresser")?.style === "niche" && !f.placed.some((o) => o.item === "dresser") ? has("dresser") : undefined;
@@ -447,17 +510,17 @@ function arrangeBedroom(f: Furnisher, room: Room, items: DesignItem[], clear: nu
     let tables = items.filter((i) => i.item === "nightstand").length;
     for (const side of [-1, 1]) {
       const p = at(side * (bed.width / 2 + 0.25), head + 0.2);
-      if (tables && f.fits({ ...p, width: 0.45, depth: 0.38 }) && dress(f.put("nightstand", p, { width: 0.45, depth: 0.38, height: 0.8 }), has("nightstand"))) tables--;
+      if (tables && f.clearAt({ ...p, width: 0.45, depth: 0.38 }, 0, 0.8, false) && dress(f.put("nightstand", p, { width: 0.45, depth: 0.38, height: 0.8 }), has("nightstand"))) tables--;
     }
     let lights = items.filter((i) => i.item === "wall-light").length;
     const reach = bed.width / 2 + (wanted?.style === "cane" ? -0.23 : 0.22);
     for (const side of [-1, 1]) {
       const p = at(side * reach, head + 0.02);
-      if (lights && pointInPolygon(at(side * (reach + 0.1), head + 0.1), room.polygon) && f.solidBehind(at(side * reach, head - 0.02), u, 0.2) && dress(f.put("wall-light", p, { width: 0.14, depth: 0.08, height: 0.5, elevation: 1.4 }), has("wall-light"))) lights--;
+      if (lights && f.hangs({ ...p, width: 0.14, depth: 0.08 }, 1.4, 1.9) && pointInPolygon(at(side * (reach + 0.1), head + 0.1), room.polygon) && f.solidBehind(at(side * reach, head - 0.02), u, 0.2) && dress(f.put("wall-light", p, { width: 0.14, depth: 0.08, height: 0.5, elevation: 1.4 }), has("wall-light"))) lights--;
     }
     const art = has("wall-art");
     // a mural needs no picture on it; hang it on another wall
-    if (art?.style === "leaf" && f.solidBehind(at(0, head - 0.02), u, 0.7)) dress(f.put("wall-art", at(0, head + 0.012), { width: 0.62, depth: 0.035, height: 0.92, elevation: 1.38 }), art);
+    if (art?.style === "leaf" && !aboveBed && f.solidBehind(at(0, head - 0.02), u, 0.7)) dress(f.put("wall-art", at(0, head + 0.012), { width: 0.62, depth: 0.035, height: 0.92, elevation: 1.38 }), art);
     else if (art) {
       const o = f.wall("wall-art", (s) => (free(s, 0.7) ? 4 : 0) + middle(s) * 0.3, { width: 0.7, depth: 0.04, tall: true });
       if (o) Object.assign(o, { height: 0.9, elevation: 1.2 });
@@ -529,7 +592,7 @@ function tvWallFirst(f: Furnisher, room: Room, clear: number, sizes: [string, nu
 }
 
 /** Furniture of a room design. Items that do not fit are left out. */
-export function arrangeDesign(plan: FloorPlan, room: Room, items: DesignItem[], clear = 2.6, fitted?: KitchenDesign | null): PlacedObject[] {
+export function arrangeDesign(plan: FloorPlan, room: Room, items: DesignItem[], clear = 2.6, fitted?: KitchenDesign | null, job?: StorageJob & CustomJob): PlacedObject[] {
   const f = new Furnisher(room, plan);
   for (const o of plan.objects ?? []) if (pointInPolygon(o, room.polygon)) f.placed.push(o);
   const kept = f.placed.length;
@@ -546,19 +609,46 @@ export function arrangeDesign(plan: FloorPlan, room: Room, items: DesignItem[], 
     const p = { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2, rotation: 15 };
     if (pointInPolygon(p, room.polygon)) dress(f.put("ceiling-fan", p, { elevation: Math.max(2.3, clear - 0.36) }), fan);
   };
+  const made = (o: PlacedObject, c: CustomPiece) => {
+    const known = c.model ? DESIGN_ITEMS[c.model] : null;
+    Object.assign(o, c.model ? { color: c.color, ...(known ? { material: known.materials.includes(c.material) ? c.material : known.materials[0], style: `design:${Object.keys(known.styles)[0]}` } : {}) } : { parts: c.parts, color: c.color, material: c.material, style: "design:made" });
+  };
+  /** Wishes for main pieces come first; the rest is arranged around them. */
+  const early = () => {
+    movePieces(f, room, job, kept, true, () => null);
+    placeCustom(f, room, job, clear, false, made);
+  };
+  const bring = (item: string): PlacedObject | null => {
+    const [i, c] = [has(item), catalogItem(item)];
+    if (!i || !c) return null;
+    const small = item === "wall-light" ? { width: 0.14, depth: 0.08, height: 0.5, elevation: 1.4 } : { width: c.w, depth: c.d, height: c.h, elevation: c.elev ?? 0 };
+    const o: PlacedObject = { id: "", item, x: NaN, y: NaN, rotation: 0, ...small };
+    f.placed.push(o);
+    return dress(o, i);
+  };
+  const finish = () => {
+    movePieces(f, room, job, kept, false, bring);
+    placeCustom(f, room, job, clear, true, made);
+  };
   if (room.kind === "kitchen") {
     arrangeKitchen(f, fitted ?? KITCHEN_DEFAULT, clear, items, dress);
+    finish();
     return f.placed.slice(kept);
   }
   if (room.kind !== "living" && room.kind !== "hall") {
-    if (room.kind === "bedroom") arrangeBedroom(f, room, items, clear, dress);
-    else arrangeEntry(f, items, dress);
+    if (room.kind === "bedroom") arrangeBedroom(f, room, items, clear, dress, job, early);
+    else {
+      early();
+      arrangeEntry(f, items, dress);
+    }
     for (const i of items.filter((x) => x.item === "potted-plant")) {
       const o = f.wall("potted-plant", (s) => inCorner(s) * 3 + Math.min(1.5, f.doorDistance(s)), { width: 0.45, depth: 0.45, tall: false });
       if (o && i.style === "palm") o.height = 1.5;
       dress(o, i);
     }
+    hangOnFreeWall(f, job, clear);
     hangFan();
+    finish();
     return f.placed.slice(kept);
   }
   const wanted = items.find((i) => i.item.startsWith("sofa"));
@@ -599,6 +689,10 @@ export function arrangeDesign(plan: FloorPlan, room: Room, items: DesignItem[], 
     };
     tv = dress(f.wall("tv-unit", seen, { width: 1.8, depth: 0.4 }), has("tv-unit"));
   }
+  early();
+  hangStorage(f, room, job, "tv", tv, clear);
+  hangStorage(f, room, job, "sofa", sofa, clear);
+  const aboveSofa = job?.list.some((s) => s.place === "sofa" && s.side === "above") && f.placed.some((o) => o.item === "wall-storage");
   if (sofa) {
     const n = front(sofa);
     const u = { x: -n.y, y: n.x };
@@ -660,7 +754,7 @@ export function arrangeDesign(plan: FloorPlan, room: Room, items: DesignItem[], 
           if (o) Object.assign(o, { height: width * 0.62, elevation: 1.2 });
           if (dress(o, art)) break;
         }
-      } else if (f.solidBehind(back, u, w)) dress(f.put("wall-art", back, { width: w, depth: 0.04, height: w * 0.62, elevation: 1.2 }), art);
+      } else if (!aboveSofa && f.solidBehind(back, u, w)) dress(f.put("wall-art", back, { width: w, depth: 0.04, height: w * 0.62, elevation: 1.2 }), art);
     }
   }
   for (const i of items.filter((x) => x.item === "potted-plant")) {
@@ -681,7 +775,9 @@ export function arrangeDesign(plan: FloorPlan, room: Room, items: DesignItem[], 
       const p = { x: sofa.x + Math.cos(a) * side * 0.9 + n.x * 1.9, y: sofa.y + Math.sin(a) * side * 0.9 + n.y * 1.9, rotation: 0 };
       if (poufs && f.fits({ ...p, width: 0.46, depth: 0.46 }) && dress(f.put("pouf", p, { width: 0.46, depth: 0.46, height: 0.43 }), has("pouf"))) poufs--;
     }
+  hangOnFreeWall(f, job, clear);
   hangFan();
+  finish();
   return f.placed.slice(kept);
 }
 

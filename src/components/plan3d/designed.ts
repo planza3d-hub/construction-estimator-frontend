@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { PlacedObject } from "@/lib/types";
+import { screenOf } from "@/lib/design/arrange-storage";
 import { styleOf } from "@/lib/design/room-design";
 import { glowMaterial, libraryMaterial } from "./library";
 import { placeMatrix, type MeshPart } from "./merge";
@@ -296,14 +297,15 @@ export function designedParts(o: PlacedObject, accent = "#a5673f", kitchen?: Kit
         tvWall(put, o, w, d, Math.max(2.2, h), screen);
         break;
       }
-      const set = (tw: number, low: number) => {
-        const ty = Math.max(1.12, low + (tw * 0.565) / 2);
+      const set = () => {
+        const { w: tw, bottom } = screenOf(style, w);
+        const ty = bottom + (tw * 0.565) / 2;
         put(roundedBox(tw, tw * 0.565, 0.03, 0.006), black, [0, ty, -d / 2 + 0.065]);
         put(roundedBox(tw - 0.012, tw * 0.565 - 0.012, 0.004, 0.001), screen, [0, ty, -d / 2 + 0.082]);
       };
       if (style === "capsule") {
         const top = capsule(put, o, w, d, m);
-        set(Math.min(1.24, w * 0.6), top + 0.22);
+        set();
         // two small pots at one end
         for (const [x, z, r, k] of [[-w / 2 + 0.34, 0.05, 0.062, 0.2], [-w / 2 + 0.49, -0.03, 0.07, 0.6]]) {
           put(lathe([[0, 0], [r * 0.74, 0], [r * 0.98, r * 1.7], [r, r * 1.75], [r, r * 1.9], [r * 0.9, r * 1.9], [r * 0.88, r * 1.7], [0, r * 1.7]], 32), black, [x, top, z]);
@@ -323,7 +325,7 @@ export function designedParts(o: PlacedObject, accent = "#a5673f", kitchen?: Kit
       if (floating) put(roundedBox(w - 0.2, 0.012, 0.02, 0.003), glowMaterial("#ffd9a3", 5), [0, y0 - 0.008, -d / 2 + 0.12], undefined, false);
       else for (const x of [-w / 2 + 0.1, w / 2 - 0.1]) for (const z of [-d / 2 + 0.08, d / 2 - 0.08]) put(rod(0.014, y0), brass, [x, 0, z]);
       // television on the wall
-      set(Math.min(1.45, w * 0.78), y0 + bh + 0.2);
+      set();
       const top = y0 + bh + 0.02;
       put(lathe([[0, 0], [0.05, 0], [0.085, 0.07], [0.075, 0.17], [0.032, 0.25], [0.036, 0.29], [0.028, 0.29], [0.024, 0.25], [0, 0.24]]), libraryMaterial("travertine", "#d9cfbf"), [-w / 2 + 0.17, top, 0]);
       books(put, w / 2 - 0.33, top, 0, 0.2, 2, ["#d9d0c2", shade(accent, 0.8), "#3c3a38", "#b9ab97"]);

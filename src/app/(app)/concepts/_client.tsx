@@ -103,7 +103,7 @@ function Rooms({ projectId }: { projectId: string }) {
   if (!rooms.length)
     return (
       <div className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
-        <p>This home has no kitchen, living room, bedroom or passage marked on its plan yet.</p>
+        <p>This home has no rooms marked on its plan yet.</p>
         <Button asChild variant="outline" className="mt-3">
           <Link href={`/design/${projectId}`}>Mark the rooms in 2D</Link>
         </Button>

@@ -1079,7 +1079,7 @@ export function RoomLights({ storey, slab }: { storey: Storey; slab: number }) {
           const off = fan ? Math.max(0.95, Math.max(w, h) * 0.24) : 0;
           const at = w >= h ? { x: c.x + off, y: c.y } : { x: c.x, y: c.y + off };
           const design = designOf(storey.plan, r.id);
-          return { id: r.id, c, at: pointInPolygon(at, r.polygon) ? at : c, power: Math.min(15, 4 + area * 0.55), polygon: r.polygon, spots: design ? washSpots(storey.plan, r, design, storey.z, storey.ftf - slab) : [], tone: design ? LAMP[design.light.tone] : "#fff1e2", design, disc: !design || (!design.ceiling.spots && design.light.fixture === "none") };
+          return { id: r.id, c, at: pointInPolygon(at, r.polygon) ? at : c, power: Math.min(15, 4 + area * 0.55) * ({ dim: 0.5, normal: 1, bright: 1.7 }[design?.light.level ?? "normal"] ?? 1), polygon: r.polygon, spots: design ? washSpots(storey.plan, r, design, storey.z, storey.ftf - slab) : [], tone: design ? LAMP[design.light.tone] : "#fff1e2", design, disc: !design || (!design.ceiling.spots && design.light.fixture === "none") };
         }),
     [storey, slab],
   );

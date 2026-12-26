@@ -11,8 +11,11 @@ import type { FloorPlan, ProjectIntake, RoomDesign } from "@/lib/types";
 import { api, errorMessage } from "@/lib/api";
 import { canEdit, useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
-import { polygonArea } from "@/lib/geometry";
+import { pointInPolygon, polygonArea } from "@/lib/geometry";
 import { GROUP_NAME, type Look, LOOKS, type RoomGroup, applyDesign, canDesign, designOf, groupOf, removeDesign, tidyDesign } from "@/lib/design/room-design";
+import { usualPieces } from "@/lib/design/auto-furnish";
+import { changedPiece, sketchOf } from "@/lib/design/arrange-custom";
+import { yawOf } from "./walk-nav";
 import { VIDEO, photo, picture, videoFrames, type ReferencePicture } from "@/lib/design/reference-pictures";
 import { firstLook, readWish } from "@/lib/design/wish-reader";
 import { Button } from "@/components/ui/button";
@@ -70,6 +73,10 @@ const EXAMPLES: Record<RoomGroup, { first: string[]; next: string[] }> = {
     first: ["Welcoming entrance with a shoe cabinet", "White brick entrance", "Entrance in teak"],
     next: ["Light grey walls", "Marble floor", "Add a plant"],
   },
+  other: {
+    first: ["Light and simple, easy to clean", "Warm stone with soft light", "Dark and elegant"],
+    next: ["Lighter walls", "Marble floor", "Warm light"],
+  },
 };
 
 const lookColours = (d: Look["design"]) =>
@@ -92,7 +99,7 @@ async function small(url: string, width: number, type = "image/jpeg"): Promise<{
 
 function Bubble({ v, last, busy, onIdea, onCompare }: { v: Version; last: boolean; busy: boolean; onIdea: (t: string) => void; onCompare?: () => void }) {
   return (
-    <div className="space-y-2">
+    <div className="space-y-2" data-answer>
       {(v.asked || v.pictures.length > 0) && (
         <div className="ml-8 rounded-xl rounded-br-sm bg-primary-soft px-3 py-2 text-primary-soft-foreground">
           {v.pictures.length > 0 && (
@@ -113,8 +120,8 @@ function Bubble({ v, last, busy, onIdea, onCompare }: { v: Version; last: boolea
           </p>
         ))}
         {v.missed.map((c, i) => (
-          <p key={i} className="flex gap-1.5 text-muted-foreground">
-            <Info className="mt-0.5 size-3.5 shrink-0" /> {c}
+          <p key={i} className="flex gap-1.5 rounded-md bg-muted px-2 py-1.5">
+            <Info className="mt-0.5 size-3.5 shrink-0 text-warning" /> {c}
           </p>
         ))}
         {last && onCompare && (
@@ -225,7 +232,13 @@ export function DesignPanel({
     retry: false,
   });
 
-  const bottom = () => setTimeout(() => stream.current?.scrollTo({ top: stream.current.scrollHeight, behavior: "smooth" }), 60);
+  /** Brings the newest request and its answer into sight. */
+  const bottom = () =>
+    setTimeout(() => {
+      const s = stream.current;
+      const last = [...(s?.querySelectorAll<HTMLElement>("[data-answer]") ?? [])].at(-1);
+      if (s && last) s.scrollBy({ top: last.getBoundingClientRect().top - s.getBoundingClientRect().top - 8, behavior: "smooth" });
+    }, 60);
 
   const addFiles = async (files: FileList | File[]) => {
     const list = [...files];
@@ -263,23 +276,52 @@ export function DesignPanel({
     }, tries ? 700 : 2600);
   };
 
+  const shown = shownPlans.find((p) => p.id === plan.id) ?? plan;
+  /** Turns to what the request changed, unless it is in sight already. */
+  const lookAt = (next: RoomDesign, after: FloorPlan) => {
+    const o = room && changedPiece(shown, after, room, design, next);
+    const pose = nav.pose;
+    if (!o || !pose) return;
+    const d = { x: o.x - pose.p.x, y: o.y - pose.p.y };
+    const L = Math.hypot(d.x, d.y) || 1;
+    const ahead = (-Math.sin(pose.yaw) * d.x + Math.cos(pose.yaw) * d.y) / L;
+    if (pose.room === room.id && ahead > 0.9 && L > 1.2) return;
+    const a = (o.rotation * Math.PI) / 180;
+    const free = (p: { x: number; y: number }) => pointInPolygon(p, room.polygon) && !(after.objects ?? []).some((x) => {
+        const [c, s, dx, dy] = [Math.cos((x.rotation * Math.PI) / 180), Math.sin((x.rotation * Math.PI) / 180), p.x - x.x, p.y - x.y];
+        return (x.elevation ?? 0) < 1.5 && (x.height ?? 1) > 0.2 && Math.abs(dx * c + dy * s) < x.width / 2 + 0.28 && Math.abs(-dx * s + dy * c) < x.depth / 2 + 0.28;
+      });
+    const turnTo = (p: { x: number; y: number }) => nav.go?.(p, yawOf({ x: o.x - p.x, y: o.y - p.y }));
+    for (const far of [2.8, 2.4, 2, 3.2, 1.6])
+      for (const side of [0, 25, -25, 50, -50]) {
+        const t = a + (side * Math.PI) / 180;
+        const p = { x: o.x + Math.sin(t) * far, y: o.y - Math.cos(t) * far };
+        if (free(p)) return void setTimeout(() => turnTo(p) || turnTo(pose.p), 400);
+      }
+    setTimeout(() => turnTo(pose.p), 400);
+  };
+
   /** Shows a new version in the room. */
   const show = (v: Omit<Version, "id" | "design"> & { design: Omit<RoomDesign, "room_id"> }, go: boolean) => {
     if (!room) return;
-    const next = tidyDesign({ ...v.design, room_id: room.id });
+    // a bathroom or dining room starts with its usual pieces
+    const usual = group === "other" && !design && !v.design.custom?.length ? usualPieces(plan, room) : null;
+    const next = tidyDesign({ ...v.design, ...(usual ? { custom: usual } : {}), room_id: room.id });
     if (room.kind !== "kitchen") delete next.kitchen;
-    const { left } = applyDesign(plan, next, clear);
+    const { left, tight, plan: after } = applyDesign(plan, next, clear);
     const s = sessions.get(key) ?? session;
     const id = s.serial + 1;
     const cramped = left.length ? `No free place that keeps doors and walking space clear: ${left.join(", ").toLowerCase()}.` : null;
+    const narrow = tight.length ? `Placed, but the room is tight there and a door or the way through may be blocked: ${tight.join(", ").toLowerCase()}.` : null;
     // said once, not again with every change
     const said = s.versions.some((x) => cramped && x.missed.includes(cramped));
-    put({ versions: [...s.versions, { ...v, id, design: next, missed: [...v.missed, ...(cramped && !said ? [cramped] : [])] }].slice(-30), at: Math.min(s.versions.length, 29), serial: id });
+    put({ versions: [...s.versions, { ...v, id, design: next, missed: [...v.missed, ...(cramped && !said ? [cramped] : []), ...(narrow && !s.versions.some((x) => x.missed.includes(narrow)) ? [narrow] : [])] }].slice(-30), at: Math.min(s.versions.length, 29), serial: id });
     setDraft({ planId: plan.id, design: next });
     setNote(null);
     setLooks(false);
     // look at it from the best corner once it is there
     if (go) setTimeout(() => nav.goRoom?.(room.id), 150);
+    else lookAt(next, after);
     photograph(id);
     bottom();
   };
@@ -289,7 +331,8 @@ export function DesignPanel({
   const about = () => {
     const xs = room!.polygon.map((p) => p.x);
     const ys = room!.polygon.map((p) => p.y);
-    return `${GROUP_NAME[group]}, ${(Math.max(...xs) - Math.min(...xs)).toFixed(1)} × ${(Math.max(...ys) - Math.min(...ys)).toFixed(1)} m, ${polygonArea(room!.polygon).toFixed(0)} m²`;
+    const lost = design ? applyDesign(plan, design, clear).left : [];
+    return `${group === "other" ? room!.name : GROUP_NAME[group]}, ${(Math.max(...xs) - Math.min(...xs)).toFixed(1)} × ${(Math.max(...ys) - Math.min(...ys)).toFixed(1)} m, ${polygonArea(room!.polygon).toFixed(0)} m², ${clear.toFixed(2)} m high.\n${sketchOf(shown, room!)}${lost.length ? `\nWanted before, but found no place: ${lost.join(", ")}.` : ""}`;
   };
   const view = async () => {
     const url = shot(1);
@@ -334,7 +377,7 @@ export function DesignPanel({
         show({ design: r.design, name, asked, pictures: images, changes: r.changes, missed: r.not_covered, ideas: r.ideas }, false);
       } else {
         const r = await api.designs.read(images.map((p) => p.blob), about(), asked);
-        show({ design: r.design, name, asked, pictures: images, changes: [r.design.summary], missed: r.not_covered.map((x) => `Not in the 3D library yet: ${x}`), ideas: r.ideas, read: images.length > 0 }, true);
+        show({ design: r.design, name, asked, pictures: images, changes: [r.design.summary], missed: r.not_covered, ideas: r.ideas, read: images.length > 0 }, true);
       }
       setWish("");
       setAttached([]);
@@ -454,7 +497,7 @@ export function DesignPanel({
 
       {!room ? (
         <div className="space-y-2 p-3">
-          <p className="text-muted-foreground">{possible.length ? "Which room shall we design?" : "This floor has no kitchen, living room, bedroom or passage. Set the room types in 2D first."}</p>
+          <p className="text-muted-foreground">{possible.length ? "Which room shall we design?" : "This floor has no rooms yet. Draw or mark them in 2D first."}</p>
           <div className="flex flex-wrap gap-1.5">
             {possible.map((r) => (
               <Button key={r.id} size="sm" variant="outline" onClick={() => (setTarget(r.id), nav.goRoom?.(r.id))}>
@@ -546,7 +589,7 @@ export function DesignPanel({
             )}
 
             {note && note.room === room.id && (
-              <div className="space-y-2" role="status">
+              <div className="space-y-2" role="status" data-answer>
                 <p className="ml-8 rounded-xl rounded-br-sm bg-primary-soft px-3 py-2 text-primary-soft-foreground">{note.asked}</p>
                 <p className="flex gap-1.5 text-muted-foreground">
                   <Info className="mt-0.5 size-3.5 shrink-0" /> {note.text}
@@ -555,8 +598,8 @@ export function DesignPanel({
             )}
 
             {(busy?.what === "ask" || busy?.what === "compare") && (
-              <p className="flex items-center gap-1.5 text-muted-foreground" role="status">
-                <Loader2 className="size-3.5 animate-spin" /> {busy.what === "compare" ? "Comparing your room with your picture…" : attached.length ? "Looking at your picture and planning the room…" : "Working on it…"}
+              <p className="flex items-center gap-1.5 text-muted-foreground" role="status" data-answer>
+                <Loader2 className="size-3.5 animate-spin" /> {busy.what === "compare" ? "Comparing your room with your picture…" : attached.length ? "Looking at your picture and planning the room… This can take a minute or two." : "Working on it… New pieces are drawn part by part, which can take a minute or two."}
               </p>
             )}
 
@@ -625,7 +668,7 @@ export function DesignPanel({
                   e.preventDefault();
                   void addFiles(files);
                 }}
-                className="min-h-9 min-w-0 flex-1 resize-none bg-transparent px-1 py-1 text-xs outline-none placeholder:text-muted-foreground"
+                className="field-sizing-content max-h-32 min-h-9 min-w-0 flex-1 resize-none bg-transparent px-1 py-1 text-xs outline-none placeholder:text-muted-foreground"
               />
               <Button type="submit" size="icon-sm" aria-label="Show it in my room" title="Show it in my room" disabled={!!busy || !may || (!wish.trim() && !attached.length)}>
                 {busy?.what === "ask" ? <Loader2 className="animate-spin" /> : <ArrowUp />}

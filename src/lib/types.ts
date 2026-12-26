@@ -405,6 +405,58 @@ export interface PlacedObject {
   /** Second colour of a designed item: shutters, bedding, headboard. */
   second?: string | null;
   mirrored?: boolean;
+  /** Shapes of a piece made to order. */
+  parts?: CustomPart[];
+}
+
+/** One simple shape of a piece made to order, in metres. */
+export interface CustomPart {
+  shape: string;
+  /** Middle of the part: to the right, and to the front, of the piece's middle; `y` is its underside above the piece's base. */
+  x: number;
+  y: number;
+  z: number;
+  w: number;
+  h: number;
+  d: number;
+  /** Degrees about its own middle: forwards, around, sideways. */
+  tilt: number;
+  turn: number;
+  lean: number;
+  material: string;
+  color: string;
+}
+
+/** Anything the furniture list does not have: a ready model or a piece built from shapes. */
+export interface CustomPiece {
+  name: string;
+  /** Item it belongs to, or "room". */
+  near: string;
+  x: number;
+  y: number;
+  turn: number;
+  mount: "floor" | "wall" | "ceiling" | "on";
+  elevation: number;
+  width: number;
+  depth: number;
+  height: number;
+  /** Catalogue id, or empty for a piece made of parts. */
+  model: string;
+  material: string;
+  color: string;
+  parts: CustomPart[];
+}
+
+/** A piece at another place or size than the software chose; 0 keeps a size. */
+export interface DesignMove {
+  item: string;
+  which: number;
+  x: number;
+  y: number;
+  turn: number;
+  width: number;
+  depth: number;
+  height: number;
 }
 
 /** A library material in a chosen colour. */
@@ -434,13 +486,32 @@ export interface RoomDesign {
   };
   floor: DesignFinish | null;
   ceiling: { style: "plain" | "cove" | "tray" | "round"; color: string; glow: boolean; spots: boolean };
-  light: { tone: "warm" | "neutral" | "cool"; fixture: "none" | "pendant" | "chandelier" | "globes" };
+  light: { tone: "warm" | "neutral" | "cool"; fixture: "none" | "pendant" | "chandelier" | "globes"; level?: "dim" | "normal" | "bright" };
   curtain: { style: "none" | "sheer" | "drapes" | "layered" | "blinds" | "slats"; color: string };
   /** Colour of the loose cushions. */
   accent: string;
   furniture: DesignItem[];
+  /** Boxes, cabinets and shelves fixed to the wall. */
+  storage?: StorageDesign[];
+  custom?: CustomPiece[];
+  moves?: DesignMove[];
   /** Cabinets, worktop and appliances; only for kitchens. */
   kitchen?: KitchenDesign | null;
+}
+
+/** Storage on the wall, placed by `lib/design/arrange-storage.ts`. */
+export interface StorageDesign {
+  /** What it hangs beside or above; wall = any free wall. */
+  place: "tv" | "sofa" | "bed" | "wall";
+  /** As seen when facing the wall. */
+  side: "left" | "right" | "both" | "above";
+  style: "open" | "cubes" | "mixed" | "closed" | "boards";
+  size: "small" | "medium" | "large";
+  material: string;
+  color: string;
+  /** Doors, or the back of open boxes, when they differ. */
+  second?: string | null;
+  glow: boolean;
 }
 
 /** A fitted kitchen. Its units are placed on the plan by `lib/design/arrange-kitchen.ts`. */

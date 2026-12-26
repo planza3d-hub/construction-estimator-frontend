@@ -2,8 +2,8 @@
 // A room design as a list of choices, for changing it by hand.
 import * as React from "react";
 import { Plus, Trash2 } from "lucide-react";
-import type { DesignItem, KitchenDesign, RoomDesign } from "@/lib/types";
-import { COUNTER_MATERIALS, DESIGN_ITEMS, FLOOR_MATERIALS, FURNITURE_MATERIALS, KITCHEN_OPTIONS, SHUTTER_MATERIALS, SPLASH_MATERIALS, WALL_MATERIALS, type RoomGroup } from "@/lib/design/room-design";
+import type { DesignItem, KitchenDesign, RoomDesign, StorageDesign } from "@/lib/types";
+import { COUNTER_MATERIALS, DESIGN_ITEMS, FLOOR_MATERIALS, FURNITURE_MATERIALS, KITCHEN_OPTIONS, SHUTTER_MATERIALS, SPLASH_MATERIALS, STORAGE_MATERIALS, STORAGE_OPTIONS, WALL_MATERIALS, type RoomGroup } from "@/lib/design/room-design";
 
 export type Change = (patch: Partial<RoomDesign>) => void;
 
@@ -169,6 +169,7 @@ export function DesignList({ design, group, change }: { design: RoomDesign; grou
         <Colour label="Ceiling colour" value={ceiling.color} onChange={(color) => change({ ceiling: { ...ceiling, color } })} />
         <div className="flex w-full gap-1.5">
           <Choice label="Light colour" value={light.tone} options={{ warm: "Warm light", neutral: "Neutral light", cool: "Cool light" }} onChange={(v) => change({ light: { ...light, tone: v as typeof light.tone } })} />
+          <Choice label="Brightness" value={light.level ?? "normal"} options={{ dim: "Dim", normal: "Normal", bright: "Bright" }} onChange={(v) => change({ light: { ...light, level: v as typeof light.level } })} />
           <Choice label="Lamp" value={light.fixture} options={{ none: "No hanging lamp", pendant: "Pendant", chandelier: "Chandelier", globes: "Glass globes" }} onChange={(v) => change({ light: { ...light, fixture: v as typeof light.fixture } })} />
         </div>
         <div className="flex w-full gap-4">
@@ -180,6 +181,56 @@ export function DesignList({ design, group, change }: { design: RoomDesign; grou
         <Choice label="Curtains" value={curtain.style} options={{ none: "None", sheer: "Sheer", drapes: "Drapes", layered: "Sheer and drapes", blinds: "Blinds", slats: "Wooden slats" }} onChange={(v) => change({ curtain: { ...curtain, style: v as typeof curtain.style } })} />
         <Colour label="Curtain colour" value={curtain.color} onChange={(color) => change({ curtain: { ...curtain, color } })} />
       </Row>
+      {(group === "living" || group === "bedroom") && (
+        <Row title="Wall storage">
+          {(design.storage ?? []).map((s, i) => {
+            const set = (patch: Partial<StorageDesign> | null) => change({ storage: design.storage!.flatMap((x, k) => (k !== i ? [x] : patch ? [{ ...x, ...patch }] : [])) });
+            const { tv, sofa, bed, wall } = STORAGE_OPTIONS.place;
+            return (
+              <div key={i} className="w-full space-y-1.5 rounded-lg border p-1.5">
+                <div className="flex items-center gap-1.5">
+                  <Choice label="Storage place" value={s.place} options={group === "living" ? { tv, sofa, wall } : { bed, wall }} onChange={(v) => set({ place: v as StorageDesign["place"] })} />
+                  {s.place !== "wall" && <Choice label="Storage side" value={s.side} options={STORAGE_OPTIONS.side} onChange={(v) => set({ side: v as StorageDesign["side"] })} />}
+                  <button type="button" aria-label="Remove wall storage" onClick={() => set(null)} className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground">
+                    <Trash2 className="size-3.5" />
+                  </button>
+                </div>
+                <div className="flex gap-1.5">
+                  <Choice label="Storage kind" value={s.style} options={STORAGE_OPTIONS.style} onChange={(v) => set({ style: v as StorageDesign["style"] })} />
+                  <Choice label="Storage size" value={s.size} options={STORAGE_OPTIONS.size} onChange={(v) => set({ size: v as StorageDesign["size"] })} />
+                </div>
+                <div className="flex gap-1.5">
+                  <Choice label="Storage material" value={s.material} options={STORAGE_MATERIALS} onChange={(material) => set({ material })} />
+                  <Colour label="Storage colour" value={s.color} onChange={(color) => set({ color })} />
+                  <Colour label="Doors or back colour" value={s.second ?? s.color} onChange={(second) => set({ second })} />
+                </div>
+                <Tick label="Light strips" on={s.glow} onChange={(glow) => set({ glow })} />
+              </div>
+            );
+          })}
+          {(design.storage?.length ?? 0) < 6 && (
+            <button
+              type="button"
+              className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground"
+              onClick={() => change({ storage: [...(design.storage ?? []), { place: group === "living" ? "tv" : "bed", side: design.storage?.length ? "right" : "left", style: "open", size: "small", material: "walnut", color: "#7b5438", glow: true }] })}
+            >
+              <Plus className="size-3.5" /> Add wall storage
+            </button>
+          )}
+        </Row>
+      )}
+      {(design.custom ?? []).length > 0 && (
+        <Row title="Made to your wish">
+          {design.custom!.map((c, i) => (
+            <span key={i} className="flex w-full items-center justify-between rounded-lg border px-2 py-1">
+              {c.name}
+              <button type="button" aria-label={`Remove ${c.name}`} onClick={() => change({ custom: design.custom!.filter((_, k) => k !== i) })} className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground">
+                <Trash2 className="size-3.5" />
+              </button>
+            </span>
+          ))}
+        </Row>
+      )}
       <Row title={group === "kitchen" ? "Plant and wall art" : "Furniture"}>
         {design.furniture.map((f, i) => {
           const info = DESIGN_ITEMS[f.item];

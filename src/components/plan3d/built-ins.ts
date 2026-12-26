@@ -406,6 +406,139 @@ function shoeCabinet(put: Put, o: PlacedObject, w: number, d: number, h: number)
   put(roundedBox(0.2, 0.025, 0.14, 0.004), libraryMaterial("paint", "#d8cfc0"), [w * 0.22, h + 0.0125, 0]);
 }
 
+const glassy = new Map<string, THREE.MeshPhysicalMaterial>();
+/** Material of a shape in a piece made to order. */
+function partMaterial(name: string, color: string): THREE.Material {
+  if (name === "light") return glowMaterial(color, 3.5);
+  if (name === "mirror") return mirror;
+  if (name === "gloss") return gloss(color);
+  if (name !== "glass") return libraryMaterial(name, color);
+  let m = glassy.get(color);
+  if (!m) glassy.set(color, (m = new THREE.MeshPhysicalMaterial({ color, roughness: 0.04, transparent: true, opacity: 0.28, clearcoat: 1, side: THREE.DoubleSide, depthWrite: false })));
+  return m;
+}
+const solids = new Map<string, THREE.BufferGeometry>();
+function solid(shape: string, w: number, h: number, d: number): THREE.BufferGeometry {
+  if (shape === "soft") return cushion(w, h, d, Math.max(0.004, Math.min(w, h, d) * 0.32), Math.min(0.03, h * 0.12));
+  const k = [shape, w.toFixed(3), h.toFixed(3), d.toFixed(3)].join("|");
+  let g = solids.get(k);
+  if (!g) {
+    if (shape === "cylinder") g = new THREE.CylinderGeometry(0.5, 0.5, 1, 40).scale(w, h, d);
+    else if (shape === "cone") g = new THREE.ConeGeometry(0.5, 1, 40).scale(w, h, d);
+    else if (shape === "sphere") g = new THREE.SphereGeometry(0.5, 32, 22).scale(w, h, d);
+    else {
+      // a ring standing upright, as thick as it is deep
+      const t = Math.max(0.002, Math.min(d, w * 0.45, h * 0.45) / 2);
+      g = new THREE.TorusGeometry(0.5, t / Math.max(w, h), 14, 56).scale(w - 2 * t, h - 2 * t, Math.max(w, h));
+    }
+    solids.set(k, g);
+  }
+  return g;
+}
+/** A piece made to order: simple shapes, each turned about its own middle. */
+function madePiece(put: Put, o: PlacedObject) {
+  // a lamp does not stand in its own light
+  const lamp = (o.elevation ?? 0) > 1.1 && (o.parts ?? []).some((p) => p.material === "light");
+  for (const p of o.parts ?? []) {
+    const m = partMaterial(p.material, p.color);
+    const cast = p.material !== "light" && p.material !== "glass" && !lamp && (o.elevation ?? 0) < 1.9;
+    const turn: [number, number, number] = [(p.tilt * Math.PI) / 180, (p.turn * Math.PI) / 180, (p.lean * Math.PI) / 180];
+    const spin = new THREE.Euler(turn[0], turn[1], turn[2], "YXZ");
+    const mid = new THREE.Vector3(p.x, p.y + p.h / 2, p.z);
+    /** A box inside the part, from its middle. */
+    const bit = (x: number, y: number, z: number, w: number, h: number, d: number) => {
+      if (w < 0.001 || h < 0.001 || d < 0.001) return;
+      const at = new THREE.Vector3(x, y, z).applyEuler(spin).add(mid);
+      put(roundedBox(Math.max(w, 0.004), Math.max(h, 0.004), Math.max(d, 0.004), 0.003), m, [at.x, at.y, at.z], turn, cast);
+    };
+    const { w, h, d } = p;
+    if (p.shape === "box") bit(0, 0, 0, w, h, d);
+    else if (p.shape === "frame") {
+      const t = Math.min(0.05, Math.max(0.012, Math.min(w, h) * 0.06));
+      for (const s of [-1, 1]) {
+        bit((s * (w - t)) / 2, 0, 0, t, h, d);
+        bit(0, (s * (h - t)) / 2, 0, w - 2 * t, t, d);
+      }
+    } else if (p.shape === "slats") {
+      // upright ribs side by side, or boards above each other when it is low and wide in depth
+      const n = Math.min(80, Math.max(2, Math.round(w / 0.05)));
+      for (let i = 0; i < n; i++) bit(-w / 2 + (w * (i + 0.5)) / n, 0, 0, (w / n) * 0.55, h, d);
+    } else if (p.shape === "grid") {
+      const [nx, ny] = [Math.min(16, Math.max(2, Math.round(w / 0.12))), Math.min(20, Math.max(2, Math.round(h / 0.12)))];
+      for (let i = 0; i <= nx; i++) bit(-w / 2 + 0.006 + ((w - 0.012) * i) / nx, 0, 0, 0.012, h, d);
+      for (let i = 0; i <= ny; i++) bit(0, -h / 2 + 0.006 + ((h - 0.012) * i) / ny, 0, w, 0.012, d * 0.96);
+    } else put(solid(p.shape, w, h, d), m, [mid.x, mid.y, mid.z], turn, cast);
+  }
+}
+
+/** Boxes, cabinets or shelves on the wall. `h` starts at the lower edge. */
+function wallStorage(put: Put, o: PlacedObject, w: number, d: number, h: number, look: string) {
+  const [style, lit] = look.split("-");
+  const wood = libraryMaterial(o.material!, o.color!);
+  const inside = o.second ? libraryMaterial("paint", o.second) : wood;
+  const door = o.second ? gloss(o.second) : wood;
+  const t = 0.02;
+  const [nx, ny] = [Math.max(1, Math.round(w / 0.4)), Math.max(1, Math.round(h / 0.36))];
+  const [cw, ch] = [w / nx, h / ny];
+  /** Light from the upper inner edge onto the back. */
+  const shine = (x0: number, x1: number, y0: number, y1: number) => {
+    if (!lit) return;
+    put(roundedBox(x1 - x0 - 0.02, 0.006, 0.01, 0.002), glowMaterial(WARM, 6), [(x0 + x1) / 2, y1 - 0.004, -d / 2 + 0.04], undefined, false);
+    wash(put, x1 - x0, (y1 - y0) * 0.95, [(x0 + x1) / 2, y1 - (y1 - y0) * 0.475, -d / 2 + 0.0145], [0, 0, Math.PI], 0.6);
+  };
+  /** Something that fits the height of the cell. */
+  const show = (i: number, x: number, y: number, cell: number, wide: number) => trinket(put, cell > 0.27 ? i : 2, x, y, 0.0, Math.min(wide, 0.36));
+  if (style === "boards") {
+    for (let j = 0; j < ny; j++) {
+      // every second board starts further in
+      const cut = ny > 1 && w > 0.5 ? w * 0.22 : 0;
+      const [x0, x1] = [-w / 2 + (j % 2 ? cut : 0), w / 2 - (j % 2 ? 0 : cut)];
+      const y = ch * j;
+      board(put, wood, x0, x1, y, y + 0.032, -d / 2, d / 2 - 0.02, 0.004);
+      if (lit) {
+        put(roundedBox(x1 - x0 - 0.04, 0.006, 0.01, 0.002), glowMaterial(WARM, 6), [(x0 + x1) / 2, y - 0.002, -d / 2 + 0.03], undefined, false);
+        wash(put, x1 - x0, 0.22, [(x0 + x1) / 2, y - 0.11, -d / 2 + 0.004], [0, 0, Math.PI], 0.5);
+      }
+      const n = Math.max(1, Math.floor((x1 - x0) / 0.42));
+      for (let i = 0; i < n; i++) show(i + j, x0 + ((x1 - x0) * (i + 0.5)) / n, y + 0.032, ch - 0.032, (x1 - x0) / n - 0.06);
+    }
+    return;
+  }
+  const own = style === "cubes" ? 0.018 : 0;
+  if (!own) {
+    board(put, inside, -w / 2 + 0.004, w / 2 - 0.004, 0.004, h - 0.004, -d / 2, -d / 2 + 0.012);
+    for (let i = 0; i <= nx; i++) {
+      const x = i === 0 ? -w / 2 : i === nx ? w / 2 - t : -w / 2 + cw * i - t / 2;
+      board(put, wood, x, x + t, 0, h, -d / 2, d / 2);
+    }
+    for (let j = 0; j <= ny; j++) {
+      const y = j === 0 ? 0 : j === ny ? h - t : ch * j - t / 2;
+      board(put, wood, -w / 2 + t, w / 2 - t, y, y + t, -d / 2, d / 2 - 0.002);
+    }
+  }
+  for (let i = 0; i < nx; i++)
+    for (let j = 0; j < ny; j++) {
+      const [a, b, y0, y1] = [-w / 2 + cw * i, -w / 2 + cw * (i + 1), ch * j, ch * (j + 1)];
+      if (own) {
+        const [p, q, r, s] = [a + own, b - own, y0 + own, y1 - own];
+        const z = d / 2 - ((i + j) % 2 ? 0.05 : 0);
+        board(put, inside, p, q, r, s, -d / 2, -d / 2 + 0.012);
+        for (const [x0, x1, e0, e1] of [[p, q, r, r + t], [p, q, s - t, s], [p, p + t, r + t, s - t], [q - t, q, r + t, s - t]]) board(put, wood, x0, x1, e0, e1, -d / 2, z);
+      } else if (style === "closed" || (style === "mixed" && (i + 2 * j) % 3 === 0 && nx * ny > 1)) {
+        // push to open
+        board(put, door, a + 0.0025, b - 0.0025, y0 + 0.0025, y1 - 0.0025, d / 2, d / 2 + 0.018, 0.003);
+        continue;
+      }
+      const k = own + t;
+      shine(a + k, b - k, y0 + k, y1 - k);
+      if ((i + j) % 4 !== 3) show(i + 2 * j, (a + b) / 2, y0 + k, ch - 2 * k, cw - 2 * k);
+    }
+  if (lit && style === "closed") {
+    put(roundedBox(w - 0.03, 0.006, 0.01, 0.002), glowMaterial(WARM, 6), [0, -0.003, -d / 2 + 0.04], undefined, false);
+    wash(put, w, 0.3, [0, -0.15, -d / 2 + 0.004], [0, 0, Math.PI], 0.6);
+  }
+}
+
 /** The meshes of these items; false when the item is not one of them. */
 export function builtIn(put: Put, o: PlacedObject, style: string, accent: string): boolean {
   const { width: w, depth: d } = o;
@@ -425,6 +558,12 @@ export function builtIn(put: Put, o: PlacedObject, style: string, accent: string
       return true;
     case "wall-light":
       wallLight(put, o, d, h, style);
+      return true;
+    case "custom-piece":
+      madePiece(put, o);
+      return true;
+    case "wall-storage":
+      wallStorage(put, o, w, d, o.height ?? 0.75, style);
       return true;
     case "shoe-rack":
       shoeCabinet(put, o, w, d, h);

@@ -1,8 +1,8 @@
 // Understands simple wishes ("sage green base cabinets, open shelves, black
 // granite worktop") without Claude, so changes are free and instant. It only
 // does what it is sure about and says which part it did not understand.
-import type { DesignFinish, KitchenDesign, RoomDesign } from "@/lib/types";
-import { COUNTER_MATERIALS, DESIGN_ITEMS, FLOOR_MATERIALS, FURNITURE_MATERIALS, LOOKS, SHUTTER_MATERIALS, SPLASH_MATERIALS, WALL_MATERIALS, type RoomGroup } from "./room-design";
+import type { DesignFinish, KitchenDesign, RoomDesign, StorageDesign } from "@/lib/types";
+import { COUNTER_MATERIALS, DESIGN_ITEMS, FLOOR_MATERIALS, FURNITURE_MATERIALS, LOOKS, SHUTTER_MATERIALS, SPLASH_MATERIALS, STORAGE_MATERIALS, WALL_MATERIALS, type RoomGroup } from "./room-design";
 
 export interface WishAnswer {
   design: Omit<RoomDesign, "room_id">;
@@ -116,13 +116,83 @@ function kitchenSummary(k: KitchenDesign): string {
   return `Base cabinets in ${front}${say(k.lower_finish, SHUTTER_MATERIALS)} ${handle}, ${upper}, a worktop in ${say(k.counter, COUNTER_MATERIALS)}.`;
 }
 
+const BOXES = /\b(storages?|shelves|shelf|shelfs|box(es)?|cubes?|niches?|cabinets?|cupboards?|racks?|ledges?)\b/;
+const SIDE = /\b(left|right|both|either|above|over|top|beside|next to|sides?|around)\b/;
+
+/** Boxes and shelves on the wall at the television, sofa or bed. Gives back the rest of the wish. */
+function wallStorage(wish: string, d: Omit<RoomDesign, "room_id">, group: RoomGroup, out: string[], missed: string[]): string {
+  const rest: string[] = [];
+  for (const sentence of wish.toLowerCase().split(/[.;\n]+/)) {
+    const mine: string[] = [];
+    const other: string[] = [];
+    for (const c of sentence.replace(/television/g, "tv").replace(/\btv (cabinet|cupboard|unit|stand)s?\b/g, "tv").split(/,|\band\b/)) {
+      const part = BOXES.test(c) && !/book ?(shelf|case)|shoe|curtain|\bbox (bed|ceiling)/.test(c);
+      (part || (SIDE.test(c) && !finishable(c) && !/lamp|light|plant|art\b|painting|table|curtain|panel|sofa (to|in)/.test(c)) ? mine : other).push(c);
+    }
+    const s = mine.join(" and ");
+    const at: StorageDesign["place"] | null = /\btv\b/.test(s) ? "tv" : /\b(sofa|couch)\b/.test(s) ? "sofa" : /\bbed\b/.test(s) ? "bed" : null;
+    const old = d.storage ?? [];
+    const onWall = /\b(wall[ -]?(mounted |hung )?|floating |hanging )(storage|shelf|shelves|box|boxes|cabinets?|cubes?)\b/.test(s);
+    if (!BOXES.test(s) || !((at && SIDE.test(s)) || onWall || (old.length && (/\bstorage\b|boxes|cubes|niches/.test(s) || !d.furniture.some((f) => f.item === "bookshelf"))))) {
+      rest.push(sentence);
+      continue;
+    }
+    const sides = new Set<StorageDesign["side"]>();
+    if (/\b(above|over|on top)\b/.test(s)) sides.add("above");
+    const [left, right] = [/\bleft\b/.test(s), /\bright\b/.test(s)];
+    if ((left && right) || /\b(both|either|sides|around)\b/.test(s)) sides.add("both");
+    else if (left || right) sides.add(left ? "left" : "right");
+    if (/\baround\b/.test(s)) sides.add("above");
+    if (!sides.size && /beside|next to|\bside\b/.test(s)) sides.add("right");
+    const place: StorageDesign["place"] | null = at ?? (onWall ? "wall" : null);
+    const meant = (x: StorageDesign) => (!place || x.place === place) && (!sides.size || sides.has(x.side));
+    if (NO.test(s)) {
+      const stay = old.filter((x) => !meant(x));
+      if (stay.length < old.length) {
+        d.storage = stay;
+        out.push("Wall storage removed.");
+      } else missed.push(sentence.trim());
+      rest.push(other.join(","));
+      continue;
+    }
+    if (place && place !== "wall" && !(place === "bed" ? group === "bedroom" : group === "living")) {
+      missed.push(sentence.trim());
+      continue;
+    }
+    const near = d.furniture.find((f) => f.item.startsWith(place === "tv" ? "tv-unit" : place === "bed" ? "wardrobe" : "coffee-table"));
+    const before = old.find(meant) ?? old[0];
+    const base: DesignFinish = before ? { material: before.material, color: before.color } : (near && near.material in STORAGE_MATERIALS ? { material: near.material, color: near.color } : { material: "walnut", color: "#7b5438" });
+    const f = finish(s, base, STORAGE_MATERIALS, "paint") ?? { material: base.material, color: base.color };
+    const style: StorageDesign["style"] | null = /closed|doors?|cabinet|cupboard/.test(s) ? (/\bopen\b/.test(s) ? "mixed" : "closed") : /cube|separate/.test(s) ? "cubes" : /floating|ledge|boards?/.test(s) || (/shel(f|ves)/.test(s) && !/box|storage|niche/.test(s)) ? "boards" : /open|box|niche|storage/.test(s) ? "open" : null;
+    const size: StorageDesign["size"] | null = /\b(small|little|slim|mini)\b/.test(s) ? "small" : /\b(big|large|huge|wide)\b/.test(s) ? "large" : /medium/.test(s) ? "medium" : null;
+    const glow = /light(s|ing|ed)?\b(?! (oak|wood|green|blue|grey|gray|pink|brown|walnut|teak))|\bled\b|\blit\b|glow/.test(s);
+    const known = old.filter(meant);
+    // storage that is there already changes; anything else is new
+    if (known.length && (!place || known.length >= sides.size)) {
+      d.storage = old.map((x) => (meant(x) ? { ...x, ...f, style: style && !/^storage$/.test(s) && /open|closed|doors?|cube|floating|boards?/.test(s) ? style : x.style, size: size ?? x.size, glow: x.glow || glow } : x));
+      out.push(`Wall storage in ${describe(s, f, STORAGE_MATERIALS)}.`);
+    } else if (place) {
+      const want = sides.size ? [...sides] : (["above"] as const);
+      const where = { tv: "the television", sofa: "the sofa", bed: "the bed", wall: "" }[place];
+      d.storage = [...old.filter((x) => !(x.place === place && want.some((w) => w === x.side || (w === "both" && x.side !== "above")))), ...want.map((side) => ({ place, side, style: style ?? "open", size: size ?? "small", ...f, second: null, glow: glow || (style ?? "open") !== "closed" }))].slice(0, 6);
+      for (const side of place === "wall" ? [] : want) out.push(`Storage ${{ left: "on the left of", right: "on the right of", both: "on both sides of", above: "above" }[side]} ${where}, in ${describe(s, f, STORAGE_MATERIALS)}.`);
+      if (place === "wall") out.push(`Storage on a free wall, in ${describe(s, f, STORAGE_MATERIALS)}.`);
+    } else {
+      rest.push(sentence);
+      continue;
+    }
+    rest.push(other.join(","));
+  }
+  return rest.join(".");
+}
+
 /** `first`: the wish began the design, so its style words were already used. */
 export function readWish(wish: string, design: Omit<RoomDesign, "room_id">, group: RoomGroup, first = false): WishAnswer {
   const d = structuredClone(design);
   const changes: string[] = [];
   const missed: string[] = [];
   const already: string[] = [];
-  const clauses = wish
+  const clauses = (group === "living" || group === "bedroom" ? wallStorage(wish, d, group, changes, missed) : wish)
     .toLowerCase()
     .replace(/\bshelf'?s\b|\bshelfs\b/g, "shelves").replace(/colou?rs?\b/g, "colour").replace(/collou?r|\bcolor/g, "colour").replace(/\bmarbel|marbal\b/g, "marble").replace(/counter[ -]?tops?|work ?tops?|\bslab\b|platform/g, "worktop").replace(/cup ?boards?|shutters?|cabinates?|cabnets?|cabinet\b/g, "cabinets")
     .replace(/\b(?:replace|swap|exchange) (.+?) (?:with|by|for) ([^,;.]+)/g, "$2 instead of $1")
