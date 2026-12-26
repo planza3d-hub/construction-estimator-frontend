@@ -476,7 +476,7 @@ export function DesignPanel({
     <section
       aria-label="Room concept"
       className={cn(
-        "absolute bottom-3 right-3 top-28 z-10 flex w-88 max-w-[calc(100%-1.5rem)] flex-col rounded-xl border bg-card/95 text-xs shadow-lg backdrop-blur",
+        "absolute bottom-3 right-3 top-3 z-10 flex max-sm:top-16 w-88 max-w-[calc(100%-1.5rem)] flex-col rounded-xl border bg-card/95 text-xs shadow-lg backdrop-blur",
         // on a phone the lower half, so the room stays in sight
         versions.length > 0 && "max-sm:inset-x-2 max-sm:bottom-2 max-sm:top-[42%] max-sm:w-auto max-sm:max-w-none",
       )}

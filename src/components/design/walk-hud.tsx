@@ -1,12 +1,12 @@
 "use client";
-// Walkthrough HUD: jump to any room, see where you are on a mini-map (click it
-// to go there), and read what the cursor is pointing at – name and size of the
-// furniture, door, window or room.
+// What the walkthrough shows over the room: a compass strip with the rooms
+// around you, the map of the floor, and what the cursor is pointing at. The
+// buttons themselves are in `view-dock.tsx`.
 import * as React from "react";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, DoorOpen, MapPin, Navigation, Play, RotateCcw, RotateCw, Ruler, Square } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, DoorOpen, MapPin, Play, RotateCcw, RotateCw, Ruler, Square } from "lucide-react";
 import { flooringFor, FINISH_LABEL, type FinishesLike } from "@/components/plan3d/flooring";
 import { FLOOR_MATERIALS, designOf } from "@/lib/design/room-design";
-import type { FloorPlan, Point } from "@/lib/types";
+import type { FloorPlan } from "@/lib/types";
 import { pointAlongWall, polygonArea, polygonCentroid, projectOnSegment } from "@/lib/geometry";
 import { cn } from "@/lib/utils";
 import { forwardOf, type WalkNav } from "./walk-nav";
@@ -24,134 +24,162 @@ function roomLabel(plan: FloorPlan, r: Room): string {
   return same.length > 1 ? `${r.name} ${same.indexOf(r) + 1}` : r.name;
 }
 
-/** Room chips along the top: where you are, and one click to walk into any room. */
-export function RoomBar({ nav, plan }: { nav: WalkNav; plan: FloorPlan }) {
+/** How far to either side (radians) the compass strip looks. */
+const REACH = (105 * Math.PI) / 180;
+
+/**
+ * Compass strip: the rooms slide past as you turn, each where it really lies,
+ * with its distance. One click walks there. Nearer rooms win when two would
+ * cover each other; the map has them all.
+ */
+export function RoomRibbon({ nav, plan, className }: { nav: WalkNav; plan: FloorPlan; className?: string }) {
   const n = useNav(nav);
-  const label = (r: Room) => roomLabel(plan, r);
-  const rooms = React.useMemo(
-    () => {
-      const bySize = plan.rooms.filter((r) => r.polygon.length >= 3).sort((a, b) => polygonArea(b.polygon) - polygonArea(a.polygon));
-      // rooms of one name keep their numbers in order: Toilet 1 before Toilet 2
-      const sameName = (n: string) => plan.rooms.filter((x) => x.name === n && x.polygon.length >= 3);
-      return bySize.map((r, i) => sameName(r.name)[bySize.slice(0, i).filter((x) => x.name === r.name).length]);
-    },
-    [plan.rooms],
-  );
-  if (!rooms.length) return null;
-  const here = n.pose?.room ?? null;
+  const ref = React.useRef<HTMLDivElement>(null);
+  const [width, setWidth] = React.useState(480);
+  React.useEffect(() => {
+    if (!ref.current) return;
+    const o = new ResizeObserver(([e]) => setWidth(e.contentRect.width));
+    o.observe(ref.current);
+    return () => o.disconnect();
+  }, []);
+  const spots = React.useMemo(() => plan.rooms.filter((r) => r.polygon.length >= 3).map((r) => ({ id: r.id, label: roomLabel(plan, r), c: polygonCentroid(r.polygon) })), [plan]);
+  const pose = n.pose;
+  const shown: { id: string; label: string; metres: number; x: number; side: number }[] = [];
+  if (pose) {
+    const f = forwardOf(pose.yaw);
+    const near = spots
+      .filter((r) => r.id !== pose.room)
+      .map((r) => {
+        const d = { x: r.c.x - pose.p.x, y: r.c.y - pose.p.y };
+        return { ...r, metres: Math.hypot(d.x, d.y), turn: Math.atan2(d.x * f.y - d.y * f.x, d.x * f.x + d.y * f.y) };
+      })
+      .sort((q, r) => q.metres - r.metres);
+    for (const r of near) {
+      const x = width / 2 + (r.turn / REACH) * (width / 2);
+      const half = (r.label.length * 6.6 + 46) / 2;
+      if (x - half < 6 || x + half > width - 6) continue;
+      if (shown.some((o) => Math.abs(o.x - x) < half + o.side)) continue;
+      shown.push({ id: r.id, label: r.label, metres: r.metres, x, side: half });
+    }
+  }
+  if (!spots.length) return null;
   return (
-    <div className="absolute left-1/2 top-16 flex w-max max-w-[min(56rem,calc(100%-2rem))] -translate-x-1/2 flex-wrap items-center justify-center gap-x-0.5 gap-y-0 rounded-xl border bg-card/90 p-1 shadow-lg backdrop-blur @4xl:gap-1">
-      <span className="flex shrink-0 items-center gap-1 px-2 text-[11px] font-medium text-muted-foreground">
-        <Navigation className="size-3.5" /> Go to
-      </span>
-      {rooms.map((r) => (
+    <nav
+      ref={ref}
+      aria-label="Rooms around you"
+      className={cn("relative h-8 w-[min(34rem,calc(100%-1.5rem))] overflow-hidden rounded-full bg-card/75 text-xs backdrop-blur-md [mask-image:linear-gradient(to_right,transparent,#000_12%,#000_88%,transparent)]", className)}
+    >
+      {/* degree marks that turn with you */}
+      <span
+        aria-hidden
+        className="absolute inset-x-0 bottom-0 h-1 opacity-30"
+        style={{
+          backgroundImage: "repeating-linear-gradient(to right, currentColor 0 1px, transparent 1px 100%)",
+          backgroundSize: `${(width * Math.PI) / 24 / (2 * REACH)}px 100%`,
+          backgroundPositionX: `${width / 2 + ((pose?.yaw ?? 0) / REACH) * (width / 2)}px`,
+        }}
+      />
+      <span aria-hidden className="absolute bottom-0 left-1/2 h-1.5 w-0.5 -translate-x-1/2 rounded-full bg-primary" />
+      {shown.map((r) => (
         <button
           key={r.id}
           type="button"
           onClick={() => nav.goRoom?.(r.id)}
-          className={cn(
-            "h-7 shrink-0 rounded-md px-2.5 text-xs font-medium transition",
-            here === r.id ? "bg-primary text-primary-foreground shadow-sm" : "text-foreground hover:bg-accent",
-          )}
-          title={`Walk to ${label(r)} (${polygonArea(r.polygon).toFixed(1)} m²)`}
+          title={`Walk to ${r.label}`}
+          className="absolute top-0 flex h-7 -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full px-2 font-medium text-foreground hover:text-primary focus-visible:outline-offset-[-2px]"
+          style={{ left: r.x }}
         >
-          {label(r)}
+          {r.label} <span className="tabular text-[10px] font-normal text-muted-foreground">{Math.max(1, Math.round(r.metres))} m</span>
         </button>
       ))}
-      <button
-        type="button"
-        onClick={() => (n.tour ? nav.stopTour?.() : nav.startTour?.())}
-        aria-pressed={!!n.tour}
-        className="ml-1 flex h-7 shrink-0 items-center gap-1 rounded-md bg-primary-soft px-2.5 text-xs font-semibold text-primary-soft-foreground transition hover:opacity-80"
-        title={n.tour ? "Stop the tour here" : "Walk through every room automatically"}
-      >
-        {n.tour ? <Square className="size-3" /> : <Play className="size-3.5" />}
-        {n.tour ? `Stop tour ${n.tour.i}/${n.tour.n}` : "Guided tour"}
-      </button>
-    </div>
+    </nav>
   );
 }
 
-/** Mini-map: the storey from above, you as a dot with a view cone. Click anywhere to walk there. */
-export function MiniMap({ nav, plan, className }: { nav: WalkNav; plan: FloorPlan; className?: string }) {
+/** The storey from above, you as a dot with a view cone. A click on a room walks into it. */
+export function PlanMap({ nav, plan, onGo }: { nav: WalkNav; plan: FloorPlan; onGo?: () => void }) {
   const n = useNav(nav);
-  const svg = React.useRef<SVGSVGElement>(null);
   const pts = plan.walls.flatMap((w) => [w.start, w.end]);
   if (!pts.length) return null;
-  const pad = 1;
+  const pad = 0.4;
   const x0 = Math.min(...pts.map((p) => p.x)) - pad;
   const x1 = Math.max(...pts.map((p) => p.x)) + pad;
   const y0 = Math.min(...pts.map((p) => p.y)) - pad;
   const y1 = Math.max(...pts.map((p) => p.y)) + pad;
-  const w = x1 - x0;
-  const h = y1 - y0;
   const Y = (y: number) => y0 + y1 - y;
-  const s = Math.max(w, h) / 40;
+  const s = Math.max(x1 - x0, y1 - y0) / 40;
   const pose = n.pose;
-  const here = pose?.room;
-  const hereRoom = plan.rooms.find((r) => r.id === here);
-  const toPlan = (e: React.MouseEvent): Point | null => {
-    const m = svg.current?.getScreenCTM();
-    if (!m) return null;
-    const q = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
-    return { x: q.x, y: y0 + y1 - q.y };
-  };
   let cone: string | null = null;
   if (pose) {
     const f = forwardOf(pose.yaw);
-    const spread = 0.55;
-    const r = s * 4.5;
-    const a = { x: f.x * Math.cos(spread) - f.y * Math.sin(spread), y: f.x * Math.sin(spread) + f.y * Math.cos(spread) };
-    const b = { x: f.x * Math.cos(-spread) - f.y * Math.sin(-spread), y: f.x * Math.sin(-spread) + f.y * Math.cos(-spread) };
-    cone = `M ${pose.p.x} ${Y(pose.p.y)} L ${pose.p.x + a.x * r} ${Y(pose.p.y + a.y * r)} A ${r} ${r} 0 0 0 ${pose.p.x + b.x * r} ${Y(pose.p.y + b.y * r)} Z`;
+    const r = s * 5;
+    const at = (t: number) => `${pose.p.x + (f.x * Math.cos(t) - f.y * Math.sin(t)) * r} ${Y(pose.p.y + (f.x * Math.sin(t) + f.y * Math.cos(t)) * r)}`;
+    cone = `M ${pose.p.x} ${Y(pose.p.y)} L ${at(0.55)} A ${r} ${r} 0 0 1 ${at(-0.55)} Z`;
   }
+  const enter = (id: string) => {
+    nav.goRoom?.(id);
+    onGo?.();
+  };
   return (
-    <div className={cn("overflow-hidden rounded-xl border bg-card/90 shadow-lg backdrop-blur", className)}>
-      <div className="flex w-40 items-center justify-between gap-2 border-b px-2.5 @4xl:w-56 short:w-40! py-1.5 text-[11px] font-medium">
-        <span className="flex min-w-0 items-center gap-1.5">
-          <MapPin className="size-3.5 shrink-0 text-primary" />
-          <span className="truncate">{hereRoom ? roomLabel(plan, hereRoom) : "Outside"}</span>
-        </span>
-        <span className="hidden shrink-0 text-muted-foreground @4xl:inline short:hidden!">{n.moving ? "Walking…" : "Click to go"}</span>
-      </div>
-      <svg
-        ref={svg}
-        viewBox={`${x0} ${y0} ${w} ${h}`}
-        className="block h-28 w-40 cursor-crosshair @4xl:h-44 @4xl:w-56 short:h-28! short:w-40!"
-        role="img"
-        aria-label="Mini-map – click to walk there"
-        onClick={(e) => {
-          const p = toPlan(e);
-          if (p) nav.go?.(p);
-        }}
-      >
-        {plan.rooms.map((r) => {
-          const c = polygonCentroid(r.polygon);
-          return (
-            <g key={r.id}>
-              <polygon
-                points={r.polygon.map((p) => `${p.x},${Y(p.y)}`).join(" ")}
-                className={here === r.id ? "fill-primary/20" : "fill-muted/60 hover:fill-primary/10"}
-              >
-                <title>{roomLabel(plan, r)}</title>
-              </polygon>
-              <text x={c.x} y={Y(c.y)} fontSize={s * 1.15} textAnchor="middle" dominantBaseline="middle" className="pointer-events-none fill-muted-foreground">
-                {roomLabel(plan, r).length > 12 ? roomLabel(plan, r).slice(0, 11) + "…" : roomLabel(plan, r)}
+    <svg viewBox={`${x0} ${y0} ${x1 - x0} ${y1 - y0}`} className="block h-56 w-full short:h-44" role="group" aria-label="Map of this floor">
+      {plan.rooms.map((r) => {
+        const c = polygonCentroid(r.polygon);
+        const label = roomLabel(plan, r);
+        const lines = label.length > 8 ? label.split(" ") : [label];
+        return (
+          <g
+            key={r.id}
+            role="button"
+            tabIndex={0}
+            aria-label={`Walk to ${label}`}
+            onClick={() => enter(r.id)}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter" && e.key !== " ") return;
+              e.preventDefault();
+              enter(r.id);
+            }}
+            className="group cursor-pointer outline-none"
+          >
+            <polygon
+              points={r.polygon.map((p) => `${p.x},${Y(p.y)}`).join(" ")}
+              className={cn("transition-colors", pose?.room === r.id ? "fill-primary/30" : "fill-muted/60 group-hover:fill-primary/20 group-focus-visible:fill-primary/20")}
+            />
+            {lines.map((t, i) => (
+              <text key={i} x={c.x} y={Y(c.y) + (i - (lines.length - 1) / 2) * s * 2} fontSize={s * 1.75} textAnchor="middle" dominantBaseline="middle" className="pointer-events-none fill-foreground font-medium">
+                {t}
               </text>
-            </g>
-          );
-        })}
-        {plan.walls.map((wl) => (
-          <line key={wl.id} x1={wl.start.x} y1={Y(wl.start.y)} x2={wl.end.x} y2={Y(wl.end.y)} stroke="currentColor" strokeWidth={Math.max(wl.thickness, s * 0.35)} className="text-foreground/70" strokeLinecap="square" />
-        ))}
-        {pose && (
-          <g className="pointer-events-none">
-            {cone && <path d={cone} className="fill-primary/25" />}
-            <circle cx={pose.p.x} cy={Y(pose.p.y)} r={s * 0.9} className="fill-primary stroke-white" strokeWidth={s * 0.3} />
+            ))}
           </g>
-        )}
-      </svg>
-    </div>
+        );
+      })}
+      {plan.walls.map((w) => (
+        <line key={w.id} x1={w.start.x} y1={Y(w.start.y)} x2={w.end.x} y2={Y(w.end.y)} stroke="currentColor" strokeWidth={Math.max(w.thickness, s * 0.35)} className="pointer-events-none text-foreground/70" strokeLinecap="square" />
+      ))}
+      {pose && (
+        <g className="pointer-events-none">
+          {cone && <path d={cone} className="fill-primary/40" />}
+          <circle cx={pose.p.x} cy={Y(pose.p.y)} r={s * 0.8} className="fill-primary stroke-card" strokeWidth={s * 0.3} />
+        </g>
+      )}
+    </svg>
+  );
+}
+
+/** Name of the room you stand in. */
+export function HereName({ nav, plan }: { nav: WalkNav; plan: FloorPlan }) {
+  const id = useNav(nav).pose?.room;
+  const room = plan.rooms.find((r) => r.id === id);
+  return <>{room ? roomLabel(plan, room) : "Outside"}</>;
+}
+
+/** Starts the guided tour, shows its progress, and stops it. */
+export function TourButton({ nav, className }: { nav: WalkNav; className?: string }) {
+  const { tour } = useNav(nav);
+  return (
+    <button type="button" aria-pressed={!!tour} onClick={() => (tour ? nav.stopTour?.() : nav.startTour?.())} title={tour ? "Stop the tour here" : "Walk through every room automatically"} className={className}>
+      {tour ? <Square className="size-3.5" /> : <Play className="size-4" />}
+      <span className="tabular whitespace-nowrap">{tour ? `Stop ${tour.i}/${tour.n}` : "Tour"}</span>
+    </button>
   );
 }
 
@@ -209,15 +237,15 @@ export function RoomFacts({ nav, plan, ceiling, finishes }: { nav: WalkNav; plan
       ],
     };
   }, [id, plan, ceiling, finishes]);
-  if (!facts) return <p className="text-muted-foreground">You are outside. Pick a room above to go in.</p>;
+  if (!facts) return <p className="text-muted-foreground">You are outside. Pick a room on the map to go in.</p>;
   return (
     <div>
-      <p className="mb-1 font-semibold">{facts.name}</p>
+      <p className="mb-1.5 text-[13px] font-semibold">{facts.name}</p>
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
-        {facts.rows.map(([k, v], i) => (
+        {facts.rows.map(([k, v]) => (
           <React.Fragment key={k}>
-            <dt className={cn("text-muted-foreground", i > 1 && "hidden @4xl:block short:hidden!")}>{k}</dt>
-            <dd className={cn("tabular text-right", i > 1 && "hidden @4xl:block short:hidden!")}>{v}</dd>
+            <dt className="text-muted-foreground">{k}</dt>
+            <dd className="tabular text-right">{v}</dd>
           </React.Fragment>
         ))}
       </dl>
@@ -226,7 +254,7 @@ export function RoomFacts({ nav, plan, ceiling, finishes }: { nav: WalkNav; plan
 }
 
 /** Buttons to walk and turn with the mouse or a finger: hold to keep moving. */
-export function WalkPad({ nav }: { nav: WalkNav }) {
+export function WalkPad({ nav, className }: { nav: WalkNav; className?: string }) {
   const button = (key: string, label: string, icon: React.ReactNode) => (
     <button
       type="button"
@@ -246,7 +274,7 @@ export function WalkPad({ nav }: { nav: WalkNav }) {
     </button>
   );
   return (
-    <div className="absolute bottom-3 left-1/2 grid -translate-x-1/2 grid-cols-3 gap-0.5 rounded-xl border bg-card/90 p-1 shadow-lg backdrop-blur" role="group" aria-label="Walk">
+    <div className={cn("pointer-events-auto absolute bottom-16 left-3 grid grid-cols-3 gap-0.5 rounded-2xl bg-card/75 p-1 shadow-lg backdrop-blur-md @3xl:bottom-3", className)} role="group" aria-label="Walk">
       {button("q", "Turn left", <RotateCcw />)}
       {button("w", "Walk forward", <ArrowUp />)}
       {button("e", "Turn right", <RotateCw />)}
@@ -262,7 +290,7 @@ export function WalkNotice({ nav }: { nav: WalkNav }) {
   const text = useNav(nav).notice;
   if (!text) return null;
   return (
-    <p role="status" className="pointer-events-none absolute bottom-28 left-1/2 -translate-x-1/2 rounded-lg bg-foreground px-3 py-1.5 text-xs font-medium text-background shadow-lg">
+    <p role="status" className="pointer-events-none absolute bottom-20 left-1/2 -translate-x-1/2 rounded-lg bg-foreground px-3 py-1.5 text-xs font-medium text-background shadow-lg">
       {text}
     </p>
   );
