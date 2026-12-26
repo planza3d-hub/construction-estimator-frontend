@@ -3,17 +3,17 @@
 // plinth, slabs, roof + parapet, site objects, sky and sun.
 import * as React from "react";
 import dynamic from "next/dynamic";
-import { Box as BoxIcon, Building2, Camera, Columns3, DoorOpen, HardHat, Layers, Map as MapIcon, Maximize, Minimize, Moon, Orbit, Palette, Pause, Play, SlidersHorizontal, Sun, Wand2 } from "lucide-react";
+import { Armchair, Box as BoxIcon, Camera, ChevronDown, ChevronUp, Columns3, Eye, Footprints, HardHat, Layers, Lightbulb, LightbulbOff, Maximize, Minimize, Orbit, Palette, Pause, Play, Sun, Wand2 } from "lucide-react";
 import type { FloorPlan, ProjectIntake, StructuralModel } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
+import { Tooltip } from "@/components/ui/tooltip";
 import { heightsFromIntake } from "@/components/plan3d/plan-3d-view";
 import type { BuildingSceneProps, ViewPreset } from "./building-scene";
 import { STAGES, type Stage } from "./structure-3d";
 import { WalkNav } from "./walk-nav";
-import { HereName, HoverTag, PlanMap, RoomFacts, RoomRibbon, TourButton, WalkNotice, WalkPad } from "./walk-hud";
-import { Dock, DockButton, DockSwitch, FloorChips, useQuiet, type DockPanel } from "./view-dock";
+import { HoverTag, MiniMap, RoomBar, RoomFacts, WalkNotice, WalkPad } from "./walk-hud";
 import { applyDesign } from "@/lib/design/room-design";
 import { DesignPanel, type Draft } from "./design-panel";
 import { sampleFurniture } from "@/lib/design/auto-furnish";
@@ -37,21 +37,6 @@ export const WALL_COLOURS = [
   { name: "Sage", value: "#a9b8a0" },
   { name: "Slate", value: "#7c8590" },
   { name: "Sky", value: "#b9cfdc" },
-];
-
-const VIEWS: [ViewPreset, string][] = [
-  ["aerial", "Aerial"],
-  ["street", "Street"],
-  ["top", "Top"],
-  ["walk", "Walk inside"],
-];
-
-/** One-press times of day (hour). */
-const DAY: [string, number][] = [
-  ["Morning", 8],
-  ["Noon", 12.5],
-  ["Sunset", 18],
-  ["Night", 19.5],
 ];
 
 export interface Storey {
@@ -130,6 +115,7 @@ export function Building3D({
   const [preset, setPreset] = React.useState<ViewPreset>(concept ? "walk" : "aerial");
   const [orbit, setOrbit] = React.useState(false);
   const [token, setToken] = React.useState(0);
+  const [paletteOpen, setPaletteOpen] = React.useState(false);
   const [walkFloor, setWalkFloor] = React.useState(() => Math.max(0, list.findIndex((s) => s.plan.rooms.some((r) => r.id === concept))));
   const [lightsOn, setLightsOn] = React.useState(true);
   const walking = preset === "walk";
@@ -143,12 +129,10 @@ export function Building3D({
     return list.map((s) => ({ ...s, plan: plansWith.get(s.plan.id) ?? s.plan }));
   }, [walking, plans, list]);
   const shown = walking && samples && sampled ? sampled : list;
+  // on a phone the boxes start folded
+  const [info, setInfo] = React.useState(() => typeof window === "undefined" || window.innerWidth >= 640);
   const root = React.useRef<HTMLDivElement>(null);
   const [full, setFull] = React.useState(false);
-  const [panel, setPanel] = React.useState<DockPanel | null>(null);
-  // arrow buttons for fingers; with a mouse a click on the floor does it
-  const [pad, setPad] = React.useState(() => typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches);
-  const { quiet, first, ...stir } = useQuiet(walking && !panel);
   React.useEffect(() => {
     const on = () => setFull(document.fullscreenElement === root.current && !!root.current);
     document.addEventListener("fullscreenchange", on);
@@ -168,16 +152,6 @@ export function Building3D({
     }, 600);
     return () => clearInterval(t);
   }, [concept, walkNav]);
-  React.useEffect(() => {
-    const on = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement | null;
-      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
-      if (e.key === "Escape") setPanel(null);
-      if (e.key.toLowerCase() === "m" && walking && !e.ctrlKey && !e.metaKey && !e.altKey) setPanel((p) => (p === "map" ? null : "map"));
-    };
-    window.addEventListener("keydown", on);
-    return () => window.removeEventListener("keydown", on);
-  }, [walking]);
   // structure view: construction stages from foundation to the finished building
   const [structView, setStructView] = React.useState(false);
   const [stage, setStage] = React.useState<Stage>(2);
@@ -229,28 +203,18 @@ export function Building3D({
       </div>
     );
 
+  const hide = (
+    <button type="button" aria-label="Hide this box" title="Hide this box" onClick={() => setInfo(false)} className="-mr-1 ml-1 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground">
+      <ChevronDown className="size-4" />
+    </button>
+  );
   const time = `${Math.floor(hour) % 12 || 12}:${hour % 1 ? "30" : "00"} ${hour < 12 ? "AM" : "PM"}`;
 
-  const here = list[Math.min(walkFloor, list.length - 1)];
-  const toggle = (p: DockPanel) => setPanel((v) => (v === p ? null : p));
-  const look = (v: ViewPreset) => {
-    setPreset(v);
-    setDraft(null);
-    setDesigning(false);
-    setPanel(null);
-    setToken((t) => t + 1);
-  };
+  // the bars stay over the view, not over the concept panel
+  const beside = cn("pointer-events-none absolute inset-0 [&>*]:pointer-events-auto", walking && designing && "@4xl:right-[23.5rem]");
 
   return (
-    <div
-      ref={root}
-      className="@container relative size-full overflow-hidden bg-background"
-      {...stir}
-      onPointerDownCapture={(e) => {
-        stir.onPointerMove(e);
-        if (!(e.target as HTMLElement).closest("[data-dock]")) setPanel(null);
-      }}
-    >
+    <div ref={root} className="@container relative size-full overflow-hidden bg-background">
       {/* beside the concept panel, so nothing of the room is hidden */}
       <div className={cn("absolute inset-0", walking && designing && "@4xl:right-[23.5rem]")}>
       <Scene
@@ -274,180 +238,230 @@ export function Building3D({
       />
       </div>
 
-      {walking && designing && (
-        <DesignPanel
-          clear={clear}
-          nav={walkNav}
-          first={concept}
-          plan={kept.find((p) => p.id === (draft?.planId ?? here.plan.id)) ?? kept[0]}
-          plans={kept}
-          shownPlans={plans}
-          intake={intake}
-          projectId={projectId}
-          draft={draft}
-          setDraft={setDraft}
-          onKeep={onPlanEdit}
-          onClose={() => (setDesigning(false), setDraft(null))}
-          shot={(scale) => shot.current?.(scale)}
-        />
+      {walking && list[Math.min(walkFloor, list.length - 1)] && (
+        <>
+          <div className={beside}>
+            <RoomBar nav={walkNav} plan={list[Math.min(walkFloor, list.length - 1)].plan} />
+            <WalkPad nav={walkNav} />
+          </div>
+          {designing ? (
+            <DesignPanel
+              clear={clear}
+              nav={walkNav}
+              first={concept}
+              plan={kept.find((p) => p.id === (draft?.planId ?? list[Math.min(walkFloor, list.length - 1)].plan.id)) ?? kept[0]}
+              plans={kept}
+              shownPlans={plans}
+              intake={intake}
+              projectId={projectId}
+              draft={draft}
+              setDraft={setDraft}
+              onKeep={onPlanEdit}
+              onClose={() => (setDesigning(false), setDraft(null))}
+              shot={(scale) => shot.current?.(scale)}
+            />
+          ) : (
+          <MiniMap nav={walkNav} plan={list[Math.min(walkFloor, list.length - 1)].plan} className="absolute bottom-3 right-3 @4xl:bottom-12" />
+          )}
+          <HoverTag nav={walkNav} />
+          <WalkNotice nav={walkNav} />
+        </>
       )}
 
-      {/* over the view, never over the concept panel */}
-      <div className={cn("@container pointer-events-none absolute inset-0", walking && designing && "sm:right-[23.5rem]")}>
-        {walking && (
-          <>
-            <RoomRibbon nav={walkNav} plan={here.plan} className={cn("pointer-events-auto absolute left-1/2 top-3 -translate-x-1/2 transition-opacity duration-500", quiet && "pointer-events-none opacity-0", designing && "max-sm:hidden")} />
-            <HoverTag nav={walkNav} />
-            {pad && <WalkPad nav={walkNav} className={designing ? "max-sm:hidden" : undefined} />}
-            <WalkNotice nav={walkNav} />
-          </>
+      {/* view toolbar */}
+      <div className={beside}>
+      <div className="absolute left-1/2 top-3 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-1 overflow-x-auto rounded-xl [scrollbar-width:none] border bg-card/90 p-1 shadow-lg backdrop-blur">
+        <div className="flex rounded-lg bg-muted p-0.5" role="radiogroup" aria-label="Camera">
+          {(
+            [
+              ["aerial", "Aerial"],
+              ["street", "Street"],
+              ["top", "Top"],
+              ["walk", "Walk inside"],
+            ] as const
+          ).map(([v, label]) => (
+            <button
+              key={v}
+              role="radio"
+              aria-checked={preset === v}
+              onClick={() => {
+                setPreset(v);
+                setDraft(null);
+                setDesigning(false);
+                setToken((t) => t + 1);
+              }}
+              className={cn("h-7 whitespace-nowrap rounded-md px-2.5 text-xs font-medium transition", preset === v ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="mx-0.5 h-5 w-px bg-border" />
+        {!walking && (
+          <Tooltip content={structView ? "Back to the finished building" : "Structure: footings, columns, beams"}>
+            <Button
+              variant={structView ? "soft" : "ghost"}
+              size="sm"
+              className="h-7 px-2 text-xs"
+              aria-pressed={structView}
+              onClick={() => {
+                setPlaying(false);
+                setStructView((v) => !v);
+              }}
+            >
+              <Columns3 /> Structure
+            </Button>
+          </Tooltip>
         )}
-        <Dock
-          quiet={quiet}
-          top={walking && designing}
-          resting={walking ? <HereName nav={walkNav} plan={here.plan} /> : null}
-          hint={walking ? (first ? "Click the floor to walk · drag to look around" : null) : "Drag to turn · right-drag to move · scroll to zoom"}
-          panel={
-            panel === "map" && walking ? (
-              <div className="w-[min(32rem,100%)] space-y-3">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="mr-auto text-[13px] font-semibold">Where to?</span>
-                  {list.length > 1 && (
-                    <FloorChips
-                      list={list}
-                      on={(i) => i === walkFloor}
-                      title={(l) => `Go to ${l}`}
-                      pick={(i) => {
-                        setWalkFloor(i);
-                        setToken((t) => t + 1);
-                      }}
-                    />
-                  )}
-                  <button type="button" className="flex h-7 items-center gap-1 rounded-full px-2.5 font-medium hover:bg-accent" onClick={() => (setToken((t) => t + 1), setPanel(null))}>
-                    <DoorOpen className="size-3.5" /> Entrance
-                  </button>
-                </div>
-                <div className="grid items-center gap-3 @lg:grid-cols-[1fr_12.5rem]">
-                  <PlanMap nav={walkNav} plan={here.plan} onGo={() => setPanel(null)} />
-                  <RoomFacts nav={walkNav} plan={here.plan} ceiling={here.ftf - 0.15} finishes={intake?.finishes ?? null} />
-                </div>
-              </div>
-            ) : panel === "floors" && !walking ? (
-              <div className="w-64 space-y-2.5">
-                <div className="flex items-center justify-between font-medium">
-                  Floors shown <span className="text-muted-foreground">{upTo === list.length ? "All" : list[upTo - 1]?.label}</span>
-                </div>
-                <FloorChips list={list} on={(i) => i < upTo} title={(l) => `Show up to ${l}`} pick={(i) => setShowUpTo(i + 1)} />
-                <DockSwitch label="Roof and ceilings" checked={roof} onChange={setRoof} />
-              </div>
-            ) : panel === "light" ? (
-              <div className="w-64 space-y-3">
-                <div className="flex items-center justify-between font-medium">
-                  Time of day <span className="tabular text-muted-foreground">{time}</span>
-                </div>
-                <Slider value={[hour]} min={6.5} max={19.5} step={0.5} onValueChange={([v]) => setHour(v)} aria-label="Time of day" />
-                <div className="grid grid-cols-4 gap-1">
-                  {DAY.map(([label, h]) => (
-                    <button key={label} type="button" aria-pressed={hour === h} onClick={() => setHour(h)} className={cn("h-7 rounded-full text-[11px] font-medium transition", hour === h ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground")}>
-                      {label}
-                    </button>
-                  ))}
-                </div>
-                {walking && <DockSwitch label="Room lights" checked={lightsOn} onChange={setLightsOn} />}
-              </div>
-            ) : panel === "colour" && !walking ? (
-              <div className="flex items-center gap-1.5">
-                {WALL_COLOURS.map((c) => (
-                  <button
-                    key={c.value}
-                    type="button"
-                    title={c.name}
-                    aria-label={`Exterior ${c.name}`}
-                    onClick={() => setWall(c.value)}
-                    className={cn("size-7 rounded-full border shadow-sm transition hover:scale-110", wall === c.value && "ring-2 ring-primary ring-offset-2 ring-offset-card")}
-                    style={{ background: c.value }}
-                  />
-                ))}
-                <label className="relative size-7 cursor-pointer overflow-hidden rounded-full border bg-[conic-gradient(red,yellow,lime,cyan,blue,magenta,red)]" title="Custom">
-                  <input type="color" value={wall} onChange={(e) => setWall(e.currentTarget.value)} className="absolute inset-0 cursor-pointer opacity-0" aria-label="Custom exterior colour" />
-                </label>
-              </div>
-            ) : panel === "photo" ? (
-              <div className="grid w-60 grid-cols-2 gap-1.5">
-                {(
-                  [
-                    [2, "HD", "To share"],
-                    [4, "4K", "To print or present"],
-                  ] as const
-                ).map(([scale, name, use]) => (
-                  <button key={name} type="button" className="rounded-xl bg-muted/70 px-3 py-2 text-left transition hover:bg-accent" onClick={() => (snapshot(scale), setPanel(null))}>
-                    <span className="block text-sm font-semibold">{name}</span>
-                    <span className="text-[11px] text-muted-foreground">{use}</span>
-                  </button>
-                ))}
-              </div>
-            ) : panel === "leave" ? (
-              <div className="flex gap-1">
-                {VIEWS.filter(([v]) => v !== preset).map(([v, label]) => (
-                  <button key={v} type="button" className="h-8 rounded-full px-3 font-medium hover:bg-accent" onClick={() => look(v)}>
-                    {label}
-                  </button>
-                ))}
-              </div>
-            ) : panel === "more" && walking ? (
-              <div className="w-64 space-y-2.5">
-                {sampled && <DockSwitch label="Sample furniture" note="In rooms without a design. Not in your plan or BOQ." checked={samples} onChange={setSamples} />}
-                <DockSwitch label="Arrow buttons" note="Walk with on-screen buttons. The W A S D keys work too." checked={pad} onChange={setPad} />
-              </div>
-            ) : null
-          }
-        >
-          {walking ? (
-            <>
-              <DockButton label="View from outside" icon={<Building2 />} on={panel === "leave"} onClick={() => toggle("leave")} />
-              <DockButton label="Map and rooms (M)" icon={<MapIcon />} text={<HereName nav={walkNav} plan={here.plan} />} on={panel === "map"} onClick={() => toggle("map")} />
-              <TourButton nav={walkNav} className="flex h-9 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition hover:bg-accent aria-pressed:bg-primary-soft aria-pressed:text-primary-soft-foreground @max-md:[&_span]:hidden aria-pressed:[&_span]:inline!" />
+        {walking && (
+          <Button variant={designing ? "soft" : "default"} size="sm" className="h-7 px-2.5 text-xs" aria-pressed={designing} onClick={() => (setDesigning((v) => !v), setDraft(null))}>
+            <Wand2 /> Room concepts
+          </Button>
+        )}
+        {walking && (
+          <Tooltip content={lightsOn ? "Switch room lights off" : "Switch room lights on"}>
+            <Button variant={lightsOn ? "soft" : "ghost"} size="icon-sm" aria-pressed={lightsOn} aria-label="Room lights" onClick={() => setLightsOn((v) => !v)}>
+              {lightsOn ? <Lightbulb /> : <LightbulbOff />}
+            </Button>
+          </Tooltip>
+        )}
+        {walking && sampled && (
+          <Tooltip content={samples ? "Hide the sample furniture" : "Show sample furniture (not in your plan or BOQ)"}>
+            <Button variant={samples ? "soft" : "ghost"} size="icon-sm" aria-pressed={samples} aria-label="Sample furniture" onClick={() => setSamples((v) => !v)}>
+              <Armchair />
+            </Button>
+          </Tooltip>
+        )}
+        {!walking && (
+          <Tooltip content={orbit ? "Stop orbit" : "Slowly orbit the building"}>
+            <Button variant={orbit ? "soft" : "ghost"} size="icon-sm" aria-pressed={orbit} aria-label="Orbit" onClick={() => setOrbit((v) => !v)}>
+              <Orbit />
+            </Button>
+          </Tooltip>
+        )}
+        <Tooltip content="Exterior colour">
+          <Button variant={paletteOpen ? "soft" : "ghost"} size="icon-sm" aria-label="Exterior colour" onClick={() => setPaletteOpen((v) => !v)}>
+            <Palette />
+          </Button>
+        </Tooltip>
+        <Tooltip content="Save image (HD)">
+          <Button variant="ghost" size="icon-sm" aria-label="Save image" onClick={() => snapshot(2)}>
+            <Camera />
+          </Button>
+        </Tooltip>
+        <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => snapshot(4)} title="Save a large 4K-class image for presentations">
+          4K
+        </Button>
+        <Tooltip content={full ? "Leave full screen (Esc)" : "Full screen"}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Full screen"
+            aria-pressed={full}
+            onClick={() => void (full ? document.exitFullscreen() : root.current?.requestFullscreen())?.catch(() => undefined)}
+          >
+            {full ? <Minimize /> : <Maximize />}
+          </Button>
+        </Tooltip>
+      </div>
+      </div>
+
+      {paletteOpen && (
+        <div className="absolute left-1/2 top-16 flex -translate-x-1/2 items-center gap-1.5 rounded-xl border bg-card/95 p-2 shadow-lg backdrop-blur">
+          {WALL_COLOURS.map((c) => (
+            <button
+              key={c.value}
+              type="button"
+              title={c.name}
+              aria-label={`Exterior ${c.name}`}
+              onClick={() => setWall(c.value)}
+              className={cn("size-7 rounded-full border shadow-sm transition hover:scale-110", wall === c.value && "ring-2 ring-primary ring-offset-2 ring-offset-card")}
+              style={{ background: c.value }}
+            />
+          ))}
+          <label className="relative size-7 cursor-pointer overflow-hidden rounded-full border bg-[conic-gradient(red,yellow,lime,cyan,blue,magenta,red)]" title="Custom">
+            <input type="color" value={wall} onChange={(e) => setWall(e.currentTarget.value)} className="absolute inset-0 cursor-pointer opacity-0" aria-label="Custom exterior colour" />
+          </label>
+        </div>
+      )}
+
+      {/* floors + sun panel */}
+      {!info && (
+        <Button variant="outline" size="sm" className={cn("absolute bottom-3 left-3 h-8 bg-card/90 px-2.5 text-xs shadow-lg backdrop-blur", walking && designing && "max-sm:hidden")} onClick={() => setInfo(true)}>
+          <ChevronUp /> {walking ? "Room details" : "Floors and sun"}
+        </Button>
+      )}
+      <div className={cn(!info && "hidden", "absolute bottom-3 left-3 w-52 space-y-2 rounded-xl border bg-card/90 p-2.5 text-xs @4xl:w-64 @4xl:space-y-3 @4xl:p-3 short:w-52! short:space-y-2! short:p-2.5! shadow-lg backdrop-blur", walking && designing && "max-sm:hidden")}>
+        {walking ? (
+          <div>
+            <div className="mb-1.5 flex items-center justify-between font-medium">
+              <span className="flex items-center gap-1.5">
+                <Footprints className="size-3.5 text-muted-foreground" /> Walking on
+              </span>
+              <span className="ml-auto truncate text-muted-foreground">{list[Math.min(walkFloor, list.length - 1)]?.label}</span>
+              {hide}
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {list.map((s, i) => (
+                <button
+                  key={s.key}
+                  type="button"
+                  onClick={() => {
+                    setWalkFloor(i);
+                    setToken((t) => t + 1);
+                  }}
+                  title={`Go to ${s.label}`}
+                  className={cn("h-6 min-w-6 rounded-md border px-1.5 tabular-nums transition", i === walkFloor ? "border-primary/40 bg-primary-soft text-primary-soft-foreground" : "text-muted-foreground hover:bg-accent")}
+                >
+                  {i === 0 ? "G" : i}
+                </button>
+              ))}
+            </div>
+            <button type="button" className="mt-2 text-primary hover:underline" onClick={() => setToken((t) => t + 1)}>
+              Back to the entrance
+            </button>
+            <div className="mt-2 border-t pt-2">
+              <RoomFacts nav={walkNav} plan={list[Math.min(walkFloor, list.length - 1)].plan} ceiling={list[Math.min(walkFloor, list.length - 1)].ftf - 0.15} finishes={intake?.finishes ?? null} />
+            </div>
+            {sampled && samples && <p className="mt-2 text-[11px] text-muted-foreground short:hidden">Rooms without a design show sample furniture, which is not in the BOQ</p>}
+          </div>
+        ) : (
+        <div>
+          <div className="mb-1.5 flex items-center justify-between font-medium">
+            <span className="flex items-center gap-1.5">
+              <Layers className="size-3.5 text-muted-foreground" /> Floors shown
+            </span>
+            <span className="ml-auto truncate text-muted-foreground">{upTo === list.length ? "All" : list[upTo - 1]?.label}</span>
+            {hide}
+          </div>
+          <div className="flex flex-wrap gap-1">
+            {list.map((s, i) => (
               <button
+                key={s.key}
                 type="button"
-                aria-pressed={designing}
-                aria-label="Room concepts"
-                title="Design this room from a picture or your words"
-                onClick={() => (setDesigning((v) => !v), setDraft(null), setPanel(null))}
-                className={cn("mx-0.5 flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-xs font-semibold transition", designing ? "bg-primary-soft text-primary-soft-foreground" : "bg-brand text-brand-foreground hover:opacity-90")}
+                onClick={() => setShowUpTo(i + 1)}
+                title={`Show up to ${s.label}`}
+                className={cn("h-6 min-w-6 rounded-md border px-1.5 tabular-nums transition", i < upTo ? "border-primary/40 bg-primary-soft text-primary-soft-foreground" : "text-muted-foreground hover:bg-accent")}
               >
-                <Wand2 className="size-4" /> <span className="@max-lg:hidden">Room concepts</span>
+                {i === 0 ? "G" : i}
               </button>
-            </>
-          ) : (
-            <>
-              <DockButton className="@lg:hidden" label="Change the view" icon={<Building2 />} text={VIEWS.find(([v]) => v === preset)?.[1]} on={panel === "leave"} onClick={() => toggle("leave")} />
-              <div className="flex rounded-full bg-muted/80 p-0.5 @max-lg:hidden" role="radiogroup" aria-label="Camera">
-                {VIEWS.map(([v, label]) => (
-                  <button key={v} role="radio" aria-checked={preset === v} onClick={() => look(v)} className={cn("h-8 whitespace-nowrap rounded-full px-3 text-xs font-medium transition", preset === v ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
-                    {label}
-                  </button>
-                ))}
-              </div>
-              <DockButton label="Floors and roof" icon={<Layers />} on={panel === "floors"} onClick={() => toggle("floors")} />
-              <DockButton
-                label="Structure: footings, columns, beams"
-                icon={<Columns3 />}
-                on={structView}
-                onClick={() => {
-                  setPlaying(false);
-                  setPanel(null);
-                  setStructView((v) => !v);
-                }}
-              />
-              <DockButton label={orbit ? "Stop turning" : "Turn slowly around the building"} icon={<Orbit />} on={orbit} onClick={() => setOrbit((v) => !v)} />
-              <DockButton label="Exterior colour" icon={<Palette />} on={panel === "colour"} onClick={() => toggle("colour")} />
-            </>
-          )}
-          <DockButton label="Sun and lights" icon={hour >= 18.5 ? <Moon /> : <Sun />} on={panel === "light"} onClick={() => toggle("light")} />
-          <DockButton label="Save a picture" icon={<Camera />} on={panel === "photo"} onClick={() => toggle("photo")} />
-          {walking && <DockButton label="More" icon={<SlidersHorizontal />} on={panel === "more"} onClick={() => toggle("more")} />}
-          <DockButton label={full ? "Leave full screen (Esc)" : "Full screen"} icon={full ? <Minimize /> : <Maximize />} on={full} onClick={() => void (full ? document.exitFullscreen() : root.current?.requestFullscreen())?.catch(() => undefined)} />
-        </Dock>
+            ))}
+          </div>
+          <label className="mt-2 flex cursor-pointer items-center gap-2 text-muted-foreground">
+            <input type="checkbox" checked={roof} onChange={(e) => setRoof(e.currentTarget.checked)} className="accent-[var(--primary)]" />
+            Roof and ceilings (untick to look inside)
+          </label>
+        </div>
+        )}
+        <div>
+          <div className="mb-1.5 flex items-center justify-between font-medium">
+            <span className="flex items-center gap-1.5">
+              <Sun className="size-3.5 text-muted-foreground" /> Time of day
+            </span>
+            <span className="tabular-nums text-muted-foreground">{time}</span>
+          </div>
+          <Slider value={[hour]} min={6.5} max={19.5} step={0.5} onValueChange={([v]) => setHour(v)} aria-label="Time of day" />
+        </div>
       </div>
       {structView && !walking && (
         <div className="absolute right-3 top-3 w-80 space-y-3 rounded-xl border bg-card/95 p-3 text-xs shadow-lg backdrop-blur">
@@ -519,6 +533,10 @@ export function Building3D({
           )}
         </div>
       )}
+      <div className={cn("pointer-events-none absolute bottom-3 right-3 items-center gap-1.5 rounded-md bg-card/80 px-2 py-1 text-[11px] text-muted-foreground backdrop-blur", walking ? (designing ? "hidden" : "hidden @4xl:flex") : "hidden sm:flex")}>
+        <Eye className="size-3" />{" "}
+        {walking ? "Click to walk · drag to look · scroll or WASD to move" : "Drag to orbit · right-drag to pan · scroll to zoom"}
+      </div>
     </div>
   );
 }

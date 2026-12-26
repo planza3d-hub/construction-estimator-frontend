@@ -8,6 +8,7 @@ import type { FloorPlan, Room, RoomDesign } from "@/lib/types";
 import { pointInPolygon } from "@/lib/geometry";
 import { centroid, type Box, type Heights } from "@/components/plan3d/model";
 import { libraryBusy, libraryMaterial, mirrorRoom, onLibraryLoad } from "@/components/plan3d/library";
+import { LightMixer, drawSide, dueShadows, ease, wantShadows } from "@/components/plan3d/light-fade";
 import { LibraryModel } from "@/components/plan3d/library-model";
 import { Merged } from "@/components/plan3d/merged";
 import { TONE, ceilingPlan, ceilingSurfaces, curtainParts, featureOf, globeParts, globeSpot, lampSpot, floorGeometry, haloMaterial, roomFaces, wallSurfaces } from "@/components/plan3d/room-surfaces";
@@ -96,8 +97,8 @@ export function LibraryWatch() {
   React.useEffect(
     () =>
       onLibraryLoad(() => {
-        const { gl, scene } = get();
-        gl.shadowMap.needsUpdate = true;
+        const { scene } = get();
+        wantShadows(scene);
         scene.userData.redraw = 30;
         scene.userData.relight = true;
         scene.userData.prepare = true;
@@ -107,32 +108,81 @@ export function LibraryWatch() {
   return null;
 }
 
+/** Seconds in which the light of one room turns into that of the next. */
+const FADE = 0.8;
+/** Rooms whose light is kept (about 17 MB each on the graphics card). */
+const KEEP = 6;
+
+/** The lamps, as `RoomLights` offers them to whoever photographs a room. */
+export interface Lamps {
+  /** Lights the lamps as if you stood in this room; null puts them back. */
+  aim: (room: string | null) => void;
+  /** Lamps are fading right now. */
+  busy: () => boolean;
+}
+
+/** A room being photographed: twelve sides (two rounds, the second with the light of the first), one per frame. */
+interface Job {
+  room: Room;
+  step: number;
+  first: THREE.WebGLCubeRenderTarget | null;
+  /** Not the room you are in: made ahead while the picture stands still. */
+  ahead: boolean;
+}
+
 /**
  * Light that bounces around the room. The room is photographed in all
  * directions from its middle and that picture lights everything in it, so
  * walls colour each other, glossy floors mirror the room and hidden strips
- * really light the ceiling. Taken again only when something changed.
+ * really light the ceiling. The pictures are kept, those of the rooms around
+ * you are taken while you stand still, and the light turns softly from one
+ * into the next, so walking through a door neither waits nor blinks.
  */
 export function RoomProbe({ plan, z, top }: { plan: FloorPlan; z: number; top: number }) {
   const gl = useThree((x) => x.gl);
   const get = useThree((x) => x.get);
   const rig = React.useMemo(() => {
     const target = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
-    return { camera: new THREE.CubeCamera(0.05, 400, target), target, pmrem: new THREE.PMREMGenerator(gl) };
+    return { camera: new THREE.CubeCamera(0.05, 400, target), target, pmrem: new THREE.PMREMGenerator(gl), mixer: new LightMixer(gl) };
   }, [gl]);
   // what a white-painted room gives back; without it shaded walls turn sky blue
   const fill = React.useRef<THREE.HemisphereLight>(null);
-  const state = React.useRef<{ sky: THREE.Texture | null; strength: number; mine: THREE.WebGLRenderTarget | null; room: string; wait: number }>({ sky: null, strength: 0.5, mine: null, room: "", wait: 0 });
+  const state = React.useRef({
+    sky: null as THREE.Texture | null,
+    strength: 0.5,
+    skyLight: null as THREE.WebGLCubeRenderTarget | null,
+    lights: new Map<string, THREE.WebGLCubeRenderTarget>(),
+    room: null as Room | null,
+    wait: 0,
+    job: null as Job | null,
+    /** What the light is turning into, and how far it is. */
+    goal: null as THREE.WebGLCubeRenderTarget | null,
+    t: 1,
+    from: { env: 0, fill: 0 },
+    to: { env: 0, fill: 0 },
+    still: 0,
+    /** Set while the graphics card works on the last side. */
+    sent: null as WebGLSync | null,
+    last: new THREE.Matrix4(),
+  });
   React.useEffect(() => {
     const s = state.current;
     return () => {
       const { scene } = get();
-      if (s.mine && scene.environment === s.mine.texture) {
+      (scene.userData.lamps as Lamps | undefined)?.aim(null);
+      if (rig.mixer.texture && scene.environment === rig.mixer.texture) {
         scene.environment = s.sky;
         scene.environmentIntensity = s.strength;
       }
-      s.mine?.dispose();
-      s.mine = null;
+      for (const l of s.lights.values()) l.dispose();
+      s.lights.clear();
+      s.job?.first?.dispose();
+      s.job = null;
+      s.skyLight?.dispose();
+      s.skyLight = null;
+      s.goal = null;
+      s.sky = null;
+      rig.mixer.dispose();
       rig.target.dispose();
       rig.pmrem.dispose();
     };
@@ -141,57 +191,149 @@ export function RoomProbe({ plan, z, top }: { plan: FloorPlan; z: number; top: n
   React.useEffect(() => {
     get().scene.userData.relight = true;
   }, [get, plan, z, top]);
-  useFrame(({ gl, scene, camera }) => {
+
+  useFrame(({ gl, scene, camera }, dt) => {
     const s = state.current;
+    const asks = scene.userData as { redraw?: number; relight?: boolean; preparing?: boolean; prepare?: boolean; night?: number; lamps?: Lamps };
     // the programs for new materials are still being built
-    if (!scene.environment || scene.userData.preparing || scene.userData.prepare !== false) return;
-    // the sky was put back or is a new one: take the room's picture again. Once
-    // `mine` is empty the same sky does not count as news, or this would never end
-    if (scene.environment !== s.mine?.texture && (s.mine || scene.environment !== s.sky)) {
+    if (!scene.environment || asks.preparing || asks.prepare !== false) return;
+    const drop = () => {
+      if (s.job?.ahead) asks.lamps?.aim(null);
+      s.job?.first?.dispose();
+      s.job = null;
+    };
+    // the sky is new, or was put back: keep showing the room meanwhile
+    const mine = rig.mixer.texture;
+    if (scene.environment !== mine && (mine || scene.environment !== s.sky)) {
       s.sky = scene.environment;
       s.strength = scene.environmentIntensity;
-      s.mine?.dispose();
-      s.mine = null;
+      s.skyLight?.dispose();
+      s.skyLight = null;
       s.wait = Math.max(s.wait, 2);
+      asks.relight = true;
+      if (mine) {
+        scene.environment = mine;
+        scene.environmentIntensity = s.from.env + (s.to.env - s.from.env) * ease(s.t);
+      }
+    }
+    if (asks.relight) {
+      asks.relight = false;
+      s.wait = Math.max(s.wait, libraryBusy() ? 12 : 3);
+      drop();
+      // the light shown is a copy, so the old pictures can go
+      for (const l of s.lights.values()) l.dispose();
+      s.lights.clear();
+      s.goal = null;
+      s.t = 1;
     }
     const p = { x: camera.position.x, y: -camera.position.z };
-    const room = plan.rooms.find((r) => r.polygon.length >= 3 && pointInPolygon(p, r.polygon));
-    if (room && room.id !== s.room) {
-      s.room = room.id;
-      s.wait = 2; // the lamps move first
+    s.room = plan.rooms.find((r) => r.polygon.length >= 3 && pointInPolygon(p, r.polygon)) ?? plan.rooms.find((r) => r.id === s.room?.id) ?? null;
+    camera.updateMatrixWorld();
+    if (s.last.equals(camera.matrixWorld) && !asks.redraw) s.still++;
+    else {
+      s.last.copy(camera.matrixWorld);
+      s.still = 0;
+      // the picture is about to be drawn: hand the lamps back
+      if (s.job?.ahead) drop();
     }
-    if (scene.userData.relight) {
-      scene.userData.relight = false;
-      s.wait = Math.max(s.wait, libraryBusy() ? 12 : 3);
-    }
-    if (!s.wait || --s.wait > 0) return;
-    const here = plan.rooms.find((r) => r.id === s.room);
-    if (!here || here.kind === "balcony" || here.kind === "terrace") {
-      if (fill.current) fill.current.intensity = 0;
-      s.mine?.dispose();
-      s.mine = null;
-      scene.environment = s.sky;
-      scene.environmentIntensity = s.strength;
-      scene.userData.redraw = 4;
+    if (s.wait > 0) {
+      s.wait--;
       return;
     }
-    const night = (scene.userData.night as number | undefined) ?? 0;
-    if (fill.current) fill.current.intensity = plan.designs?.some((d) => d.room_id === here.id) ? FILL * (1 - 0.7 * night) : 0;
-    const at = probeAt(here);
-    rig.camera.position.set(at.x, z + EYE, -at.y);
-    gl.shadowMap.needsUpdate = true;
-    scene.environment = s.sky;
-    scene.environmentIntensity = s.strength * 0.35;
-    // second time with the light of the first: another bounce
-    for (let k = 0; k < 2; k++) {
-      rig.camera.update(gl, scene);
-      const next = rig.pmrem.fromCubemap(rig.target.texture);
-      s.mine?.dispose();
-      s.mine = next;
-      scene.environment = next.texture;
-      scene.environmentIntensity = (k ? BOUNCE : 1) * (1 - 0.35 * night);
+    const here = s.room;
+    if (!here) return;
+    const night = asks.night ?? 0;
+    s.skyLight ??= rig.pmrem.fromCubemap(s.sky as THREE.CubeTexture) as unknown as THREE.WebGLCubeRenderTarget;
+    const open = (r: Room) => r.kind === "balcony" || r.kind === "terrace";
+    const lit = open(here) ? s.skyLight : s.lights.get(here.id);
+
+    // turn softly into the light of the room you are in
+    if (lit && s.goal !== lit) {
+      const start = !rig.mixer.texture;
+      rig.mixer.begin(lit);
+      s.goal = lit;
+      s.from = { env: scene.environmentIntensity, fill: fill.current?.intensity ?? 0 };
+      s.to = open(here) ? { env: s.strength, fill: 0 } : { env: BOUNCE * (1 - 0.35 * night), fill: plan.designs?.some((d) => d.room_id === here.id) ? FILL * (1 - 0.7 * night) : 0 };
+      s.t = start ? 1 : 0;
+      if (start) {
+        scene.environment = rig.mixer.texture;
+        scene.environmentIntensity = s.to.env;
+        if (fill.current) fill.current.intensity = s.to.fill;
+        asks.redraw = 4;
+      }
+      // the room you came from longest ago makes way
+      if (!open(here)) {
+        s.lights.delete(here.id);
+        s.lights.set(here.id, lit);
+      }
     }
-    scene.userData.redraw = 4;
+    if (s.goal && s.t < 1) {
+      s.t = Math.min(1, s.t + Math.min(dt, 0.06) / FADE);
+      const e = ease(s.t);
+      rig.mixer.blend(s.goal, e);
+      scene.environmentIntensity = s.from.env + (s.to.env - s.from.env) * e;
+      if (fill.current) fill.current.intensity = s.from.fill + (s.to.fill - s.from.fill) * e;
+      asks.redraw = Math.max(asks.redraw ?? 0, 2);
+      return;
+    }
+
+    // which room to photograph: this one at once, those around it in quiet moments
+    if (!lit) {
+      if (s.job && s.job.room.id !== here.id) drop();
+      if (!s.job && !asks.lamps?.busy()) s.job = { room: here, step: 0, first: null, ahead: false };
+    } else if (!s.job && s.still > 30) {
+      const far = (r: Room) => {
+        const c = centroid(r.polygon);
+        return Math.hypot(c.x - p.x, c.y - p.y);
+      };
+      const near = plan.rooms.filter((r) => r.polygon.length >= 3 && r.id !== here.id && !open(r)).sort((a, b) => far(a) - far(b)).slice(0, KEEP - 1);
+      const next = near.find((r) => !s.lights.has(r.id));
+      if (next) {
+        s.job = { room: next, step: 0, first: null, ahead: true };
+        asks.lamps?.aim(next.id);
+      }
+    }
+    const job = s.job;
+    if (!job) return;
+    const start = !rig.mixer.texture;
+    // one side at a time: a queue on the graphics card would hold up the next step you take
+    const card = gl.getContext() as WebGL2RenderingContext;
+    if (s.sent) {
+      if (!start && card.clientWaitSync(s.sent, 0, 0) === card.TIMEOUT_EXPIRED) return;
+      card.deleteSync(s.sent);
+      s.sent = null;
+    }
+    const at = probeAt(job.room);
+    // the very first room is done in one go, while the view is still opening
+    do {
+    rig.camera.position.set(at.x, z + EYE, -at.y);
+    const shown = { env: scene.environment, strength: scene.environmentIntensity, fill: fill.current?.intensity ?? 0 };
+    scene.environment = (job.first ?? s.skyLight).texture;
+    scene.environmentIntensity = job.first ? 1 - 0.35 * night : s.strength * 0.35;
+    if (fill.current) fill.current.intensity = plan.designs?.some((d) => d.room_id === job.room.id) ? FILL * (1 - 0.7 * night) : 0;
+    dueShadows(gl, scene);
+    if (job.step % 7 < 6) drawSide(gl, scene, rig.camera, job.step % 7);
+    else {
+      const done = rig.pmrem.fromCubemap(rig.target.texture) as unknown as THREE.WebGLCubeRenderTarget;
+      if (job.first) {
+        s.lights.get(job.room.id)?.dispose();
+        s.lights.set(job.room.id, done);
+        for (const id of s.lights.keys()) {
+          if (s.lights.size <= KEEP) break;
+          if (id === here.id || id === job.room.id) continue;
+          s.lights.get(id)?.dispose();
+          s.lights.delete(id);
+        }
+        drop();
+      } else job.first = done;
+    }
+    job.step++;
+    s.sent = card.fenceSync(card.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    card.flush();
+    scene.environment = shown.env;
+    scene.environmentIntensity = shown.strength;
+    if (fill.current) fill.current.intensity = shown.fill;
+    } while (start && s.job);
   });
   return <hemisphereLight ref={fill} args={["#fffaf2", "#f5ebdd", 0]} />;
 }

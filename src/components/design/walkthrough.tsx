@@ -6,6 +6,8 @@
 // you through, tall furniture and site items are solid.
 import * as React from "react";
 import * as THREE from "three";
+import { ease, wantShadows } from "@/components/plan3d/light-fade";
+import type { Lamps } from "./room-interior";
 import { useFrame, useThree } from "@react-three/fiber";
 import type { FloorPlan, Point, Room, RoomDesign } from "@/lib/types";
 import { pointInPolygon, polygonArea, polygonCentroid, projectOnSegment, wallLength } from "@/lib/geometry";
@@ -571,6 +573,10 @@ export function Walker({ storey, token, nav }: { storey: Storey; token: number; 
     route: null as Point[] | null,
     endYaw: null as number | null,
     endPitch: -0.05,
+    /** How far the walk has got up to speed, 0 to 1. */
+    pace: 0,
+    /** Usual time between two pictures (seconds). */
+    usual: 0.03,
     lastPose: 0,
     /** Guided tour: rooms still to visit, and the look-around in the current one. */
     tour: null as null | { left: string[]; n: number; look: number; pan: number; base: number },
@@ -879,8 +885,10 @@ export function Walker({ storey, token, nav }: { storey: Storey; token: number; 
 
   useFrame(({ camera, clock, scene }, dtRaw) => {
     // generous cap so slow machines still move at true speed; steps are split below
-    const dt = Math.min(dtRaw, 0.25);
     const s = st.current;
+    // one slow picture must not become a leap: follow the usual pace of the last pictures
+    const dt = Math.min(dtRaw, 0.25, s.usual * 1.5 + 0.004);
+    s.usual += (Math.min(dtRaw, 0.25) - s.usual) * 0.15;
     const k = s.keys;
     if (k.has("q")) s.yaw += 1.6 * dt;
     if (k.has("e")) s.yaw -= 1.6 * dt;
@@ -892,6 +900,7 @@ export function Walker({ storey, token, nav }: { storey: Storey; token: number; 
     if (k.has("s") || k.has("arrowdown")) fwd -= 1;
     if (k.has("d")) side += 1;
     if (k.has("a")) side -= 1;
+    if (!s.route) s.pace = 0;
     const manual = fwd !== 0 || side !== 0 || k.has("q") || k.has("e");
     if (manual && s.route) {
       s.route = null;
@@ -905,7 +914,9 @@ export function Walker({ storey, token, nav }: { storey: Storey; token: number; 
     // following a route: glide leg by leg, looking where you are going
     if (s.route && s.route.length) {
       const total = s.route.reduce((acc, q, i) => acc + Math.hypot(q.x - (i ? s.route![i - 1].x : s.p.x), q.y - (i ? s.route![i - 1].y : s.p.y)), 0);
-      const v = s.tour ? Math.min(1.7, Math.max(0.6, total * 1.2)) : Math.min(3.4, Math.max(1, total * 1.6, total > 6 ? 2.6 : 0));
+      // sets off and arrives softly
+      s.pace = Math.min(1, s.pace + dt / 0.7);
+      const v = (s.tour ? Math.min(1.7, Math.max(0.35, total * 1.2)) : Math.min(3.2, Math.max(0.45, total * 1.5))) * (0.12 + 0.88 * ease(s.pace));
       let stepLeft = v * dt;
       while (stepLeft > 1e-6 && s.route.length) {
         const q = s.route[0];
@@ -926,11 +937,12 @@ export function Walker({ storey, token, nav }: { storey: Storey; token: number; 
         // the last steps are taken while already turning to the view
         const near = s.endYaw !== null && total < 1.4;
         const want = near ? s.endYaw! : yawOf({ x: q.x - s.p.x, y: q.y - s.p.y });
-        if (near || Math.hypot(q.x - s.p.x, q.y - s.p.y) > 0.15) s.yaw += angleDiff(want, s.yaw) * Math.min(1, dt * 4);
+        if (near || Math.hypot(q.x - s.p.x, q.y - s.p.y) > 0.15) s.yaw += angleDiff(want, s.yaw) * Math.min(1, dt * 4 * (0.25 + 0.75 * ease(s.pace)));
         s.pitch += ((near ? s.endPitch : -0.05) - s.pitch) * Math.min(1, dt * 3);
       }
       if (!s.route.length) {
         s.route = null;
+        s.pace = 0;
         if (s.endYaw === null) nav?.set({ moving: false });
       }
     } else if (s.endYaw !== null && !s.drag) {
@@ -1005,7 +1017,7 @@ export function Walker({ storey, token, nav }: { storey: Storey; token: number; 
     camera.position.set(s.p.x, storey.z + EYE + bob, -s.p.y);
     camera.rotation.set(s.pitch, s.yaw, 0, "YXZ");
 
-    if (s.route || ring.current?.visible) scene.userData.redraw = 2;
+    if (s.route) scene.userData.redraw = 2;
     // destination marker
     const end = s.route?.[s.route.length - 1];
     if (dest.current) {
@@ -1042,6 +1054,13 @@ export function Walker({ storey, token, nav }: { storey: Storey; token: number; 
 
 /** How many room lights shine at once: the rooms nearest to you. */
 const LIT = 4;
+/** Seconds in which a lamp fades out or in when it changes rooms. */
+const LAMP_FADE = 0.45;
+/** A lamp: the room it lights and how strongly (0 to 1). */
+interface Slot {
+  room: string | null;
+  level: number;
+}
 
 /**
  * Warm ceiling lights. Every room shows its fitting; the nearest rooms are
@@ -1079,7 +1098,7 @@ export function RoomLights({ storey, slab }: { storey: Storey; slab: number }) {
           const off = fan ? Math.max(0.95, Math.max(w, h) * 0.24) : 0;
           const at = w >= h ? { x: c.x + off, y: c.y } : { x: c.x, y: c.y + off };
           const design = designOf(storey.plan, r.id);
-          return { id: r.id, c, at: pointInPolygon(at, r.polygon) ? at : c, power: Math.min(15, 4 + area * 0.55) * ({ dim: 0.5, normal: 1, bright: 1.7 }[design?.light.level ?? "normal"] ?? 1), polygon: r.polygon, spots: design ? washSpots(storey.plan, r, design, storey.z, storey.ftf - slab) : [], tone: design ? LAMP[design.light.tone] : "#fff1e2", design, disc: !design || (!design.ceiling.spots && design.light.fixture === "none") };
+          return { id: r.id, c, area, at: pointInPolygon(at, r.polygon) ? at : c, power: Math.min(15, 4 + area * 0.55) * ({ dim: 0.5, normal: 1, bright: 1.7 }[design?.light.level ?? "normal"] ?? 1), polygon: r.polygon, spots: design ? washSpots(storey.plan, r, design, storey.z, storey.ftf - slab) : [], tone: design ? LAMP[design.light.tone] : "#fff1e2", design, disc: !design || (!design.ceiling.spots && design.light.fixture === "none") };
         }),
     [storey, slab],
   );
@@ -1087,44 +1106,131 @@ export function RoomLights({ storey, slab }: { storey: Storey; slab: number }) {
   const lights = React.useRef<(THREE.PointLight | null)[]>([]);
   const spots = React.useRef<(THREE.SpotLight | null)[]>([]);
   const washes = rooms.some((r) => r.spots.length > 0);
-  const shown = React.useRef("");
   const n = Math.min(LIT, rooms.length);
-  React.useEffect(() => {
-    shown.current = "";
-  }, [rooms, y]);
-  useFrame(({ camera, scene, gl }) => {
-    const p = { x: camera.position.x, y: -camera.position.z };
-    const near = rooms
-      .map((r) => ({ r, d: pointInPolygon(p, r.polygon) ? -1 : Math.hypot(r.c.x - p.x, r.c.y - p.y) }))
-      .sort((a, b) => a.d - b.d)
-      .slice(0, n)
-      .map((x) => x.r)
-      .sort((a, b) => a.id.localeCompare(b.id));
-    const key = `${near.map((r) => r.id).join()}|${scene.userData.night ?? 0}`;
-    if (key === shown.current) return;
-    shown.current = key;
-    near.forEach((r, i) => {
+  // each lamp keeps its room until it is needed elsewhere; then it fades out, moves and fades in
+  const slots = React.useRef<{ lamps: Slot[]; wash: Slot; aimed: boolean; busy: boolean; fresh: boolean }>({ lamps: [], wash: { room: null, level: 0 }, aimed: false, busy: false, fresh: true });
+  const get = useThree((x) => x.get);
+
+  const tools = React.useMemo(() => {
+    // Rooms you are likely to see come first: the one you are in, large ones and
+    // those ahead of you. Small ones behind a door can wait.
+    const nearest = (p: Point, keep: (string | null)[], look?: Point) =>
+      rooms
+        .map((r) => {
+          if (pointInPolygon(p, r.polygon)) return { r, d: -100 };
+          const edge = Math.min(...r.polygon.map((q, i) => projectOnSegment(p, q, r.polygon[(i + 1) % r.polygon.length]).distance));
+          const to = { x: r.c.x - p.x, y: r.c.y - p.y };
+          const ahead = look ? (to.x * look.x + to.y * look.y) / (Math.hypot(to.x, to.y) || 1) : 0;
+          return { r, d: edge - Math.min(2.5, r.area / 10) - 1.2 * ahead - (keep.includes(r.id) ? 0.8 : 0) };
+        })
+        .sort((a, b) => a.d - b.d)
+        .slice(0, n)
+        .map((x) => x.r);
+    /** Puts lamp `i` into a room at part of its strength; true if anything changed. */
+    const put = (scene: THREE.Scene, i: number, slot: Slot) => {
       const l = lights.current[i];
-      if (!l) return;
-      l.position.set(r.at.x, y - (r.design ? 0.6 : 0.22), -r.at.y);
+      const r = rooms.find((x) => x.id === slot.room);
+      if (!l) return false;
       // by evening the lamp is the main light, so it need not fight the sun
-      l.intensity = r.power * (1 - 0.35 * ((scene.userData.night as number | undefined) ?? 0));
-      l.color.set(r.tone);
+      const power = r ? r.power * (1 - 0.35 * ((scene.userData.night as number | undefined) ?? 0)) * ease(slot.level) : 0;
+      const h = r ? y - (r.design ? 0.6 : 0.22) : 0;
+      const moved = !!r && (l.position.x !== r.at.x || l.position.y !== h || l.position.z !== -r.at.y);
+      if (moved && r) {
+        l.position.set(r.at.x, h, -r.at.y);
+        l.color.set(r.tone);
+        wantShadows(scene, l);
+      }
+      if (!moved && Math.abs(l.intensity - power) < 1e-4) return false;
+      l.intensity = power;
+      return true;
+    };
+    /** Ceiling spots wash the feature wall of a designed room. */
+    const wash = (slot: Slot) => {
+      const r = rooms.find((x) => x.id === slot.room);
+      let changed = false;
+      spots.current.forEach((l, i) => {
+        if (!l) return;
+        const s = r?.spots[i];
+        const power = s ? 7 * ease(slot.level) : 0;
+        if (s && r && (l.position.x !== s.x || l.position.y !== s.z || l.position.z !== -s.y)) {
+          l.color.set(r.tone);
+          l.position.set(s.x, s.z, -s.y);
+          l.target.position.set(s.x + s.to.x, s.z - 1.6, -(s.y + s.to.y));
+          l.target.updateMatrixWorld();
+          changed = true;
+        }
+        if (Math.abs(l.intensity - power) > 1e-4) {
+          l.intensity = power;
+          changed = true;
+        }
+      });
+      return changed;
+    };
+    const washRoom = (p: Point, near: typeof rooms) => (near.find((r) => r.spots.length > 0 && pointInPolygon(p, r.polygon)) ?? near.find((r) => r.spots.length > 0))?.id ?? null;
+    return { nearest, put, wash, washRoom };
+  }, [rooms, n, y]);
+
+  React.useEffect(() => {
+    const { scene } = get();
+    const s = slots.current;
+    s.fresh = true;
+    s.aimed = false;
+    const lamps: Lamps = {
+      busy: () => s.busy || s.fresh,
+      aim: (id) => {
+        if (id === null) {
+          if (!s.aimed) return;
+          s.aimed = false;
+          s.lamps.forEach((slot, i) => tools.put(scene, i, slot));
+          tools.wash(s.wash);
+          return;
+        }
+        const r = rooms.find((x) => x.id === id);
+        if (!r) return;
+        s.aimed = true;
+        const near = tools.nearest(r.c, []);
+        // lamps already in one of these rooms stay where they are
+        const rest = near.filter((x) => !s.lamps.some((l) => l.room === x.id));
+        s.lamps.forEach((slot, i) => tools.put(scene, i, { room: near.some((x) => x.id === slot.room) ? slot.room : (rest.shift()?.id ?? null), level: 1 }));
+        tools.wash({ room: tools.washRoom(r.c, near), level: 1 });
+      },
+    };
+    scene.userData.lamps = lamps;
+    // switched on or off: the reflected light has to follow
+    scene.userData.relight = true;
+    return () => {
+      if (scene.userData.lamps === lamps) scene.userData.lamps = undefined;
+      scene.userData.relight = true;
+    };
+  }, [get, rooms, tools]);
+
+  useFrame(({ camera, scene }, dt) => {
+    const s = slots.current;
+    if (s.aimed) return;
+    const p = { x: camera.position.x, y: -camera.position.z };
+    const e = camera.matrixWorld.elements;
+    const near = tools.nearest(p, s.lamps.map((l) => l.room), { x: -e[8], y: e[10] });
+    const washed = tools.washRoom(p, near);
+    if (s.fresh || s.lamps.length !== n) {
+      s.fresh = false;
+      s.lamps = near.map((r) => ({ room: r.id, level: 1 }));
+      s.wash = { room: washed, level: 1 };
+    }
+    const step = Math.min(dt, 0.06) / LAMP_FADE;
+    const waiting = near.filter((r) => !s.lamps.some((l) => l.room === r.id));
+    const turn = (slot: Slot, stay: boolean, next: () => string | null) => {
+      if (stay) slot.level = Math.min(1, slot.level + step);
+      else if ((slot.level = Math.max(0, slot.level - step)) === 0) slot.room = next();
+    };
+    let changed = false;
+    s.lamps.forEach((slot, i) => {
+      turn(slot, near.some((r) => r.id === slot.room), () => waiting.shift()?.id ?? null);
+      changed = tools.put(scene, i, slot) || changed;
     });
-    // ceiling spots of the nearest designed room wash its feature wall
-    const wash = near.find((r) => r.spots.length > 0 && pointInPolygon(p, r.polygon)) ?? near.find((r) => r.spots.length > 0);
-    spots.current.forEach((l, i) => {
-      if (!l) return;
-      const s = wash?.spots[i];
-      l.intensity = s ? 7 : 0;
-      if (!wash || !s) return;
-      l.color.set(wash.tone);
-      l.position.set(s.x, s.z, -s.y);
-      l.target.position.set(s.x + s.to.x, s.z - 1.6, -(s.y + s.to.y));
-      l.target.updateMatrixWorld();
-    });
-    gl.shadowMap.needsUpdate = true;
-    scene.userData.redraw = 4;
+    turn(s.wash, s.wash.room === washed, () => washed);
+    changed = tools.wash(s.wash) || changed;
+    s.busy = changed;
+    if (changed) scene.userData.redraw = Math.max((scene.userData.redraw as number | undefined) ?? 0, 2);
   });
   return (
     <group>

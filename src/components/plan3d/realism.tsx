@@ -12,6 +12,8 @@ import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
+import { dueShadows, wantShadows } from "./light-fade";
+
 // ---------------------------------------------------------------- random + noise
 
 function rng(seed: number) {
@@ -523,6 +525,9 @@ export function AmbientOcclusion({ enabled, renderRef, idle = false, onPreparing
     ao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.4, thickness: 1.2, scale: 1.1, samples: 16 });
     ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, samples: 16 });
     ao.blendIntensity = 0.85;
+    // soft shadows need no fine picture: half the size is far quicker and looks the same
+    const setSize = ao.setSize.bind(ao);
+    ao.setSize = (w, h) => setSize(Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2)));
     c.addPass(ao);
     c.addPass(new OutputPass());
     return c;
@@ -542,13 +547,14 @@ export function AmbientOcclusion({ enabled, renderRef, idle = false, onPreparing
       ? () => {
           composer.setPixelRatio(gl.getPixelRatio());
           composer.setSize(size.width, size.height);
+          dueShadows(gl, scene);
           composer.render();
         }
       : null;
     return () => {
       renderRef.current = null;
     };
-  }, [composer, renderRef, gl, size.width, size.height]);
+  }, [composer, renderRef, gl, scene, size.width, size.height]);
 
   // priority 1 ⇒ R3F stops its own render; we draw through the composer.
   const pace = React.useRef({ last: new THREE.Matrix4(), fov: 0, still: 0, scale: 1, applied: 1, ms: 20 });
@@ -576,7 +582,7 @@ export function AmbientOcclusion({ enabled, renderRef, idle = false, onPreparing
       if (pictures.current.length || !ready()) return;
       hold.current = asks.preparing = false;
       asks.redraw = Math.max(asks.redraw ?? 0, 30);
-      state.gl.shadowMap.needsUpdate = true;
+      wantShadows(state.scene);
       onPreparing?.current?.(false);
     }
     if (idle) {
@@ -594,7 +600,7 @@ export function AmbientOcclusion({ enabled, renderRef, idle = false, onPreparing
         if (p.ms > 1000 / MOVING_FPS) p.scale = Math.max(0.55, p.scale - 0.03);
         else if (p.ms < 1000 / 50) p.scale = Math.min(1, p.scale + 0.01);
       } else p.still++;
-      const want = p.still > 8 ? 1 : Math.round(p.scale * 10) / 10;
+      const want = p.still > 8 ? 1 : p.scale > 0.9 ? 1 : p.scale > 0.7 ? 0.8 : 0.6;
       const resized = want !== p.applied;
       if (resized && composer) {
         p.applied = want;
@@ -603,6 +609,7 @@ export function AmbientOcclusion({ enabled, renderRef, idle = false, onPreparing
       if (!moved && !asked && !resized) return;
       if (asked) asks.redraw = asked - 1;
     }
+    dueShadows(gl, scene);
     if (composer) composer.render();
     else gl.render(scene, camera);
   }, 1);

@@ -18,6 +18,7 @@ import { accentAt, curtainOpenings, setDaylight } from "@/components/plan3d/room
 import { Merged } from "@/components/plan3d/merged";
 import type { Storey } from "./building-3d";
 import { LibraryWatch, RoomInterior, RoomProbe } from "./room-interior";
+import { wantShadows } from "@/components/plan3d/light-fade";
 import { RoomLights, Walker } from "./walkthrough";
 import type { WalkNav } from "./walk-nav";
 import { StructureFrame, type Stage } from "./structure-3d";
@@ -502,7 +503,7 @@ function StillShadows() {
   React.useEffect(() => {
     const { gl, scene } = get();
     gl.shadowMap.autoUpdate = false;
-    gl.shadowMap.needsUpdate = true;
+    wantShadows(scene);
     scene.userData.redraw = 30; // a few frames, so textures and reflections settle
     scene.userData.prepare = true;
   });
@@ -693,9 +694,10 @@ export default function BuildingScene(props: BuildingSceneProps) {
       {storeys[0] && (stage === undefined || stage >= 3) && <Plinth s={storeys[0]} mats={mats} />}
       {props.structure && stage !== undefined && stage < 4 && <StructureFrame model={props.structure} storeys={storeys} stage={stage} labels />}
       {(stage === undefined || stage >= 2) && storeys.map((s, i) => (
+        // inside, floors further away than the next one cannot be seen
+        <group key={s.key} visible={!walkStorey || Math.abs(s.index - walkStorey.index) <= 1}>
         <StoreyMesh
           mode={stage === undefined || stage >= 4 ? "full" : stage === 3 ? "walls" : "frame"}
-          key={s.key}
           s={s}
           mats={mats}
           heights={heights}
@@ -704,6 +706,7 @@ export default function BuildingScene(props: BuildingSceneProps) {
           ceiling={props.ceilingOnTop}
           roof={props.roof && i === visibleTop}
         />
+        </group>
       ))}
       {props.preset === "walk" && walkStorey ? (
         <>
