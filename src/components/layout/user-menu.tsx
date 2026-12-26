@@ -22,7 +22,7 @@ export function Avatar({ name, className }: { name?: string | null; className?: 
   return (
     <span
       className={
-        "flex size-8 items-center justify-center rounded-full bg-gradient-to-br from-primary/80 to-primary text-[11px] font-semibold text-primary-foreground " +
+        "flex size-8 items-center justify-center rounded-full bg-primary text-[11px] font-semibold text-primary-foreground " +
         (className ?? "")
       }
       aria-hidden

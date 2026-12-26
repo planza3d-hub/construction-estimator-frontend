@@ -5,7 +5,8 @@ export function cn(...inputs: ClassValue[]): string {
   return twMerge(clsx(inputs));
 }
 
-export const APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || "Construction Estimator";
+/** The product name: in the app, on sign-in, reports and the public page. */
+export const APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || "Planza3D";
 
 /** Random short id for client-created entities (walls, openings, …). */
 export function uid(prefix: string): string {

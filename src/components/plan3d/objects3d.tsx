@@ -285,7 +285,7 @@ function partMesh(p: Part, vehicle: boolean, k: number): MeshSpec {
 }
 
 /** Designed plants are drawn from a scanned model. */
-const leafy = (o: PlacedObject) => o.item === "potted-plant" && !!styleOf(o.style);
+const leafy = (o: PlacedObject) => o.item === "potted-plant" && !!styleOf(o.style) && styleOf(o.style) !== "palm";
 
 /** The meshes of one library object, placed in plan space. */
 function objectParts(o: PlacedObject, cut: number, accent?: string): MeshPart[] {

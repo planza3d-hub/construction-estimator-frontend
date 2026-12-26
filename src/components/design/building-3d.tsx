@@ -415,11 +415,11 @@ export function Building3D({
         <div>
           <div className="mb-1.5 flex items-center justify-between font-medium">
             <span className="flex items-center gap-1.5">
-              <Sun className="size-3.5 text-muted-foreground" /> Sun
+              <Sun className="size-3.5 text-muted-foreground" /> Time of day
             </span>
             <span className="tabular-nums text-muted-foreground">{time}</span>
           </div>
-          <Slider value={[hour]} min={6.5} max={18} step={0.5} onValueChange={([v]) => setHour(v)} aria-label="Time of day" />
+          <Slider value={[hour]} min={6.5} max={19.5} step={0.5} onValueChange={([v]) => setHour(v)} aria-label="Time of day" />
         </div>
       </div>
       {structView && !walking && (

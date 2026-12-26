@@ -9,7 +9,7 @@ import type { FloorPlan } from "@/lib/types";
 import { api, errorMessage } from "@/lib/api";
 import { emptyPlan } from "@/lib/geometry";
 import { qk } from "@/lib/query-keys";
-import { cn, uid } from "@/lib/utils";
+import { uid } from "@/lib/utils";
 import { catalogItem } from "@/lib/design/catalog";
 import { usePlans, useProject } from "@/hooks/queries";
 import { PlanEditor } from "@/components/editor/plan-editor";
@@ -280,7 +280,7 @@ export function DesignStudio({ projectId }: { projectId: string }) {
                 {!reviewed && <span className="size-1.5 rounded-full bg-warning" aria-label="Not reviewed yet" />}
               </Button>
               <ExportMenu plan={plan} allPlans={merged} project={projectName} client={project.data?.client_name} />
-              <Button size="sm" onClick={calculate} loading={boq.busy} className={cn("bg-gradient-to-r from-primary to-violet-600 text-primary-foreground shadow-md")}>
+              <Button size="sm" onClick={calculate} loading={boq.busy}>
                 {!boq.busy && <Calculator />} <span className="hidden sm:inline">Calculate BOQ</span>
               </Button>
             </>

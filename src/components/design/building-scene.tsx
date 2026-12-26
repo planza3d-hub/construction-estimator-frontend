@@ -10,9 +10,9 @@ import { floorPieces, planBounds, wallPieces, type Box, type Heights } from "@/c
 import { flooringFor, type FinishesLike } from "@/components/plan3d/flooring";
 import { finishLook } from "@/components/plan3d/textures";
 import { Objects3D } from "@/components/plan3d/objects3d";
-import { AmbientOcclusion, SkyEnvironment, pleatedSheet, quickShaders, realSurfaces, sizedBox, surfaceMaterial, worldUV } from "@/components/plan3d/realism";
+import { AmbientOcclusion, SkyEnvironment, blend, lampBehind, nightAt, pleatedSheet, quickShaders, realSurfaces, sizedBox, surfaceMaterial, worldUV } from "@/components/plan3d/realism";
 import { placeMatrix, type MeshPart } from "@/components/plan3d/merge";
-import { accentAt, curtainOpenings } from "@/components/plan3d/room-surfaces";
+import { accentAt, curtainOpenings, setDaylight } from "@/components/plan3d/room-surfaces";
 import { Merged } from "@/components/plan3d/merged";
 import type { Storey } from "./building-3d";
 import { LibraryWatch, RoomInterior, RoomProbe } from "./room-interior";
@@ -423,6 +423,49 @@ function sunDirection(hour: number): THREE.Vector3 {
   return new THREE.Vector3(Math.cos(az) * Math.cos(el), Math.sin(el), 0.45 * Math.cos(el)).normalize();
 }
 
+/** Dusk: the last light at the horizon under a deepening blue. */
+function DuskSky({ night }: { night: number }) {
+  const map = React.useMemo(() => {
+    const c = document.createElement("canvas");
+    [c.width, c.height] = [4, 512];
+    const g = c.getContext("2d")!;
+    const f = g.createLinearGradient(0, 0, 0, 512);
+    const stop = (at: number, day: string, dark: string) => f.addColorStop(at, `#${blend(day, dark, night).getHexString()}`);
+    stop(0, "#4d6fa8", "#0d1730");
+    stop(0.34, "#8da0c4", "#1b2950");
+    stop(0.45, "#e6b795", "#46456b");
+    stop(0.5, "#f7c48b", "#8c5f5c");
+    stop(1, "#a58d78", "#1a1d28");
+    g.fillStyle = f;
+    g.fillRect(0, 0, 4, 512);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  }, [night]);
+  React.useEffect(() => () => map.dispose(), [map]);
+  return (
+    <mesh renderOrder={-10} scale={1400}>
+      <sphereGeometry args={[1, 32, 32]} />
+      <meshBasicMaterial key={map.uuid} map={map} side={THREE.BackSide} fog={false} depthWrite={false} />
+    </mesh>
+  );
+}
+
+/** Things that glow or dim with the hour. */
+function HourLooks({ hour, glass }: { hour: number; glass: THREE.MeshStandardMaterial }) {
+  const get = useThree((x) => x.get);
+  React.useEffect(() => {
+    setDaylight(hour);
+    const { scene } = get();
+    // lamps behind the panes, seen from outside
+    if (glass.opacity > 0.5) lampBehind(glass, 1.15 * nightAt(hour));
+    scene.userData.night = nightAt(hour);
+    scene.userData.relight = true;
+    scene.userData.redraw = 4;
+  }, [get, hour, glass]);
+  return null;
+}
+
 function Ground({ cx, cz, see }: { cx: number; cz: number; see?: boolean }) {
   const { geom, mat, ghost } = React.useMemo(() => {
     const g = worldUV(new THREE.PlaneGeometry(480, 480, 1, 1), realSurfaces().grass.metres);
@@ -486,14 +529,15 @@ function Lights({ hour, cx, cz, span, top, inside }: { hour: number; cx: number;
   }, [cx, cz]);
   const s = span * 0.9 + top * 0.5;
   const warm = hour < 8 || hour > 16.5;
+  const n = nightAt(hour);
   return (
     <>
-      <hemisphereLight args={["#e6f0ff", "#cfc6b8", inside ? 0.12 : 0.38]} />
+      <hemisphereLight args={[blend("#e6f0ff", "#6f86c8", n), blend("#cfc6b8", "#4d4a55", n), (inside ? 0.12 : 0.38) * (1 - 0.35 * n)]} />
       <directionalLight
         ref={light}
         position={[cx + dir.x * dist, dir.y * dist, cz + dir.z * dist]}
-        intensity={warm ? 2.4 : 3.2}
-        color={warm ? "#ffd2a1" : "#fff7ea"}
+        intensity={(warm ? 2.4 : 3.2) * (1 - n) + 0.12 * n}
+        color={blend(warm ? "#ffd2a1" : "#fff7ea", "#8ea6ff", n)}
         castShadow
         shadow-mapSize={[4096, 4096]}
         shadow-bias={-0.0003}
@@ -620,6 +664,7 @@ export default function BuildingScene(props: BuildingSceneProps) {
   const preparing = React.useRef<((busy: boolean) => void) | null>(null);
   const walkStorey = props.preset === "walk" ? allStoreys[Math.min(props.walkFloor ?? 0, allStoreys.length - 1)] : undefined;
   const warm = props.hour < 8 || props.hour > 16.5;
+  const night = nightAt(props.hour);
   const stage = props.preset === "walk" ? undefined : props.stage;
 
   return (
@@ -632,11 +677,12 @@ export default function BuildingScene(props: BuildingSceneProps) {
       gl={{ antialias: true, preserveDrawingBuffer: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 0.9 }}
       camera={{ fov: 35, near: 0.1, far: 2000, position: [cx + 30, 25, cz + 30] }}
     >
-      <Sky distance={4500} sunPosition={[sun.x, sun.y, sun.z]} turbidity={6} rayleigh={props.hour < 8 || props.hour > 16.5 ? 2.5 : 1.2} mieCoefficient={0.004} mieDirectionalG={0.85} />
-      <fog attach="fog" args={["#dfe9f1", 120, 420]} />
-      <SkyEnvironment sun={sun} warm={warm} strength={inside ? 0.5 : 0.9} />
+      {night > 0.05 ? <DuskSky night={night} /> : <Sky distance={4500} sunPosition={[sun.x, sun.y, sun.z]} turbidity={6} rayleigh={props.hour < 8 || props.hour > 16.5 ? 2.5 : 1.2} mieCoefficient={0.004} mieDirectionalG={0.85} />}
+      <fog attach="fog" args={[blend("#dfe9f1", "#2a2f49", night), 120, 420]} />
+      <HourLooks hour={props.hour} glass={mats.glass} />
+      <SkyEnvironment sun={sun} warm={warm} strength={inside ? 0.5 : 0.9} night={night} />
       <Lights hour={props.hour} cx={cx} cz={cz} span={span} top={top} inside={inside} />
-      {inside && <Surroundings bounds={bounds} />}
+      {inside && <Surroundings bounds={bounds} night={night} />}
       <StillShadows />
       <Exposure inside={inside} />
       <LibraryWatch />

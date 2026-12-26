@@ -8,7 +8,7 @@ import { glowMaterial, libraryMaterial } from "./library";
 import { placeMatrix, type MeshPart } from "./merge";
 import type { Box, Heights } from "./model";
 import { palmMural } from "./pictures";
-import { pleatedSheet, roundedBox } from "./realism";
+import { blend, nightAt, pleatedSheet, roundedBox } from "./realism";
 
 /** Colour of the room's lamps; paler than the hidden strips, as the eye sees it. */
 export const LAMP = { warm: "#ffe6cb", neutral: "#fff1e2", cool: "#f6f7ff" } as const;
@@ -79,6 +79,17 @@ export function featureOf(plan: FloorPlan, room: Room, design: RoomDesign): Feat
   const a = (o.rotation * Math.PI) / 180;
   const n = { x: Math.sin(a), y: -Math.cos(a) };
   return { n, mid: { x: o.x - n.x * (o.depth / 2), y: o.y - n.y * (o.depth / 2) }, half: Math.max(1, o.width / 2 + 0.22) };
+}
+
+/** The round-cornered niche behind the television (same sizes in crates/takeoff/src/interiors.rs). */
+const NICHE = { deep: 0.07, above: 0.26, round: 0.42, side: 0.12 } as const;
+
+/** From where to where the niche runs on this wall face; null when it does not fit. */
+function niche(r: Run, f: Feature): [number, number] | null {
+  if (r.z1 - r.z0 < 1.8) return null;
+  const c = (f.mid.x - r.a.x) * r.u.x + (f.mid.y - r.a.y) * r.u.y;
+  const t: [number, number] = [Math.max(NICHE.side, c - f.half - 0.1), Math.min(r.L - NICHE.side, c + f.half + 0.1)];
+  return t[1] - t[0] < 1.2 ? null : t;
 }
 
 const onFeature = (r: Run, f: Feature) => r.n.x * f.n.x + r.n.y * f.n.y > 0.99 && Math.abs((r.a.x - f.mid.x) * f.n.x + (r.a.y - f.mid.y) * f.n.y) < 0.3;
@@ -219,14 +230,59 @@ export function wallSurfaces(runs: Run[], design: RoomDesign, feature: Feature |
     const k = 0.012;
     glows.push(haloQuad(v(a, h, k), v(b, h, k), v(a, h - 0.5, k), v(b, h - 0.5, k)), haloQuad(v(a, z0, k), v(a, h, k), v(a + 0.4, z0, k), v(a + 0.4, h, k)), haloQuad(v(b, z0, k), v(b, h, k), v(b - 0.4, z0, k), v(b - 0.4, h, k)));
   };
+  /** The wall built out by 7 cm around a niche with round upper corners; the covering lies in the niche. */
+  const arch = (r: Run, t0: number, t1: number) => {
+    const around = libraryMaterial(design.wall.material, design.wall.color);
+    const h = r.z1 - r.z0;
+    const t = niche(r, feature!);
+    if (!t || t[0] < t0 || t[1] > t1) {
+      put(r, t0, t1, r.z0, r.z1, 0, NICHE.deep, around);
+      return;
+    }
+    const L = t1 - t0;
+    // seen from the room, the run may go from right to left
+    const back = r.n.x * r.u.y - r.n.y * r.u.x < 0;
+    const [a, b] = back ? [t1 - t[1], t1 - t[0]] : [t[0] - t0, t[1] - t0];
+    const [top, R] = [h - NICHE.above, Math.min(NICHE.round, (t[1] - t[0]) / 3)];
+    const face = new THREE.Shape();
+    face.moveTo(0, 0);
+    face.lineTo(a, 0);
+    face.lineTo(a, top - R);
+    face.absarc(a + R, top - R, R, Math.PI, Math.PI / 2, true);
+    face.lineTo(b - R, top);
+    face.absarc(b - R, top - R, R, Math.PI / 2, 0, true);
+    face.lineTo(b, 0);
+    face.lineTo(L, 0);
+    face.lineTo(L, h);
+    face.lineTo(0, h);
+    face.closePath();
+    const g = new THREE.ExtrudeGeometry(face, { depth: NICHE.deep, bevelEnabled: false, curveSegments: 28 });
+    g.translate(-L / 2, -h / 2, -NICHE.deep / 2);
+    put(r, t0, t1, r.z0, r.z1, 0, NICHE.deep, around, g);
+    put(r, t[0], t[1], r.z0, r.z0 + top, 0, 0.006, cover);
+  };
   const dress = (r: Run, t0: number, t1: number) => {
     if (t1 - t0 < 0.02) return;
     if (f.style === "fluted") ribs(r, t0, t1, r.z0, r.z1);
     else if (f.style === "panels") boards(r, t0, t1, r.z0, r.z1);
     else if (f.style === "moulding") moulding(r, t0, t1, r.z0, r.z1);
     else if (f.style === "mural") mural(r, t0, t1, r.z0, r.z1);
+    else if (f.style === "arch") arch(r, t0, t1);
     else put(r, t0, t1, r.z0, r.z1, 0, 0.006, cover);
   };
+  if (f.style === "arch" && feature) {
+    // wood skirting around the room, as the television unit
+    const unit = design.furniture.find((x) => x.item === "tv-unit" && ["walnut", "oak", "teak"].includes(x.material));
+    const wood = libraryMaterial(unit?.material ?? "walnut", unit?.color ?? "#7a4e31");
+    for (const r of runs) {
+      if (r.z0 > 0.02 || r.z1 < 0.3) continue;
+      const on = onFeature(r, feature);
+      const t = on ? niche(r, feature) : null;
+      const off = on ? NICHE.deep : 0.012;
+      for (const [a, b] of t ? [[0, t[0]], [t[1], r.L]] : [[0, r.L]]) put(r, a, b, r.z0, r.z0 + 0.1, off, 0.014, wood);
+      if (t) put(r, t[0], t[1], r.z0, r.z0 + 0.1, 0.006, 0.014, wood);
+    }
+  }
   for (const r of runs) {
     if (!feature || !onFeature(r, feature)) {
       put(r, 0, r.L, r.z0, r.z1, 0, 0.004, base);
@@ -237,7 +293,7 @@ export function wallSurfaces(runs: Run[], design: RoomDesign, feature: Feature |
     // a slab needs some panelling left on both sides to read as one
     const half = Math.min(feature.half, r.L * 0.34);
     const [s0, s1] = [Math.max(0, c - half), Math.min(r.L, c + half)];
-    if (!f.centre || !full || s1 - s0 < 0.9) {
+    if (!f.centre || f.style === "arch" || !full || s1 - s0 < 0.9) {
       dress(r, 0, r.L);
       continue;
     }
@@ -462,6 +518,7 @@ const SLAB_SIZE: Record<string, [number, number]> = {
   marble_black: [1.6, 0.8],
   travertine: [1.2, 0.6],
   granite: [1.2, 0.6],
+  vitrified: [0.8, 0.8],
 };
 
 /** The floor, stone cut into slabs with fine joints so that no pattern repeats. */
@@ -533,10 +590,43 @@ function sheer(color: string): THREE.MeshPhysicalMaterial {
   let m = sheers.get(color);
   if (!m) {
     const c = new THREE.Color(color).lerp(new THREE.Color("#ffffff"), 0.6);
-    m = new THREE.MeshPhysicalMaterial({ color: c, roughness: 1, transparent: true, opacity: 0.5, depthWrite: false, emissive: c, emissiveIntensity: 0.12, side: THREE.DoubleSide });
+    m = new THREE.MeshPhysicalMaterial({ color: c, roughness: 1, transparent: true, opacity: 0.5, depthWrite: false, emissive: c, emissiveIntensity: 0.12 * (1 - dusk), side: THREE.DoubleSide });
     sheers.set(color, m);
   }
   return m;
+}
+
+/**
+ * What thin cloth makes of the view: a soft glow. Without it trees and roofs
+ * show as hard cut-outs. Faces into the room only.
+ */
+let glow: THREE.MeshBasicMaterial | null = null;
+let dusk = 0;
+function daylight(): THREE.MeshBasicMaterial {
+  if (!glow) {
+    const c = document.createElement("canvas");
+    [c.width, c.height] = [4, 128];
+    const g = c.getContext("2d")!;
+    const f = g.createLinearGradient(0, 0, 0, 128);
+    f.addColorStop(0, "#ffffff");
+    f.addColorStop(0.5, "#f1f5f4");
+    f.addColorStop(1, "#cfd6cb");
+    g.fillStyle = f;
+    g.fillRect(0, 0, 4, 128);
+    const map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace;
+    glow = new THREE.MeshBasicMaterial({ map, transparent: true, opacity: 0.86, depthWrite: false });
+  }
+  return glow;
+}
+const pane = new THREE.PlaneGeometry(1, 1);
+
+/** The view behind sheer curtains follows the time of day. */
+export function setDaylight(hour: number) {
+  const n = (dusk = nightAt(hour));
+  const warm = hour < 8 || hour > 16.5;
+  daylight().color.copy(blend(warm ? "#ffe0bd" : "#ffffff", "#27345a", n)).multiplyScalar(1.15 - 0.15 * n);
+  for (const m of sheers.values()) m.emissiveIntensity = 0.12 * (1 - n);
 }
 
 /** Where the hanging lamp goes: the middle of the room, or beside a fan there. */
@@ -552,6 +642,40 @@ export function lampSpot(plan: FloorPlan, room: Room, middle: Point): Point {
       if (inside && clear(p)) return p;
     }
   return middle;
+}
+
+/** Glass globes at different heights from one plate: beside the tall plant or over the room's middle. */
+export function globeSpot(plan: FloorPlan, room: Room, middle: Point): { at: Point; low: number } {
+  const near = (plan.objects ?? []).filter((o) => pointInPolygon(o, room.polygon));
+  const palm = near.find((o) => o.item === "potted-plant" && styleOf(o.style) === "palm");
+  const tv = near.find((o) => o.item === "tv-unit");
+  if (!palm || !tv) return { at: lampSpot(plan, room, middle), low: 2.05 };
+  // over the end of the television unit, where nobody walks
+  const a = (tv.rotation * Math.PI) / 180;
+  const u = { x: Math.cos(a), y: Math.sin(a) };
+  const s = Math.sign((palm.x - tv.x) * u.x + (palm.y - tv.y) * u.y) || 1;
+  const t = tv.width / 2 - 0.02;
+  return { at: { x: tv.x + u.x * s * t, y: tv.y + u.y * s * t }, low: 1.5 };
+}
+
+const crystal = new THREE.MeshPhysicalMaterial({ color: "#cfd3d6", roughness: 0.02, metalness: 0.25, transparent: true, opacity: 0.34, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.6, depthWrite: false });
+const ball = new THREE.SphereGeometry(1, 40, 28);
+const bar = new THREE.CylinderGeometry(1, 1, 1, 24);
+
+export function globeParts(at: Point, low: number, top: number, tone: string): MeshPart[] {
+  const parts: MeshPart[] = [];
+  const iron = libraryMaterial("metal", "#2f3133");
+  const add = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, s: [number, number, number]) => parts.push({ geometry: g, material: m, cast: false, matrix: placeMatrix([at.x + x, y, -at.y + z], [0, 0, 0], s) });
+  add(bar, iron, 0, top - 0.018, 0, [0.15, 0.036, 0.15]);
+  const drop = Math.min(0.38, Math.max(0.16, (top - low - 0.4) / 2.4));
+  for (const [k, [a, r]] of ([[0.4, 0.088], [2.5, 0.082], [4.6, 0.076]] as const).entries()) {
+    const [x, z, y] = [Math.cos(a) * 0.095, Math.sin(a) * 0.095, low + r + k * drop];
+    add(bar, iron, x, (y + r + top) / 2, z, [0.0022, top - y - r, 0.0022]);
+    add(bar, iron, x, y + r + 0.012, z, [0.016, 0.034, 0.016]);
+    add(ball, glowMaterial(tone, 5), x, y + r * 0.2, z, [0.017, 0.024, 0.017]);
+    add(ball, crystal, x, y, z, [r, r, r]);
+  }
+  return parts;
 }
 
 export function curtainParts(plan: FloorPlan, room: Room, design: RoomDesign, low: number, heights: Heights): MeshPart[] {
@@ -603,6 +727,12 @@ export function curtainParts(plan: FloorPlan, room: Room, design: RoomDesign, lo
     const H = low - 0.03;
     const W = t1 - t0;
     parts.push({ geometry: roundedBox(W, 0.022, 0.05, 0.004), material: track, cast: false, matrix: at((t0 + t1) / 2, 0.11, low - 0.012) });
+    if (style !== "drapes") {
+      const sill = door ? 0.03 : (o.sill ?? heights.sill);
+      const tall = o.height ?? (door ? heights.door : heights.window);
+      const t = plan.walls.find((x) => x.id === o.wall_id)?.thickness ?? 0.2;
+      parts.push({ geometry: pane, material: daylight(), cast: false, matrix: at(0, -t + 0.02, sill + tall / 2).scale(new THREE.Vector3(o.width, tall, 1)) });
+    }
     if (style !== "drapes") parts.push({ geometry: pleatedSheet(W, H), material: sheer(color), cast: false, matrix: at((t0 + t1) / 2, 0.07, 0.015 + H / 2) });
     if (style === "sheer") continue;
     const panel = Math.min(0.62, Math.max(0.32, W * 0.2));

@@ -110,7 +110,7 @@ export function PlanCanvas(props: CanvasProps) {
       {props.showLengths && <WallLengths walls={plan.walls} view={view} unit={props.unit ?? "m"} />}
       {props.group && props.group.length > 1 && <GroupHighlight plan={plan} view={view} refs={props.group} />}
       {(plan.annotations?.length ?? 0) > 0 && <AnnotationsLayer annotations={plan.annotations ?? []} view={view} selectedId={sel("annotation")} hoverId={hov("annotation")} />}
-      {props.tool === "dimension" && props.dimStart && props.cursor && <DimensionSvg view={view} a={props.dimStart} b={props.cursor} color="var(--primary)" />}
+      {props.tool === "dimension" && props.dimStart && props.cursor && <DimensionSvg view={view} a={props.dimStart} b={props.cursor} color="var(--pick)" />}
       {selectedObject && <ObjectHandles view={view} obj={selectedObject} />}
       {selectedObject && <ObjectDims view={view} obj={selectedObject} unit={props.unit ?? "m"} />}
       {selectedWall && <WallHandles view={view} a={selectedWall.start} b={selectedWall.end} />}
@@ -140,8 +140,8 @@ function DraftWall({ draft, cursor, thickness }: { draft: Point[]; cursor: Point
     <g>
       <polygon
         points={poly.map((p) => `${p.x},${p.y}`).join(" ")}
-        fill="color-mix(in oklch, var(--primary) 35%, transparent)"
-        stroke="var(--primary)"
+        fill="color-mix(in oklch, var(--pick) 35%, transparent)"
+        stroke="var(--pick)"
         strokeWidth={1}
         vectorEffect="non-scaling-stroke"
       />
@@ -153,7 +153,7 @@ function DraftLabel({ view, draft, cursor }: { view: View; draft: Point[]; curso
   if (!cursor) return null;
   const c = toScreen(view, cursor);
   const cross = (
-    <g stroke="var(--primary)" strokeWidth={1}>
+    <g stroke="var(--pick)" strokeWidth={1}>
       <line x1={c.x - 6} x2={c.x + 6} y1={c.y} y2={c.y} />
       <line x1={c.x} x2={c.x} y1={c.y - 6} y2={c.y + 6} />
     </g>
@@ -163,7 +163,7 @@ function DraftLabel({ view, draft, cursor }: { view: View; draft: Point[]; curso
     <g className="pointer-events-none">
       {draft.map((p, i) => {
         const s = toScreen(view, p);
-        return <circle key={i} cx={s.x} cy={s.y} r={3} fill="var(--primary)" />;
+        return <circle key={i} cx={s.x} cy={s.y} r={3} fill="var(--pick)" />;
       })}
       {cross}
     </g>
@@ -175,7 +175,7 @@ function WallHandles({ view, a, b }: { view: View; a: Point; b: Point }) {
     <g>
       {[a, b].map((p, i) => {
         const s = toScreen(view, p);
-        return <rect key={i} x={s.x - 5} y={s.y - 5} width={10} height={10} rx={2} fill="var(--card)" stroke="var(--primary)" strokeWidth={2} className="cursor-move" />;
+        return <rect key={i} x={s.x - 5} y={s.y - 5} width={10} height={10} rx={2} fill="var(--card)" stroke="var(--pick)" strokeWidth={2} className="cursor-move" />;
       })}
     </g>
   );
@@ -197,7 +197,7 @@ function CalibrateOverlay({ view, points, cursor }: { view: View; points: Point[
 function DimCross({ view, p }: { view: View; p: Point }) {
   const c = toScreen(view, p);
   return (
-    <g stroke="var(--primary)" strokeWidth={1} className="pointer-events-none">
+    <g stroke="var(--pick)" strokeWidth={1} className="pointer-events-none">
       <line x1={c.x - 6} x2={c.x + 6} y1={c.y} y2={c.y} />
       <line x1={c.x} x2={c.x} y1={c.y - 6} y2={c.y + 6} />
     </g>

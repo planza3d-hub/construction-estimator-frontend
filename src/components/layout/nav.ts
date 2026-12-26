@@ -1,7 +1,7 @@
 import { Calculator, FolderKanban, LayoutDashboard, BookOpenText, PencilRuler, Settings } from "lucide-react";
 
 export const NAV = [
-  { href: "/", label: "Dashboard", icon: LayoutDashboard, exact: true },
+  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, exact: true },
   { href: "/design", label: "Design studio", icon: PencilRuler },
   { href: "/projects", label: "Projects", icon: FolderKanban },
   { href: "/rates", label: "Rates", icon: Calculator },

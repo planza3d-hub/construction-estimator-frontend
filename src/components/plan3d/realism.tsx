@@ -431,21 +431,31 @@ export function foliageGeometry(variant: number): THREE.BufferGeometry {
 
 // ---------------------------------------------------------------- lighting environment
 
+/** 0 by day, 1 once it is dark (from about half past seven). */
+export const nightAt = (hour: number) => THREE.MathUtils.smoothstep(hour, 17.75, 19.5);
+/** Lamp light behind a window, 0 = off. */
+export function lampBehind(m: THREE.MeshStandardMaterial, strength: number) {
+  m.emissive.set("#ffb765");
+  m.emissiveIntensity = strength;
+}
+export const blend = (day: string, dark: string, n: number) => new THREE.Color(day).lerp(new THREE.Color(dark), n);
+
 /** Image-based lighting from a procedural sky dome + sun + ground bounce (gives real reflections). */
-export function SkyEnvironment({ sun, warm, strength = 0.9 }: { sun: THREE.Vector3; warm: boolean; strength?: number }) {
+export function SkyEnvironment({ sun, warm, strength = 0.9, night = 0 }: { sun: THREE.Vector3; warm: boolean; strength?: number; night?: number }) {
+  const day = 1 - night;
   const s = sun.clone().normalize().multiplyScalar(40);
   return (
     <Environment resolution={512} frames={1} background={false} environmentIntensity={strength}>
       <mesh scale={100}>
         <sphereGeometry args={[1, 32, 16]} />
-        <meshBasicMaterial color={warm ? "#e9c9a8" : "#b9d3ea"} side={THREE.BackSide} />
+        <meshBasicMaterial color={blend(warm ? "#e9c9a8" : "#b9d3ea", "#1d2a47", night)} side={THREE.BackSide} />
       </mesh>
       {/* bright overcast band near the horizon */}
-      <Lightformer form="ring" intensity={1.2} color={warm ? "#ffe2c0" : "#ffffff"} scale={[80, 80, 1]} position={[0, 4, 0]} rotation={[Math.PI / 2, 0, 0]} />
+      <Lightformer form="ring" intensity={1.2 * day + 0.25 * night} color={blend(warm ? "#ffe2c0" : "#ffffff", "#5b6fa6", night)} scale={[80, 80, 1]} position={[0, 4, 0]} rotation={[Math.PI / 2, 0, 0]} />
       {/* the sun disc */}
-      <Lightformer form="circle" intensity={warm ? 18 : 28} color={warm ? "#ffc58a" : "#fff6e5"} scale={6} position={[s.x, s.y, s.z]} target={[0, 0, 0]} />
+      <Lightformer form="circle" intensity={(warm ? 18 : 28) * day} color={warm ? "#ffc58a" : "#fff6e5"} scale={6} position={[s.x, s.y, s.z]} target={[0, 0, 0]} />
       {/* green-brown bounce from the ground */}
-      <Lightformer form="rect" intensity={0.35} color="#b3aa98" scale={[120, 120, 1]} position={[0, -6, 0]} rotation={[Math.PI / 2, 0, 0]} />
+      <Lightformer form="rect" intensity={0.35 * day + 0.04 * night} color="#b3aa98" scale={[120, 120, 1]} position={[0, -6, 0]} rotation={[Math.PI / 2, 0, 0]} />
     </Environment>
   );
 }

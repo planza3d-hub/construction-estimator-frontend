@@ -254,6 +254,47 @@ export function arcRug(color: string, ratio: number) {
   }, 1);
 }
 
+/** Woven rug: rows of small diamonds, worn away in places. */
+export function wornRug(color: string, ratio: number) {
+  return picture(`worn|${color}|${ratio.toFixed(1)}`, 1400 * ratio, 1400, 9, (g, w, h, rnd) => {
+    g.fillStyle = shade(color, 1.12);
+    g.fillRect(0, 0, w, h);
+    const s = h / 26;
+    for (let r = 0; r * s < h; r++)
+      for (let c = 0; c * s * 1.5 < w + s; c++) {
+        const [x, y] = [c * s * 1.5 + (r % 2 ? s * 0.75 : 0), (r + 0.5) * s];
+        for (const [k, a] of [[0.92, 0.5], [0.5, 0.75]]) {
+          g.globalAlpha = a * (0.35 + 0.65 * rnd());
+          g.strokeStyle = shade(color, 0.42 + rnd() * 0.25);
+          g.lineWidth = h * 0.0034;
+          g.beginPath();
+          g.moveTo(x - s * 0.72 * k, y);
+          g.lineTo(x, y - s * 0.48 * k);
+          g.lineTo(x + s * 0.72 * k, y);
+          g.lineTo(x, y + s * 0.48 * k);
+          g.closePath();
+          g.stroke();
+        }
+      }
+    for (let i = 0; i < 420; i++) {
+      const [x, y, r] = [rnd() * w, rnd() * h, h * (0.02 + rnd() * 0.09)];
+      const f = g.createRadialGradient(x, y, 0, x, y, r);
+      const c = new THREE.Color(shade(color, rnd() > 0.3 ? 1.12 : 0.75)).getStyle().slice(4, -1);
+      f.addColorStop(0, `rgba(${c},0.5)`);
+      f.addColorStop(1, `rgba(${c},0)`);
+      g.globalAlpha = 1;
+      g.fillStyle = f;
+      g.fillRect(x - r, y - r, 2 * r, 2 * r);
+    }
+    // threads
+    for (let i = 0; i < 90000; i++) {
+      g.globalAlpha = 0.13;
+      g.fillStyle = rnd() > 0.5 ? "#fff" : "#2a2a2a";
+      g.fillRect(rnd() * w, rnd() * h, 5, 2);
+    }
+  }, 1);
+}
+
 const tiles = new Map<string, THREE.MeshPhysicalMaterial>();
 /** Glazed brick tiles 20 × 10 cm in running bond; one repeat covers 0.8 m. */
 export function brickTiles(color: string): THREE.MeshPhysicalMaterial {

@@ -38,8 +38,8 @@ const ObjectGlyph = React.memo(function ObjectGlyph({ obj, highlight }: { obj: P
           y={-obj.depth / 2}
           width={obj.width}
           height={obj.depth}
-          fill={highlight === "selected" ? "color-mix(in oklch, var(--primary) 10%, transparent)" : "none"}
-          stroke={highlight === "selected" ? "var(--primary)" : "var(--ring)"}
+          fill={highlight === "selected" ? "color-mix(in oklch, var(--pick) 10%, transparent)" : "none"}
+          stroke={highlight === "selected" ? "var(--pick)" : "var(--ring)"}
           strokeWidth={highlight === "selected" ? 1.5 : 1}
           strokeDasharray={highlight === "selected" ? undefined : "4 3"}
           vectorEffect="non-scaling-stroke"
@@ -54,8 +54,8 @@ export function ObjectGhost({ item, at, rotation }: { item: CatalogItem; at: Poi
   const prims = React.useMemo(() => item.symbol(item.w, item.d), [item]);
   return (
     <g transform={objectTransform({ x: at.x, y: at.y, rotation, mirrored: false })} opacity={0.6} className="pointer-events-none">
-      <Prims prims={prims} body={item.color} ink="var(--primary)" />
-      <rect x={-item.w / 2} y={-item.d / 2} width={item.w} height={item.d} fill="none" stroke="var(--primary)" strokeDasharray="4 3" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+      <Prims prims={prims} body={item.color} ink="var(--pick)" />
+      <rect x={-item.w / 2} y={-item.d / 2} width={item.w} height={item.d} fill="none" stroke="var(--pick)" strokeDasharray="4 3" strokeWidth={1} vectorEffect="non-scaling-stroke" />
     </g>
   );
 }
@@ -87,8 +87,8 @@ export function ObjectHandles({ view, obj }: { view: View; obj: PlacedObject }) 
   const stretch = catalogItem(obj.item)?.stretch;
   return (
     <g>
-      <line x1={h.top.x} y1={h.top.y} x2={h.rotate.x} y2={h.rotate.y} stroke="var(--primary)" strokeWidth={1.25} />
-      <circle cx={h.rotate.x} cy={h.rotate.y} r={6} fill="var(--card)" stroke="var(--primary)" strokeWidth={2} className="cursor-grab">
+      <line x1={h.top.x} y1={h.top.y} x2={h.rotate.x} y2={h.rotate.y} stroke="var(--pick)" strokeWidth={1.25} />
+      <circle cx={h.rotate.x} cy={h.rotate.y} r={6} fill="var(--card)" stroke="var(--pick)" strokeWidth={2} className="cursor-grab">
         <title>Drag to rotate (Shift = free)</title>
       </circle>
       {h.corners.map((c, i) => (
@@ -100,7 +100,7 @@ export function ObjectHandles({ view, obj }: { view: View; obj: PlacedObject }) 
           height={9}
           rx={2}
           fill="var(--card)"
-          stroke="var(--primary)"
+          stroke="var(--pick)"
           strokeWidth={2}
           className={stretch ? "cursor-ew-resize" : "cursor-nwse-resize"}
         />
@@ -147,7 +147,7 @@ export function DimensionSvg({
   const readable = ang > 90 || ang < -90 ? ang + 180 : ang;
   const mid = { x: (PA.x + PB.x) / 2, y: (PA.y + PB.y) / 2 };
   const label = text?.trim() || formatLength(g.length);
-  const stroke = highlight === "selected" ? "var(--primary)" : highlight === "hover" ? "var(--ring)" : color;
+  const stroke = highlight === "selected" ? "var(--pick)" : highlight === "hover" ? "var(--ring)" : color;
   const tick = (p: Point) => {
     const t = ((ang + 45) * Math.PI) / 180;
     return <line x1={p.x - Math.cos(t) * 5} y1={p.y - Math.sin(t) * 5} x2={p.x + Math.cos(t) * 5} y2={p.y + Math.sin(t) * 5} strokeWidth={1.6} />;
@@ -184,7 +184,7 @@ export function AnnotationsLayer({ annotations, view, selectedId, hoverId }: { a
         const size = Math.max(9, Math.min(64, (an.size ?? 0.3) * view.scale));
         return (
           <g key={an.id}>
-            {hl && <rect x={p.x - 3} y={p.y - size - 1} width={Math.max(20, textWidth(an.text ?? "", size)) + 6} height={size + 6} rx={3} fill="none" stroke={hl === "selected" ? "var(--primary)" : "var(--ring)"} strokeDasharray={hl === "hover" ? "3 2" : undefined} />}
+            {hl && <rect x={p.x - 3} y={p.y - size - 1} width={Math.max(20, textWidth(an.text ?? "", size)) + 6} height={size + 6} rx={3} fill="none" stroke={hl === "selected" ? "var(--pick)" : "var(--ring)"} strokeDasharray={hl === "hover" ? "3 2" : undefined} />}
             <text x={p.x} y={p.y} fill="var(--foreground)" style={{ fontSize: size }} className="font-medium">
               {an.text || "Text"}
             </text>

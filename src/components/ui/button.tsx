@@ -10,7 +10,7 @@ export const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-primary text-primary-foreground shadow-sm shadow-primary/20 hover:bg-primary/90",
+          "bg-brand font-semibold text-brand-foreground hover:bg-[color-mix(in_oklch,var(--brand)_86%,var(--brand-foreground))]",
         secondary: "bg-muted text-foreground hover:bg-accent",
         outline:
           "border border-input bg-card text-foreground shadow-xs hover:bg-accent hover:text-accent-foreground",

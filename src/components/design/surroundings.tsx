@@ -3,7 +3,7 @@
 // around the plot, fading into haze. Context only – never measured or priced.
 import * as React from "react";
 import * as THREE from "three";
-import { foliageGeometry, surfaceMaterial } from "@/components/plan3d/realism";
+import { foliageGeometry, lampBehind, surfaceMaterial } from "@/components/plan3d/realism";
 import { sharedTextures } from "@/components/plan3d/objects3d";
 import { placeMatrix, type MeshPart } from "@/components/plan3d/merge";
 import { Merged } from "@/components/plan3d/merged";
@@ -22,7 +22,8 @@ function seeded(seed: number) {
 function makeMats() {
   return {
     wall: ["#e9e1d2", "#dcd3c6", "#e6d3bd", "#cfd6d6"].map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.95 })),
-    window: [new THREE.MeshStandardMaterial({ color: "#4d5f6b", roughness: 0.25, metalness: 0.1 })],
+    // the second one is a room with its lamp on in the evening
+    window: [0, 1].map(() => new THREE.MeshStandardMaterial({ color: "#4d5f6b", roughness: 0.25, metalness: 0.1 })),
     roof: [new THREE.MeshStandardMaterial({ color: "#b9b2a6", roughness: 0.95 })],
     leaf: ["#b9c6a2", "#a4b489", "#c6cda4"].map((color) => new THREE.MeshStandardMaterial({ color, map: sharedTextures().leaf, roughness: 0.95, envMapIntensity: 0.5 })),
     trunk: [new THREE.MeshStandardMaterial({ color: "#6b5440", roughness: 1 })],
@@ -85,7 +86,7 @@ function layout({ x0, y0, x1, y1 }: Bounds, mats: ReturnType<typeof makeMats>): 
         for (let i = -1; i <= 1; i++) {
           const lx = (i * w) / 3.2;
           const ly = side * (d / 2);
-          box(x + lx * c - ly * s, y + lx * s + ly * c, 1.1 + f * 3.1, 1.5, 1.3, 0.12, mats.window[0], face);
+          box(x + lx * c - ly * s, y + lx * s + ly * c, 1.1 + f * 3.1, 1.5, 1.3, 0.12, mats.window[(f * 5 + i * 3 + side + 40 + Math.round(x)) % 3 === 0 ? 1 : 0], face);
           box(x + lx * c - ly * 1.04 * s, y + lx * s + ly * 1.04 * c, 2.5 + f * 3.1, 1.9, 0.1, 0.7, mats.roof[0], face);
         }
   };
@@ -101,9 +102,12 @@ function layout({ x0, y0, x1, y1 }: Bounds, mats: ReturnType<typeof makeMats>): 
   return out;
 }
 
-export function Surroundings({ bounds }: { bounds: Bounds }) {
+export function Surroundings({ bounds, night = 0 }: { bounds: Bounds; night?: number }) {
   const mats = React.useMemo(() => makeMats(), []);
   React.useEffect(() => () => Object.values(mats).forEach((l) => l.forEach((m) => m.dispose())), [mats]);
+  React.useEffect(() => {
+    lampBehind(mats.window[1], 1.1 * night);
+  }, [mats, night]);
   const parts = React.useMemo(() => layout(bounds, mats), [bounds, mats]);
   return <Merged parts={parts} />;
 }

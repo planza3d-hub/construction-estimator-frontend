@@ -102,12 +102,12 @@ function DesignList({ design, group, change }: { design: RoomDesign; group: Room
         <Choice label="Feature wall place" value={feature.place} options={group === "living" ? { none: "None", tv: "Behind the TV", sofa: "Behind the sofa" } : group === "bedroom" ? { none: "None", bed: "Behind the bed" } : { none: "None" }} onChange={(v) => change({ feature: { ...feature, place: v as typeof feature.place } })} />
         {feature.place !== "none" && (
           <>
-            <Choice label="Feature wall style" value={feature.style} options={{ plain: "Plain", panels: "Panels", fluted: "Fluted", moulding: "Mouldings", mural: "Palm mural, framed" }} onChange={(v) => change({ feature: { ...feature, style: v as typeof feature.style } })} />
+            <Choice label="Feature wall style" value={feature.style} options={{ plain: "Plain", panels: "Panels", fluted: "Fluted", moulding: "Mouldings", mural: "Palm mural, framed", arch: "Niche, rounded top" }} onChange={(v) => change({ feature: { ...feature, style: v as typeof feature.style } })} />
             <div className="flex w-full gap-1.5">
               <Choice label="Feature wall material" value={feature.material} options={WALL_MATERIALS} onChange={(material) => change({ feature: { ...feature, material } })} />
               <Colour label="Feature wall colour" value={feature.color} onChange={(color) => change({ feature: { ...feature, color } })} />
             </div>
-            <div className="flex w-full gap-1.5">
+            {feature.style !== "arch" && <div className="flex w-full gap-1.5">
               <Choice
                 label="Centre slab"
                 value={feature.centre?.material ?? "none"}
@@ -115,8 +115,8 @@ function DesignList({ design, group, change }: { design: RoomDesign; group: Room
                 onChange={(m) => change({ feature: { ...feature, centre: m === "none" ? null : { material: m, color: feature.centre?.color ?? "#e6e2db" } } })}
               />
               {feature.centre && <Colour label="Centre slab colour" value={feature.centre.color} onChange={(color) => change({ feature: { ...feature, centre: { ...feature.centre!, color } } })} />}
-            </div>
-            {(feature.centre || feature.style === "mural") && <Tick label={feature.style === "mural" ? "Hidden light in the frame" : "Hidden light beside the slab"} on={feature.glow} onChange={(glow) => change({ feature: { ...feature, glow } })} />}
+            </div>}
+            {((feature.centre && feature.style !== "arch") || feature.style === "mural") && <Tick label={feature.style === "mural" ? "Hidden light in the frame" : "Hidden light beside the slab"} on={feature.glow} onChange={(glow) => change({ feature: { ...feature, glow } })} />}
           </>
         )}
       </Row>
@@ -134,7 +134,7 @@ function DesignList({ design, group, change }: { design: RoomDesign; group: Room
         <Colour label="Ceiling colour" value={ceiling.color} onChange={(color) => change({ ceiling: { ...ceiling, color } })} />
         <div className="flex w-full gap-1.5">
           <Choice label="Light colour" value={light.tone} options={{ warm: "Warm light", neutral: "Neutral light", cool: "Cool light" }} onChange={(v) => change({ light: { ...light, tone: v as typeof light.tone } })} />
-          <Choice label="Lamp" value={light.fixture} options={{ none: "No hanging lamp", pendant: "Pendant", chandelier: "Chandelier" }} onChange={(v) => change({ light: { ...light, fixture: v as typeof light.fixture } })} />
+          <Choice label="Lamp" value={light.fixture} options={{ none: "No hanging lamp", pendant: "Pendant", chandelier: "Chandelier", globes: "Glass globes" }} onChange={(v) => change({ light: { ...light, fixture: v as typeof light.fixture } })} />
         </div>
         <div className="flex w-full gap-4">
           {ceiling.style !== "plain" && <Tick label="Hidden light" on={ceiling.glow} onChange={(glow) => change({ ceiling: { ...ceiling, glow } })} />}

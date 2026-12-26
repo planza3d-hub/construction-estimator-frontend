@@ -425,7 +425,7 @@ export interface RoomDesign {
   wall: DesignFinish;
   feature: {
     place: "none" | "tv" | "sofa" | "bed";
-    style: "plain" | "panels" | "fluted" | "moulding" | "mural";
+    style: "plain" | "panels" | "fluted" | "moulding" | "mural" | "arch";
     material: string;
     color: string;
     /** Slab behind the television or sofa, between the panelling. */
@@ -434,7 +434,7 @@ export interface RoomDesign {
   };
   floor: DesignFinish | null;
   ceiling: { style: "plain" | "cove" | "tray" | "round"; color: string; glow: boolean; spots: boolean };
-  light: { tone: "warm" | "neutral" | "cool"; fixture: "none" | "pendant" | "chandelier" };
+  light: { tone: "warm" | "neutral" | "cool"; fixture: "none" | "pendant" | "chandelier" | "globes" };
   curtain: { style: "none" | "sheer" | "drapes" | "layered" | "blinds" | "slats"; color: string };
   /** Colour of the loose cushions. */
   accent: string;

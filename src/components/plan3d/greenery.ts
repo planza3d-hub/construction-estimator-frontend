@@ -1,0 +1,161 @@
+"use client";
+// Plants modelled leaf by leaf: a tall areca palm and small trailing pots.
+import * as THREE from "three";
+
+type V = THREE.Vector3;
+const cache = new Map<string, THREE.BufferGeometry>();
+
+function rand(seed: number) {
+  let s = Math.max(1, Math.floor(seed * 9973) % 2147483647);
+  return () => (s = (s * 16807) % 2147483647) / 2147483647;
+}
+
+function mesh(points: number[]): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(points), 3));
+  g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array((points.length / 3) * 2), 2));
+  g.computeVertexNormals();
+  return g;
+}
+
+/** A leaf from `a` along `dir`, folded along its middle and drooping towards the tip. */
+function leaf(out: number[], a: V, dir: V, up: V, len: number, wide: number, droop: number, shape: readonly number[]) {
+  const side = new THREE.Vector3().crossVectors(dir, up).normalize();
+  const lift = new THREE.Vector3().crossVectors(side, dir).normalize();
+  const n = shape.length - 1;
+  const row = (i: number) => {
+    const t = i / n;
+    const mid = a.clone().addScaledVector(dir, len * t);
+    mid.y -= droop * len * t * t;
+    const w = (wide / 2) * shape[i];
+    return [mid.clone().addScaledVector(side, -w).addScaledVector(lift, w * 0.45), mid, mid.clone().addScaledVector(side, w).addScaledVector(lift, w * 0.45)];
+  };
+  let p = row(0);
+  for (let i = 1; i <= n; i++) {
+    const q = row(i);
+    for (const k of [0, 1]) for (const v of [p[k], p[k + 1], q[k + 1], p[k], q[k + 1], q[k]]) out.push(v.x, v.y, v.z);
+    p = q;
+  }
+}
+
+/** Thin stem through these points. */
+function stem(out: number[], pts: V[], r0: number, r1: number) {
+  const ring = (i: number) => {
+    const r = r0 + ((r1 - r0) * i) / (pts.length - 1);
+    const d = (pts[i + 1] ?? pts[i]).clone().sub(pts[i - 1] ?? pts[i]).normalize();
+    const u = new THREE.Vector3().crossVectors(d, Math.abs(d.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0)).normalize();
+    const v = new THREE.Vector3().crossVectors(d, u);
+    return Array.from({ length: 5 }, (_, k) => pts[i].clone().addScaledVector(u, r * Math.cos((k * 2 * Math.PI) / 5)).addScaledVector(v, r * Math.sin((k * 2 * Math.PI) / 5)));
+  };
+  let p = ring(0);
+  for (let i = 1; i < pts.length; i++) {
+    const q = ring(i);
+    for (let k = 0; k < 5; k++) {
+      const j = (k + 1) % 5;
+      for (const v of [p[k], q[j], p[j], p[k], q[k], q[j]]) out.push(v.x, v.y, v.z);
+    }
+    p = q;
+  }
+}
+
+/** The number itself up to half of `max`, then closer and closer to it. */
+const soft = (v: number, max: number) => {
+  const h = max / 2;
+  return Math.abs(v) <= h ? v : Math.sign(v) * (h + h * Math.tanh((Math.abs(v) - h) / h));
+};
+
+const BLADE = [0.25, 0.9, 1, 0.75, 0.04] as const;
+const HEART = [0.1, 0.95, 1, 0.6, 0.03] as const;
+
+export interface Greens {
+  /** Older, darker leaves. */
+  dark: THREE.BufferGeometry;
+  /** Young, lighter leaves. */
+  light: THREE.BufferGeometry;
+  stems: THREE.BufferGeometry;
+}
+
+function grown(key: string, make: (dark: number[], light: number[], stems: number[]) => void): Greens {
+  if (!cache.has(`${key}|stems`)) {
+    const [dark, light, stems]: number[][] = [[], [], []];
+    make(dark, light, stems);
+    cache.set(`${key}|dark`, mesh(dark));
+    cache.set(`${key}|light`, mesh(light));
+    cache.set(`${key}|stems`, mesh(stems));
+  }
+  return { dark: cache.get(`${key}|dark`)!, light: cache.get(`${key}|light`)!, stems: cache.get(`${key}|stems`)! };
+}
+
+/**
+ * Areca palm: arching fronds from the soil at y = 0 to `tall`. Leaves that
+ * would go far into the walls bend back: `x` to both sides, `back` behind.
+ */
+export function areca(tall: number, x: number, back: number, seed: number): Greens {
+  const key = ["areca", tall.toFixed(2), x.toFixed(2), back.toFixed(2), seed.toFixed(2)].join("|");
+  return grown(key, (dark, light, stems) => {
+    const rnd = rand(seed + 0.31);
+    const n = 19;
+    const keep = (out: number[], from: number) => {
+      for (let i = from; i < out.length; i += 3) {
+        out[i] = soft(out[i], x);
+        if (out[i + 2] < 0) out[i + 2] = soft(out[i + 2], back);
+      }
+    };
+    for (let k = 0; k < n; k++) {
+      const [d0, l0, s0] = [dark.length, light.length, stems.length];
+      const young = k / n; // the youngest stand upright in the middle
+      const a = k * 2.4 + rnd() * 0.5;
+      const lean = 0.26 + (1 - young) * 0.62 + rnd() * 0.1;
+      const L = tall * (0.98 + rnd() * 0.16) * (0.82 + young * 0.18);
+      const out = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+      const base = out.clone().multiplyScalar(0.02 + rnd() * 0.05);
+      const pts: V[] = [];
+      const steps = 22;
+      const p = base.clone();
+      for (let i = 0; i <= steps; i++) {
+        pts.push(p.clone());
+        const t = i / steps;
+        const tilt = lean * 0.35 + lean * 1.75 * t ** 1.7;
+        p.addScaledVector(out, (Math.sin(tilt) * L) / steps);
+        p.y += (Math.cos(tilt) * L) / steps;
+      }
+      stem(stems, pts, 0.0075, 0.002);
+      const target = young > 0.45 ? light : dark;
+      const leaves = 27;
+      for (let i = 0; i < leaves; i++) {
+        const t = 0.4 + (0.6 * i) / (leaves - 1);
+        const f = t * steps;
+        const i0 = Math.min(steps - 1, Math.floor(f));
+        const at = pts[i0].clone().lerp(pts[i0 + 1], f - i0);
+        const along = pts[i0 + 1].clone().sub(pts[i0]).normalize();
+        const side = new THREE.Vector3().crossVectors(along, new THREE.Vector3(0, 1, 0)).normalize();
+        const up = new THREE.Vector3().crossVectors(side, along);
+        const len = tall * 0.235 * Math.sin(Math.PI * (0.2 + 0.72 * ((t - 0.4) / 0.6))) + 0.05;
+        for (const s of [-1, 1]) {
+          const dir = side.clone().multiplyScalar(s * (0.95 - 0.55 * ((t - 0.4) / 0.6))).addScaledVector(along, 0.72 + rnd() * 0.12).addScaledVector(up, 0.3 + rnd() * 0.12).normalize();
+          leaf(target, at, dir, up, len * (0.9 + rnd() * 0.2), 0.021, 0.3 + rnd() * 0.2, BLADE);
+        }
+      }
+      keep(dark, d0);
+      keep(light, l0);
+      keep(stems, s0);
+    }
+  });
+}
+
+/** A small pothos, its leaves over the edge of a pot of radius `r`; soil at y = 0. */
+export function pothos(r: number, seed: number): Greens {
+  return grown(`pothos|${r.toFixed(3)}|${seed.toFixed(2)}`, (dark, light, stems) => {
+    const rnd = rand(seed + 0.77);
+    for (let k = 0; k < 30; k++) {
+      const a = k * 2.4 + rnd();
+      const out = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+      const far = r * (0.5 + 1.5 * rnd());
+      const high = r * (0.5 + 1.9 * rnd()) * (1.25 - (0.4 * far) / (2 * r));
+      const end = out.clone().multiplyScalar(far).setY(high);
+      stem(stems, [out.clone().multiplyScalar(r * 0.2), out.clone().multiplyScalar(far * 0.6).setY(high * 0.85), end], 0.0018, 0.0012);
+      const dir = out.clone().add(new THREE.Vector3((rnd() - 0.5) * 0.8, 0.15 - rnd() * 0.7, (rnd() - 0.5) * 0.8)).normalize();
+      leaf(rnd() > 0.45 ? light : dark, end, dir, new THREE.Vector3(0, 1, 0), r * (0.75 + rnd() * 0.5), r * (0.55 + rnd() * 0.3), 0.35, HEART);
+    }
+  });
+}

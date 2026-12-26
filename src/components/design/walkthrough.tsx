@@ -1034,7 +1034,7 @@ export function Walker({ storey, token, nav }: { storey: Storey; token: number; 
       </mesh>
       <mesh ref={dest} rotation={[-Math.PI / 2, 0, 0]} visible={false} renderOrder={10}>
         <ringGeometry args={[0.12, 0.3, 48]} />
-        <meshBasicMaterial color="#6366f1" transparent opacity={0.75} depthWrite={false} />
+        <meshBasicMaterial color="#f7ce51" transparent opacity={0.9} depthWrite={false} />
       </mesh>
     </group>
   );
@@ -1100,14 +1100,15 @@ export function RoomLights({ storey, slab }: { storey: Storey; slab: number }) {
       .slice(0, n)
       .map((x) => x.r)
       .sort((a, b) => a.id.localeCompare(b.id));
-    const key = near.map((r) => r.id).join();
+    const key = `${near.map((r) => r.id).join()}|${scene.userData.night ?? 0}`;
     if (key === shown.current) return;
     shown.current = key;
     near.forEach((r, i) => {
       const l = lights.current[i];
       if (!l) return;
       l.position.set(r.at.x, y - (r.design ? 0.6 : 0.22), -r.at.y);
-      l.intensity = r.power;
+      // by evening the lamp is the main light, so it need not fight the sun
+      l.intensity = r.power * (1 - 0.35 * ((scene.userData.night as number | undefined) ?? 0));
       l.color.set(r.tone);
     });
     // ceiling spots of the nearest designed room wash its feature wall

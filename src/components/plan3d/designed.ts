@@ -8,8 +8,9 @@ import type { PlacedObject } from "@/lib/types";
 import { styleOf } from "@/lib/design/room-design";
 import { glowMaterial, libraryMaterial } from "./library";
 import { placeMatrix, type MeshPart } from "./merge";
-import { builtIn, tvWall } from "./built-ins";
-import { abstractArt, arcRug, leafArt, shade } from "./pictures";
+import { builtIn, gloss, tvWall } from "./built-ins";
+import { areca, pothos, type Greens } from "./greenery";
+import { abstractArt, arcRug, leafArt, shade, wornRug } from "./pictures";
 import { roundedBox } from "./realism";
 
 type V3 = [number, number, number];
@@ -158,6 +159,68 @@ function books(put: Put, x: number, y: number, z: number, w: number, k0: number,
 const screen = new THREE.MeshPhysicalMaterial({ color: "#07080a", roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05 });
 const plane = new THREE.PlaneGeometry(1, 1);
 
+const green = (color: string, roughness: number) => new THREE.MeshPhysicalMaterial({ color, roughness, side: THREE.DoubleSide, sheen: 0.3, sheenColor: new THREE.Color("#b8d86a") });
+const GREENS = { dark: green("#3f6b27", 0.5), light: green("#6f9c35", 0.45), stems: green("#8ea04a", 0.6) };
+const soil = new THREE.MeshStandardMaterial({ color: "#2e231b", roughness: 1 });
+function plant(put: Put, g: Greens, at: V3) {
+  for (const k of ["dark", "light", "stems"] as const) put(g[k], GREENS[k], at);
+}
+
+const outlines = new Map<string, THREE.BufferGeometry>();
+/** A plate with these corner radii (left, right), `t` thick, its back at z = 0; `hole` leaves a rim of that width. */
+function plate(w: number, h: number, left: number, right: number, t: number, hole = 0): THREE.BufferGeometry {
+  const key = [w, h, left, right, t, hole].map((v) => v.toFixed(4)).join("|");
+  let g = outlines.get(key);
+  if (!g) {
+    const draw = <T extends THREE.Path>(s: T, x: number, y: number, l: number, r: number): T => {
+      s.moveTo(-x + l, -y);
+      s.lineTo(x - r, -y);
+      if (r) s.absarc(x - r, -y + r, r, -Math.PI / 2, 0, false);
+      s.lineTo(x, y - r);
+      if (r) s.absarc(x - r, y - r, r, 0, Math.PI / 2, false);
+      s.lineTo(-x + l, y);
+      if (l) s.absarc(-x + l, y - l, l, Math.PI / 2, Math.PI, false);
+      s.lineTo(-x, -y + l);
+      if (l) s.absarc(-x + l, -y + l, l, Math.PI, 1.5 * Math.PI, false);
+      return s;
+    };
+    const s = draw(new THREE.Shape(), w / 2, h / 2, left, right);
+    if (hole) s.holes.push(draw(new THREE.Path(), w / 2 - hole, h / 2 - hole, Math.max(0, left - hole), Math.max(0, right - hole)));
+    const e = 0.0025;
+    g = new THREE.ExtrudeGeometry(s, { depth: t - 2 * e, bevelEnabled: true, bevelThickness: e, bevelSize: e, bevelOffset: -e, bevelSegments: 2, curveSegments: 28 });
+    g.translate(0, 0, e);
+    outlines.set(key, g);
+  }
+  return g;
+}
+
+/** Long low television unit with half-round ends, on tapered legs. Returns the height of its top. */
+function capsule(put: Put, o: PlacedObject, w: number, d: number, m: THREE.Material): number {
+  const [y0, h, rim] = [0.15, 0.36, 0.032];
+  const [mid, z] = [y0 + h / 2, d / 2];
+  const front = gloss(o.second ?? "#f1ede5");
+  const iron = libraryMaterial("metal", "#2f3133");
+  put(plate(w, h, h / 2 - 0.001, h / 2 - 0.001, d - 0.01, rim), m, [0, mid, -z + 0.01]);
+  const [iw, ih] = [w - 2 * rim, h - 2 * rim];
+  put(plate(iw, ih, ih / 2 - 0.001, ih / 2 - 0.001, d - 0.05), m, [0, mid, -z + 0.012]);
+  // two drawers, a ribbed door in a dark frame between them
+  const cw = Math.min(0.62, w * 0.29);
+  const dw = (iw - cw) / 2 - 0.008;
+  for (const s of [-1, 1]) {
+    const x = s * (cw / 2 + dw / 2 + 0.006);
+    put(plate(dw, ih - 0.006, s < 0 ? ih / 2 - 0.004 : 0, s > 0 ? ih / 2 - 0.004 : 0, 0.018), front, [x, mid, z - 0.034]);
+    put(lathe([[0, 0], [0.008, 0], [0.008, 0.012], [0.02, 0.014], [0.022, 0.02], [0.02, 0.027], [0, 0.028]], 28), m, [x, mid, z - 0.016], [Math.PI / 2, 0, 0]);
+  }
+  put(plate(cw, ih - 0.006, 0, 0, 0.026, 0.016), iron, [0, mid, z - 0.034]);
+  const n = Math.round((cw - 0.032) / 0.011);
+  const p = (cw - 0.032) / n;
+  put(roundedBox(cw - 0.03, ih - 0.036, 0.006, 0.002), libraryMaterial("paint", "#c9c8c4"), [0, mid, z - 0.03]);
+  for (let i = 0; i < n; i++) put(roundedBox(p * 0.72, ih - 0.038, 0.008, 0.003), libraryMaterial("paint", "#efeeea"), [-cw / 2 + 0.016 + p * (i + 0.5), mid, z - 0.026], undefined, false);
+  // legs lean outwards
+  for (const x of [-1, 1]) for (const k of [-1, 1]) put(lathe([[0, 0], [0.011, 0], [0.021, y0 + 0.02], [0, y0 + 0.02]], 20), m, [x * (w / 2 - h * 0.62 + 0.03), 0, k * (z - 0.085)], [k * -0.08, 0, x * 0.17]);
+  return y0 + h;
+}
+
 /** The meshes of a designed item, or null when it has no detailed model. */
 export function designedParts(o: PlacedObject, accent = "#a5673f"): MeshPart[] | null {
   const style = styleOf(o.style);
@@ -231,24 +294,46 @@ export function designedParts(o: PlacedObject, accent = "#a5673f"): MeshPart[] |
         tvWall(put, o, w, d, Math.max(2.2, h), screen);
         break;
       }
+      const set = (tw: number, low: number) => {
+        const ty = Math.max(1.12, low + (tw * 0.565) / 2);
+        put(roundedBox(tw, tw * 0.565, 0.03, 0.006), black, [0, ty, -d / 2 + 0.065]);
+        put(roundedBox(tw - 0.012, tw * 0.565 - 0.012, 0.004, 0.001), screen, [0, ty, -d / 2 + 0.082]);
+      };
+      if (style === "capsule") {
+        const top = capsule(put, o, w, d, m);
+        set(Math.min(1.24, w * 0.6), top + 0.22);
+        // two small pots at one end
+        for (const [x, z, r, k] of [[-w / 2 + 0.34, 0.05, 0.062, 0.2], [-w / 2 + 0.49, -0.03, 0.07, 0.6]]) {
+          put(lathe([[0, 0], [r * 0.74, 0], [r * 0.98, r * 1.7], [r, r * 1.75], [r, r * 1.9], [r * 0.9, r * 1.9], [r * 0.88, r * 1.7], [0, r * 1.7]], 32), black, [x, top, z]);
+          put(disc(r * 0.88, 0.008), soil, [x, top + r * 1.68, z]);
+          plant(put, pothos(r, k), [x, top + r * 1.7, z]);
+        }
+        break;
+      }
+      const front = o.second ? gloss(o.second) : m;
       const floating = style === "floating";
       const y0 = floating ? 0.26 : 0.12;
       const bh = floating ? 0.3 : 0.38;
       const n = Math.max(2, Math.round(w / 0.55));
       put(roundedBox(w, bh, d - 0.02, 0.004), m, [0, y0 + bh / 2, -0.01]);
-      for (let i = 0; i < n; i++) put(roundedBox(w / n - 0.006, bh - 0.05, 0.02, 0.003), m, [-w / 2 + (w * (i + 0.5)) / n, y0 + bh / 2 - 0.012, d / 2 - 0.008]);
+      for (let i = 0; i < n; i++) put(roundedBox(w / n - 0.006, bh - 0.05, 0.02, 0.003), front, [-w / 2 + (w * (i + 0.5)) / n, y0 + bh / 2 - 0.012, d / 2 - 0.008]);
       put(roundedBox(w + 0.02, 0.02, d, 0.004), o.material.startsWith("marble") ? m : libraryMaterial("marble_white", "#e7e3dc"), [0, y0 + bh + 0.01, 0]);
       if (floating) put(roundedBox(w - 0.2, 0.012, 0.02, 0.003), glowMaterial("#ffd9a3", 5), [0, y0 - 0.008, -d / 2 + 0.12], undefined, false);
       else for (const x of [-w / 2 + 0.1, w / 2 - 0.1]) for (const z of [-d / 2 + 0.08, d / 2 - 0.08]) put(rod(0.014, y0), brass, [x, 0, z]);
       // television on the wall
-      const tw = Math.min(1.45, w * 0.78);
-      const th = tw * 0.565;
-      const ty = Math.max(1.12, y0 + bh + 0.2 + th / 2);
-      put(roundedBox(tw, th, 0.03, 0.006), black, [0, ty, -d / 2 + 0.065]);
-      put(roundedBox(tw - 0.012, th - 0.012, 0.004, 0.001), screen, [0, ty, -d / 2 + 0.082]);
+      set(Math.min(1.45, w * 0.78), y0 + bh + 0.2);
       const top = y0 + bh + 0.02;
       put(lathe([[0, 0], [0.05, 0], [0.085, 0.07], [0.075, 0.17], [0.032, 0.25], [0.036, 0.29], [0.028, 0.29], [0.024, 0.25], [0, 0.24]]), libraryMaterial("travertine", "#d9cfbf"), [-w / 2 + 0.17, top, 0]);
       books(put, w / 2 - 0.33, top, 0, 0.2, 2, ["#d9d0c2", shade(accent, 0.8), "#3c3a38", "#b9ab97"]);
+      break;
+    }
+    case "potted-plant": {
+      const r = Math.min(0.2, w * 0.27);
+      const ph = 0.35;
+      // tapered pot with a thick rim
+      put(lathe([[0, 0], [r * 0.7, 0], [r * 0.72, 0.01], [r * 0.94, ph - 0.05], [r, ph - 0.045], [r, ph - 0.006], [r - 0.006, ph], [r - 0.018, ph], [r - 0.024, ph - 0.05], [0, ph - 0.05]], 56), gloss(o.color), [0, 0, 0]);
+      put(disc(r - 0.02, 0.01), soil, [0, ph - 0.05, 0]);
+      plant(put, areca(h - ph + 0.05, w / 2 + 0.25, d / 2 + 0.02, Math.round(seed(o) * 9) / 10), [0, ph - 0.045, 0]);
       break;
     }
     case "bookshelf": {
@@ -271,9 +356,9 @@ export function designedParts(o: PlacedObject, accent = "#a5673f"): MeshPart[] |
       if (style === "border") {
         put(roundedBox(w, 0.012, d, 0.004), libraryMaterial("rug", shade(o.color, 0.62)), [0, 0.006, 0], undefined, false);
         put(roundedBox(w - 0.2, 0.014, d - 0.2, 0.004), f, [0, 0.008, 0], undefined, false);
-      } else if (style === "arc") {
+      } else if (style === "arc" || style === "worn") {
         put(roundedBox(w, 0.012, d, 0.004), f, [0, 0.006, 0], undefined, false);
-        out.push({ geometry: plane, material: arcRug(o.color, w / d), cast: false, matrix: at.clone().multiply(placeMatrix([0, 0.0135, 0], [-Math.PI / 2, 0, 0], [w - 0.02, d - 0.02, 1])) });
+        out.push({ geometry: plane, material: (style === "arc" ? arcRug : wornRug)(o.color, w / d), cast: false, matrix: at.clone().multiply(placeMatrix([0, 0.0135, 0], [-Math.PI / 2, 0, 0], [w - 0.02, d - 0.02, 1])) });
       } else put(roundedBox(w, 0.015, d, 0.005), f, [0, 0.0075, 0], undefined, false);
       break;
     }

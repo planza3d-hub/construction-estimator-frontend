@@ -514,12 +514,12 @@ function arrangeEntry(f: Furnisher, items: DesignItem[], dress: Dress) {
 }
 
 /** Television wall on the widest solid wall, and a sofa that faces it, free in the room if need be. */
-function tvWallFirst(f: Furnisher, room: Room, clear: number, sizes: [string, number][], hasSofa: boolean) {
-  for (let w = 3.6; w >= 1.79; w -= 0.2) {
+function tvWallFirst(f: Furnisher, room: Room, clear: number, sizes: [string, number][], hasSofa: boolean, low = false) {
+  for (let w = low ? 2.6 : 3.6; w >= 1.79; w -= 0.2) {
     const list = f.spots(w, 0.42, true).filter((s) => f.solidBehind({ x: s.x - s.edge.n.x * 0.2, y: s.y - s.edge.n.y * 0.2 }, s.edge.u, w));
     list.sort((a, b) => middle(b) - middle(a));
     for (const s of list.slice(0, 40).filter((_, i) => i % 5 === 0)) {
-      const tv = f.put("tv-unit", s, { width: Math.round(w * 100) / 100, depth: 0.42, height: clear });
+      const tv = f.put("tv-unit", s, { width: Math.round(w * 100) / 100, depth: 0.42, height: low ? 0.51 : clear });
       if (!tv) continue;
       if (hasSofa) return { tv, sofa: null };
       const n = s.edge.n;
@@ -562,7 +562,11 @@ export function arrangeDesign(plan: FloorPlan, room: Room, items: DesignItem[], 
   if (room.kind !== "living" && room.kind !== "hall") {
     if (room.kind === "bedroom") arrangeBedroom(f, room, items, clear, dress);
     else arrangeEntry(f, items, dress);
-    for (const i of items.filter((x) => x.item === "potted-plant")) dress(f.wall("potted-plant", (s) => inCorner(s) * 3 + Math.min(1.5, f.doorDistance(s)), { width: 0.45, depth: 0.45, tall: false }), i);
+    for (const i of items.filter((x) => x.item === "potted-plant")) {
+      const o = f.wall("potted-plant", (s) => inCorner(s) * 3 + Math.min(1.5, f.doorDistance(s)), { width: 0.45, depth: 0.45, tall: false });
+      if (o && i.style === "palm") o.height = 1.5;
+      dress(o, i);
+    }
     hangFan();
     return f.placed.slice(kept);
   }
@@ -573,8 +577,9 @@ export function arrangeDesign(plan: FloorPlan, room: Room, items: DesignItem[], 
   const sizes: [string, number][] = [["sofa-l", 2.7], ["sofa-3", 2.2], ["sofa-3", 1.95], ["sofa-2", 1.55]];
   const from = sizes.findIndex(([id]) => id === wanted?.item);
   const whole = has("tv-unit");
-  if (whole?.style === "wall" && !tv) {
-    const got = tvWallFirst(f, room, clear, wanted ? sizes.slice(Math.max(0, from)) : [], !!sofa || !wanted);
+  const long = whole?.style === "capsule";
+  if (whole && (long || whole.style === "wall") && !tv) {
+    const got = tvWallFirst(f, room, clear, wanted ? sizes.slice(Math.max(0, from)) : [], !!sofa || !wanted, long);
     if (got) {
       tv = dress(got.tv, whole);
       if (got.sofa) sofa = dress(got.sofa, wanted);
@@ -667,8 +672,15 @@ export function arrangeDesign(plan: FloorPlan, room: Room, items: DesignItem[], 
       } else if (f.solidBehind(back, u, w)) dress(f.put("wall-art", back, { width: w, depth: 0.04, height: w * 0.62, elevation: 1.2 }), art);
     }
   }
-  for (const i of items.filter((x) => x.item === "potted-plant"))
-    dress(f.wall("potted-plant", (s) => inCorner(s) * 3 + Math.min(1.5, f.doorDistance(s)), { width: 0.5, depth: 0.5, tall: false }), i);
+  for (const i of items.filter((x) => x.item === "potted-plant")) {
+    // a palm stands beside the television
+    const palm = i.style === "palm";
+    for (const w of palm ? [0.8, 0.64, 0.5] : [0.5]) {
+      const o = f.wall("potted-plant", (s) => inCorner(s) * 3 + Math.min(1.5, f.doorDistance(s)) - (palm && tv ? dist(s, tv) * 1.2 : 0), { width: w, depth: Math.min(w, 0.7), tall: false });
+      if (o && palm) o.height = 1.75;
+      if (dress(o, i)) break;
+    }
+  }
   const shelf = has("bookshelf");
   if (shelf) for (const width of shelf.style === "lit" ? [0.6, 0.4] : [1.2, 0.9]) if (dress(f.wall("bookshelf", (s) => inCorner(s), { width, tall: true }), shelf)) break;
   let poufs = items.filter((i) => i.item === "pouf").length;

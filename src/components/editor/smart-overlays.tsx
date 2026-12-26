@@ -107,8 +107,8 @@ export function MarqueeBox({ a, b }: { a: Point; b: Point }) {
       y={y}
       width={Math.abs(b.x - a.x)}
       height={Math.abs(b.y - a.y)}
-      fill={crossing ? "rgba(34,197,94,0.08)" : "rgba(99,102,241,0.10)"}
-      stroke={crossing ? "#22c55e" : "#6366f1"}
+      fill={crossing ? "rgba(34,197,94,0.08)" : "color-mix(in oklch, var(--pick) 10%, transparent)"}
+      stroke={crossing ? "#22c55e" : "var(--pick)"}
       strokeWidth={1}
       strokeDasharray={crossing ? "5 4" : undefined}
       className="pointer-events-none"
@@ -120,17 +120,17 @@ export function MarqueeBox({ a, b }: { a: Point; b: Point }) {
 export function GroupHighlight({ plan, view, refs }: { plan: FloorPlan; view: View; refs: ElementRef[] }) {
   if (refs.length < 2) return null;
   const pts = (ps: Point[]) => ps.map((p) => toScreen(view, p)).map((p) => `${p.x},${p.y}`).join(" ");
-  const stroke = "var(--primary)";
+  const stroke = "var(--pick)";
   const b = groupBBox(plan, refs);
   const items = refs.map((r, i) => {
     switch (r.kind) {
       case "wall": {
         const w = plan.walls.find((x) => x.id === r.id);
-        return w ? <polygon key={i} points={pts(wallSegmentPolygon(w, 0, wallLength(w)))} fill="color-mix(in oklch, var(--primary) 30%, transparent)" stroke={stroke} strokeWidth={1.5} /> : null;
+        return w ? <polygon key={i} points={pts(wallSegmentPolygon(w, 0, wallLength(w)))} fill="color-mix(in oklch, var(--pick) 30%, transparent)" stroke={stroke} strokeWidth={1.5} /> : null;
       }
       case "room": {
         const rm = plan.rooms.find((x) => x.id === r.id);
-        return rm ? <polygon key={i} points={pts(rm.polygon)} fill="color-mix(in oklch, var(--primary) 10%, transparent)" stroke="none" /> : null;
+        return rm ? <polygon key={i} points={pts(rm.polygon)} fill="color-mix(in oklch, var(--pick) 10%, transparent)" stroke="none" /> : null;
       }
       case "column": {
         const c = plan.columns.find((x) => x.id === r.id);
@@ -138,7 +138,7 @@ export function GroupHighlight({ plan, view, refs }: { plan: FloorPlan; view: Vi
       }
       case "object": {
         const o = plan.objects?.find((x) => x.id === r.id);
-        return o ? <polygon key={i} points={pts(objectCorners(o))} fill="color-mix(in oklch, var(--primary) 12%, transparent)" stroke={stroke} strokeWidth={1.25} strokeDasharray="4 3" /> : null;
+        return o ? <polygon key={i} points={pts(objectCorners(o))} fill="color-mix(in oklch, var(--pick) 12%, transparent)" stroke={stroke} strokeWidth={1.25} strokeDasharray="4 3" /> : null;
       }
       case "annotation": {
         const a = plan.annotations?.find((x) => x.id === r.id);
@@ -215,7 +215,7 @@ export function DraftInfo({ view, from, to, typed, unit }: { view: View; from: P
   const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 - 16 };
   return (
     <g transform={`translate(${m.x},${m.y})`} className="pointer-events-none">
-      <rect x={-w / 2} y={-10} width={w} height={20} rx={6} fill={typed ? "#f59e0b" : "var(--primary)"} />
+      <rect x={-w / 2} y={-10} width={w} height={20} rx={6} fill={typed ? "#f59e0b" : "var(--pick)"} />
       <text textAnchor="middle" y={4} fontSize={11} fontWeight={600} fill="#fff">
         {text}
       </text>
@@ -238,10 +238,10 @@ export function RectPreview({ view, a, b, thickness, typed, unit }: { view: View
   const lw = label.length * 6.6 + 16;
   return (
     <g className="pointer-events-none">
-      <rect x={x} y={y} width={w} height={h} fill="color-mix(in oklch, var(--primary) 8%, transparent)" stroke="var(--primary)" strokeWidth={t} strokeOpacity={0.45} />
-      <rect x={x} y={y} width={w} height={h} fill="none" stroke="var(--primary)" strokeWidth={1} strokeDasharray="5 4" />
+      <rect x={x} y={y} width={w} height={h} fill="color-mix(in oklch, var(--pick) 8%, transparent)" stroke="var(--pick)" strokeWidth={t} strokeOpacity={0.45} />
+      <rect x={x} y={y} width={w} height={h} fill="none" stroke="var(--pick)" strokeWidth={1} strokeDasharray="5 4" />
       <g transform={`translate(${x + w / 2},${y + h / 2})`}>
-        <rect x={-lw / 2} y={-10} width={lw} height={20} rx={6} fill={typed ? "#f59e0b" : "var(--primary)"} />
+        <rect x={-lw / 2} y={-10} width={lw} height={20} rx={6} fill={typed ? "#f59e0b" : "var(--pick)"} />
         <text textAnchor="middle" y={4} fontSize={11} fontWeight={600} fill="#fff">
           {label}
         </text>
@@ -270,8 +270,8 @@ export function ObjectDims({ view, obj, unit }: { view: View; obj: import("@/lib
     const w = text.length * 6.2 + 10;
     return (
       <g key={key} transform={`translate(${at.x},${at.y}) rotate(${ang})`}>
-        <rect x={-w / 2} y={-8.5} width={w} height={17} rx={4} fill="var(--card)" stroke="var(--primary)" strokeWidth={1} />
-        <text textAnchor="middle" y={4} fontSize={10.5} fontWeight={600} fill="var(--primary)">
+        <rect x={-w / 2} y={-8.5} width={w} height={17} rx={4} fill="var(--card)" stroke="var(--pick)" strokeWidth={1} />
+        <text textAnchor="middle" y={4} fontSize={10.5} fontWeight={600} fill="var(--pick)">
           {text}
         </text>
       </g>

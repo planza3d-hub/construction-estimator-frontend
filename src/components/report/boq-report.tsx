@@ -16,7 +16,7 @@ import { APP_NAME } from "@/lib/utils";
 
 const BuildingScene = dynamic(() => import("@/components/design/building-scene"), { ssr: false });
 
-const PALETTE = ["#4f46e5", "#7c3aed", "#db2777", "#ea580c", "#ca8a04", "#16a34a", "#0891b2", "#2563eb", "#9333ea", "#e11d48", "#65a30d", "#0d9488"];
+const PALETTE = ["#14181c", "#e0ac12", "#db2777", "#ea580c", "#ca8a04", "#16a34a", "#0891b2", "#2563eb", "#9333ea", "#e11d48", "#65a30d", "#0d9488"];
 
 const date = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { day: "2-digit", month: "long", year: "numeric" });
 
@@ -104,7 +104,7 @@ export function BoqReport({ project, plans, estimate, autoPrint }: { project: Pr
         .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
         h2.sec { font-size: 15pt; font-weight: 700; color: #1e1b4b; margin: 0 0 2mm; }
         p.sub { font-size: 9pt; color: #71717a; margin: 0 0 6mm; }
-        .band { height: 3px; width: 28mm; background: linear-gradient(90deg,#4f46e5,#db2777); border-radius: 2px; margin-bottom: 4mm; }
+        .band { height: 3px; width: 28mm; background: #f7ce51; margin-bottom: 4mm; }
         @media print { .page { margin: 0; box-shadow: none; width: auto; min-height: auto; padding: 0; } .cover { height: 297mm; width: 210mm; } .noprint { display: none !important; } }
       `}</style>
 
@@ -130,7 +130,7 @@ export function BoqReport({ project, plans, estimate, autoPrint }: { project: Pr
             type="button"
             onClick={() => window.print()}
             disabled={!ready}
-            className="flex items-center gap-2 rounded-lg bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2 font-medium text-white shadow-md disabled:opacity-50"
+            className="flex items-center gap-2 rounded-md bg-[#f7ce51] px-4 py-2 font-semibold text-[#14181c] disabled:opacity-50"
           >
             <Printer className="size-4" /> Save as PDF
           </button>
@@ -139,7 +139,7 @@ export function BoqReport({ project, plans, estimate, autoPrint }: { project: Pr
 
       {/* ------------------------------------------------ cover */}
       <section className="page cover">
-        <div className="absolute inset-0 bg-gradient-to-br from-[#1e1b4b] via-[#312e81] to-[#4c1d95]" />
+        <div className="absolute inset-0 bg-[#14181c]" />
         <div className="absolute inset-0 opacity-[0.12] [background-image:linear-gradient(rgba(255,255,255,.6)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.6)_1px,transparent_1px)] [background-size:9mm_9mm]" />
         <div className="relative flex h-full flex-col p-[16mm] text-white">
           <div className="flex items-center justify-between text-[9pt] uppercase tracking-[0.25em] text-white/70">
@@ -147,7 +147,7 @@ export function BoqReport({ project, plans, estimate, autoPrint }: { project: Pr
             <span>Bill of Quantities & Cost Estimate</span>
           </div>
           <div className="mt-[14mm]">
-            <p className="text-[10pt] uppercase tracking-[0.3em] text-fuchsia-200">Project</p>
+            <p className="text-[10pt] uppercase tracking-[0.3em] text-[#f7ce51]">Project</p>
             <h1 className="mt-2 text-[30pt] font-bold leading-tight">{project.name}</h1>
             {project.client_name && <p className="mt-2 text-[13pt] text-white/85">Prepared for {project.client_name}</p>}
             {loc && <p className="text-[11pt] text-white/70">{loc}</p>}

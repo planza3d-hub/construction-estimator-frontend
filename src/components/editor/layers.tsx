@@ -154,7 +154,7 @@ export function RoomsWorld({ rooms, selectedId, hoverId }: { rooms: Room[]; sele
             key={r.id}
             points={pts(r.polygon)}
             fill={roomFill(r.kind)}
-            stroke={r.id === selectedId ? "var(--primary)" : r.id === hoverId ? "var(--ring)" : "none"}
+            stroke={r.id === selectedId ? "var(--pick)" : r.id === hoverId ? "var(--ring)" : "none"}
             strokeWidth={r.id === selectedId ? 2 : 1}
             strokeDasharray={r.id === selectedId ? undefined : "4 3"}
             {...NS}
@@ -221,8 +221,8 @@ export function WallHighlight({ wall, tone }: { wall: Wall; tone: "selected" | "
   return (
     <polygon
       points={pts(wallSegmentPolygon(wall, 0, wallLength(wall)))}
-      fill={tone === "selected" ? "color-mix(in oklch, var(--primary) 30%, transparent)" : "none"}
-      stroke={tone === "selected" ? "var(--primary)" : "var(--ring)"}
+      fill={tone === "selected" ? "color-mix(in oklch, var(--pick) 30%, transparent)" : "none"}
+      stroke={tone === "selected" ? "var(--pick)" : "var(--ring)"}
       strokeWidth={tone === "selected" ? 2 : 1.5}
       {...NS}
     />
@@ -258,7 +258,7 @@ export function OpeningSymbol({ wall, opening, highlight }: { wall: Wall; openin
     <line key={key} x1={p.x} y1={p.y} x2={q.x} y2={q.y} {...NS} {...extra} />
   );
   const jambs = [line(off(a, t / 2), off(a, -t / 2), "ja"), line(off(b, t / 2), off(b, -t / 2), "jb")];
-  const stroke = highlight === "selected" ? "var(--primary)" : highlight === "hover" ? "var(--ring)" : "currentColor";
+  const stroke = highlight === "selected" ? "var(--pick)" : highlight === "hover" ? "var(--ring)" : "currentColor";
   const sw = highlight === "selected" ? 2 : 1.25;
 
   let body: React.ReactNode;
@@ -311,7 +311,7 @@ export function OpeningSymbol({ wall, opening, highlight }: { wall: Wall; openin
       {highlight && (
         <polygon
           points={pts([off(a, t / 2), off(b, t / 2), off(b, -t / 2), off(a, -t / 2)])}
-          fill="color-mix(in oklch, var(--primary) 18%, transparent)"
+          fill="color-mix(in oklch, var(--pick) 18%, transparent)"
           stroke="none"
         />
       )}
@@ -359,7 +359,7 @@ export function ColumnsWorld({ columns, selectedId, hoverId }: { columns: Column
           key={c.id}
           points={pts(columnPolygon(c))}
           className="fill-foreground"
-          stroke={c.id === selectedId ? "var(--primary)" : c.id === hoverId ? "var(--ring)" : "none"}
+          stroke={c.id === selectedId ? "var(--pick)" : c.id === hoverId ? "var(--ring)" : "none"}
           strokeWidth={c.id === selectedId ? 3 : 2}
           {...NS}
         />

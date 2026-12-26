@@ -171,8 +171,8 @@ export function EstimateWorkspace({ projectId }: { projectId: string }) {
             </Link>
           </Button>
           <Button
+            variant="outline"
             disabled={!selected}
-            className="bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md hover:opacity-95"
             onClick={() => selected && window.open(`/report/${projectId}/${selected.id}?print=1`, "_blank", "noopener")}
             title="Open the presentation report and save it as PDF"
           >

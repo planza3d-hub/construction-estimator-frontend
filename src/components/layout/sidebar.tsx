@@ -58,7 +58,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
         {!collapsed && (
           <div className="min-w-0 leading-tight">
             <p className="truncate text-sm font-semibold tracking-tight">{APP_NAME}</p>
-            <p className="text-[11px] text-muted-foreground">Quantity &amp; cost</p>
+            <p className="text-[11px] text-muted-foreground">Plan, 3D and cost</p>
           </div>
         )}
       </div>

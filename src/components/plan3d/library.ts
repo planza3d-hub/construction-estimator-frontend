@@ -22,6 +22,7 @@ const METRES: Record<string, number> = {
   brick: 1.8,
   stone: 1.7,
   wallpaper: 1.0,
+  stone_sheet: 3.0,
   grasscloth: 0.45,
   linen: 0.24,
   weave: 0.2,
@@ -32,7 +33,7 @@ const METRES: Record<string, number> = {
 };
 
 type Look = THREE.MeshPhysicalMaterialParameters & { bump?: number };
-const POLISHED: Look = { roughness: 0.3, bump: 0.15 };
+const POLISHED: Look = { roughness: 0.38, bump: 0.15 };
 const WOOD: Look = { roughness: 0.75, bump: 0.6 };
 const CLOTH: Look = { roughness: 1, sheen: 0.35, sheenRoughness: 0.6, bump: 0.9 };
 const LOOKS: Record<string, Look> = {
@@ -50,6 +51,7 @@ const LOOKS: Record<string, Look> = {
   brick: { roughness: 1, bump: 1.2 },
   stone: { roughness: 1, bump: 1.4 },
   wallpaper: { roughness: 1, bump: 0.5 },
+  stone_sheet: { roughness: 0.42, bump: 0, clearcoat: 0.3, clearcoatRoughness: 0.34 },
   grasscloth: { roughness: 1, bump: 0.8 },
   linen: CLOTH,
   weave: CLOTH,
@@ -153,6 +155,12 @@ export function libraryMaterial(name: string, color: string, extra: { polish?: b
   if (name === "metal") {
     m.metalness = 1;
     m.roughness = 0.3;
+    return m;
+  }
+  if (name === "vitrified") {
+    m.roughness = 0.14;
+    m.clearcoat = 0.5;
+    m.clearcoatRoughness = 0.05;
     return m;
   }
   if (!METRES[name]) {

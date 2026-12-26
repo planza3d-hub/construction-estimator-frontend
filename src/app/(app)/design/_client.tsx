@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowRight, Box, Calculator, FileDown, Layers, PencilRuler, Plus, Search, Sparkles } from "lucide-react";
+import { ArrowRight, Box, Calculator, FileDown, Layers, PencilRuler, Plus, Search } from "lucide-react";
 import { api, errorMessage } from "@/lib/api";
 import { qk } from "@/lib/query-keys";
 import { formatINRCompact, toNumber } from "@/lib/format";
@@ -41,19 +41,15 @@ export default function DesignHome() {
   return (
     <PageContainer>
       {/* hero */}
-      <section className="relative overflow-hidden rounded-3xl border bg-gradient-to-br from-indigo-600 via-violet-600 to-fuchsia-600 p-6 text-white shadow-xl sm:p-10">
-        <div className="pointer-events-none absolute inset-0 opacity-20 [background-image:linear-gradient(rgba(255,255,255,.35)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.35)_1px,transparent_1px)] [background-size:28px_28px]" />
+      <section className="relative overflow-hidden rounded-xl bg-[#14181c] p-6 text-white sm:p-10">
         <div className="relative grid items-center gap-8 lg:grid-cols-[1.2fr_1fr]">
           <div>
-            <p className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-medium backdrop-blur">
-              <Sparkles className="size-3.5" /> Design studio
-            </p>
-            <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Draw it. See it in 3D. Price it.</h1>
+            <h1 className="text-3xl font-semibold tracking-tight sm:text-5xl">Draw it. See it in 3D. Price it.</h1>
             <p className="mt-3 max-w-xl text-sm text-white/80 sm:text-base">
               Plan every floor, furnish it, add gates, cars and gardens, walk around it in 3D – then get a priced bill of quantities and a polished PDF in one click.
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
-              <Button size="lg" onClick={() => setOpen(true)} className="bg-white text-indigo-700 shadow-lg hover:bg-white/90">
+              <Button size="lg" onClick={() => setOpen(true)}>
                 <Plus /> New design
               </Button>
               <Button size="lg" variant="ghost" asChild className="text-white hover:bg-white/15 hover:text-white">
@@ -126,9 +122,8 @@ export default function DesignHome() {
                 href={`/design/${p.id}`}
                 className="group relative flex min-h-40 flex-col overflow-hidden rounded-2xl border bg-card p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-lg"
               >
-                <div className="pointer-events-none absolute -right-6 -top-6 size-28 rounded-full bg-gradient-to-br from-indigo-500/15 to-fuchsia-500/10 transition group-hover:scale-125" />
                 <div className="flex items-start gap-3">
-                  <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow">
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary-soft-foreground transition group-hover:bg-brand group-hover:text-brand-foreground">
                     <Layers className="size-5" />
                   </span>
                   <div className="min-w-0">

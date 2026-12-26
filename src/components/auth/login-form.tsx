@@ -1,5 +1,6 @@
 "use client";
 import * as React from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -22,7 +23,7 @@ const schema = z.object({
 type Values = z.infer<typeof schema>;
 
 function safeNext(next: string | null): string {
-  return next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/login") ? next : "/";
+  return next && next !== "/" && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/login") ? next : "/dashboard";
 }
 
 export function LoginForm() {
@@ -57,15 +58,15 @@ export function LoginForm() {
   return (
     <>
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
+        <Link href="/" className="flex min-h-11 items-center gap-2.5 rounded-md">
           <LogoMark />
-          <span className="text-sm font-semibold tracking-tight">{APP_NAME}</span>
-        </div>
+          <span className="font-display text-lg font-bold tracking-tight [font-stretch:116%]">{APP_NAME}</span>
+        </Link>
         <ThemeToggle />
       </div>
       <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-12">
-        <h1 className="text-3xl font-semibold tracking-tight">Welcome back</h1>
-        <p className="mt-2 text-sm text-muted-foreground">Sign in to continue to your estimates.</p>
+        <h1 className="text-4xl font-semibold tracking-tight">Welcome back</h1>
+        <p className="mt-2 text-sm text-muted-foreground">Sign in to your designs and estimates.</p>
         <form className="mt-8 grid gap-5" onSubmit={form.handleSubmit(onSubmit)} noValidate>
           {error && <Callout tone="danger">{error}</Callout>}
           <Field label="Work email" htmlFor="email" error={errs.email?.message}>
@@ -77,7 +78,7 @@ export function LoginForm() {
                 autoComplete="email"
                 autoFocus
                 placeholder="you@company.com"
-                className="h-10 pl-9"
+                className="h-11 pl-9"
                 aria-invalid={!!errs.email}
                 {...form.register("email")}
               />
@@ -90,7 +91,7 @@ export function LoginForm() {
                 id="password"
                 type={show ? "text" : "password"}
                 autoComplete="current-password"
-                className="h-10 pl-9 pr-10"
+                className="h-11 pl-9 pr-10"
                 aria-invalid={!!errs.password}
                 {...form.register("password")}
               />
@@ -104,7 +105,7 @@ export function LoginForm() {
               </button>
             </div>
           </Field>
-          <Button type="submit" size="lg" loading={form.formState.isSubmitting} className="mt-1">
+          <Button type="submit" size="lg" className="mt-1 h-11" loading={form.formState.isSubmitting}>
             Sign in {!form.formState.isSubmitting && <ArrowRight />}
           </Button>
         </form>

@@ -10,10 +10,13 @@ import { centroid, type Box, type Heights } from "@/components/plan3d/model";
 import { libraryBusy, libraryMaterial, mirrorRoom, onLibraryLoad } from "@/components/plan3d/library";
 import { LibraryModel } from "@/components/plan3d/library-model";
 import { Merged } from "@/components/plan3d/merged";
-import { TONE, ceilingPlan, ceilingSurfaces, curtainParts, featureOf, lampSpot, floorGeometry, haloMaterial, roomFaces, wallSurfaces } from "@/components/plan3d/room-surfaces";
+import { TONE, ceilingPlan, ceilingSurfaces, curtainParts, featureOf, globeParts, globeSpot, lampSpot, floorGeometry, haloMaterial, roomFaces, wallSurfaces } from "@/components/plan3d/room-surfaces";
 
 /** Height of the camera that photographs a room for its light. */
 const EYE = 1.45;
+/** How much of the light found in a room it gives back, and a little extra from the lamps' shades. */
+const BOUNCE = 0.36;
+const FILL = 0.06;
 const probeAt = (room: Room) => {
   const c = centroid(room.polygon);
   return pointInPolygon(c, room.polygon) ? c : room.polygon[0];
@@ -24,7 +27,9 @@ export function RoomInterior({ plan, room, design, pieces, z, top, heights }: { 
     const ceiling = ceilingPlan(room, design, top);
     const walls = wallSurfaces(roomFaces(pieces, room, top), design, featureOf(plan, room, design));
     const roof = ceilingSurfaces(room, design, ceiling, top);
-    return { parts: [...walls.parts, ...roof.parts, ...curtainParts(plan, room, design, ceiling.low, heights)], halos: [...walls.halos, ...roof.halos], low: ceiling.low };
+    const globes = design.light.fixture === "globes" ? globeSpot(plan, room, probeAt(room)) : null;
+    const lamp = globes ? globeParts(globes.at, globes.low, ceiling.inner && !pointInPolygon(globes.at, ceiling.inner) ? ceiling.low : top, TONE[design.light.tone]) : [];
+    return { parts: [...lamp, ...walls.parts, ...roof.parts, ...curtainParts(plan, room, design, ceiling.low, heights)], halos: [...walls.halos, ...roof.halos], low: ceiling.low };
   }, [plan, room, design, pieces, top, heights]);
   const floor = React.useMemo(() => {
     if (!design.floor) return null;
@@ -64,7 +69,7 @@ export function RoomInterior({ plan, room, design, pieces, z, top, heights }: { 
           <Joints room={room} color={design.floor!.color} />
         </>
       )}
-      {design.light.fixture !== "none" && (
+      {(design.light.fixture === "pendant" || design.light.fixture === "chandelier") && (
         <LibraryModel name={design.light.fixture === "chandelier" ? "Chandelier_02" : "modern_ceiling_lamp_01"} position={[at.x, top - 0.005, -at.y]} height={design.light.fixture === "chandelier" ? 0.72 : 0.8} hang cast={false} />
       )}
     </group>
@@ -138,9 +143,13 @@ export function RoomProbe({ plan, z, top }: { plan: FloorPlan; z: number; top: n
     const s = state.current;
     // the programs for new materials are still being built
     if (!scene.environment || scene.userData.preparing || scene.userData.prepare !== false) return;
-    if (scene.environment !== s.mine?.texture) {
+    // the sky was put back or is a new one: take the room's picture again. Once
+    // `mine` is empty the same sky does not count as news, or this would never end
+    if (scene.environment !== s.mine?.texture && (s.mine || scene.environment !== s.sky)) {
       s.sky = scene.environment;
       s.strength = scene.environmentIntensity;
+      s.mine?.dispose();
+      s.mine = null;
       s.wait = Math.max(s.wait, 2);
     }
     const p = { x: camera.position.x, y: -camera.position.z };
@@ -156,12 +165,16 @@ export function RoomProbe({ plan, z, top }: { plan: FloorPlan; z: number; top: n
     if (!s.wait || --s.wait > 0) return;
     const here = plan.rooms.find((r) => r.id === s.room);
     if (!here || here.kind === "balcony" || here.kind === "terrace") {
+      if (fill.current) fill.current.intensity = 0;
+      s.mine?.dispose();
+      s.mine = null;
       scene.environment = s.sky;
       scene.environmentIntensity = s.strength;
       scene.userData.redraw = 4;
       return;
     }
-    if (fill.current) fill.current.intensity = plan.designs?.some((d) => d.room_id === here.id) ? 0.95 : 0;
+    const night = (scene.userData.night as number | undefined) ?? 0;
+    if (fill.current) fill.current.intensity = plan.designs?.some((d) => d.room_id === here.id) ? FILL * (1 - 0.7 * night) : 0;
     const at = probeAt(here);
     rig.camera.position.set(at.x, z + EYE, -at.y);
     gl.shadowMap.needsUpdate = true;
@@ -174,7 +187,7 @@ export function RoomProbe({ plan, z, top }: { plan: FloorPlan; z: number; top: n
       s.mine?.dispose();
       s.mine = next;
       scene.environment = next.texture;
-      scene.environmentIntensity = 1;
+      scene.environmentIntensity = (k ? BOUNCE : 1) * (1 - 0.35 * night);
     }
     scene.userData.redraw = 4;
   });
