@@ -115,7 +115,10 @@ export function Plan() {
       photo.style.visibility = turning ? "hidden" : "visible";
       turn.style.visibility = turning ? "visible" : "hidden";
       setStep(u < 150 ? 0 : u < 300 ? 1 : 2);
-      setNamed(u > 36 && u < 292);
+      const flat = u > 36 && u < 292;
+      setNamed(flat);
+      // a switched-off button never hears the mouse leave: let go of its room here
+      if (!flat) setRoom(null);
     },
     [still],
   );
@@ -182,7 +185,7 @@ export function Plan() {
             <b>9.00 m</b>
           </span>
           {ROOMS.map(({ name, at: [x, y, w, h], size: [a, b] }, i) => (
-            <button key={name} type="button" className={s.planRoom} disabled={!named} aria-pressed={room === i} onPointerEnter={(e) => e.pointerType === "mouse" && setRoom(i)} onPointerLeave={(e) => e.pointerType === "mouse" && setRoom(null)} onClick={() => setRoom(room === i ? null : i)} style={{ left: `${x}%`, top: `${y}%`, width: `${w}%`, height: `${h}%`, "--i": i } as React.CSSProperties}>
+            <button key={name} type="button" className={s.planRoom} disabled={!named} aria-pressed={named && room === i} onPointerEnter={(e) => e.pointerType === "mouse" && setRoom(i)} onPointerLeave={(e) => e.pointerType === "mouse" && setRoom(null)} onClick={() => setRoom(room === i ? null : i)} style={{ left: `${x}%`, top: `${y}%`, width: `${w}%`, height: `${h}%`, "--i": i } as React.CSSProperties}>
               <span>
                 <b>{name}</b>
                 <small>{room === i ? `${a.toFixed(2)} × ${b.toFixed(2)} m` : `${(a * b).toFixed(1)} m²`}</small>
