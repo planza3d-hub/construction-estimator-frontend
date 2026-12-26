@@ -100,11 +100,20 @@ export function Building3D({
   concept?: string | null;
 }) {
   const [designing, setDesigning] = React.useState(!!concept);
-  const [draft, setDraft] = React.useState<Draft | null>(null);
+  const [drafts, setDrafts] = React.useState<Draft[]>([]);
+  const setDraft = React.useCallback(
+    (planId: string, roomId: string, design: Draft["design"] | null) =>
+      setDrafts((l) => {
+        const i = l.findIndex((d) => d.planId === planId && d.design.room_id === roomId);
+        if (!design) return i < 0 ? l : l.filter((_, k) => k !== i);
+        return i < 0 ? [...l, { planId, design }] : l.map((d, k) => (k === i ? { planId, design } : d));
+      }),
+    [],
+  );
   // a design being tried out is shown in the room, not yet in the plan
   // room height below the slab, for built-in furniture
   const clear = Math.max(2.2, Math.min(intake?.building?.ground_floor_height ?? 3, intake?.building?.typical_floor_height ?? 3) - (intake?.structure?.slab_thickness ?? 0.125));
-  const plans = React.useMemo(() => (draft ? kept.map((p) => (p.id === draft.planId ? applyDesign(p, draft.design, clear).plan : p)) : kept), [kept, draft, clear]);
+  const plans = React.useMemo(() => (drafts.length ? kept.map((p) => drafts.reduce((q, d) => (d.planId === p.id ? applyDesign(q, d.design, clear).plan : q), p)) : kept), [kept, drafts, clear]);
   const list = React.useMemo(() => storeys(plans, intake), [plans, intake]);
   const heights = React.useMemo(() => heightsFromIntake(intake), [intake]);
   const [showUpTo, setShowUpTo] = React.useState(list.length);
@@ -249,15 +258,15 @@ export function Building3D({
               clear={clear}
               nav={walkNav}
               first={concept}
-              plan={kept.find((p) => p.id === (draft?.planId ?? list[Math.min(walkFloor, list.length - 1)].plan.id)) ?? kept[0]}
+              plan={kept.find((p) => p.id === list[Math.min(walkFloor, list.length - 1)].plan.id) ?? kept[0]}
               plans={kept}
               shownPlans={plans}
               intake={intake}
               projectId={projectId}
-              draft={draft}
+              drafts={drafts}
               setDraft={setDraft}
               onKeep={onPlanEdit}
-              onClose={() => (setDesigning(false), setDraft(null))}
+              onClose={() => (setDesigning(false), setDrafts([]))}
               shot={(scale) => shot.current?.(scale)}
             />
           ) : (
@@ -286,7 +295,7 @@ export function Building3D({
               aria-checked={preset === v}
               onClick={() => {
                 setPreset(v);
-                setDraft(null);
+                setDrafts([]);
                 setDesigning(false);
                 setToken((t) => t + 1);
               }}
@@ -314,7 +323,7 @@ export function Building3D({
           </Tooltip>
         )}
         {walking && (
-          <Button variant={designing ? "soft" : "default"} size="sm" className="h-7 px-2.5 text-xs" aria-pressed={designing} onClick={() => (setDesigning((v) => !v), setDraft(null))}>
+          <Button variant={designing ? "soft" : "default"} size="sm" className="h-7 px-2.5 text-xs" aria-pressed={designing} onClick={() => (setDesigning((v) => !v), setDrafts([]))}>
             <Wand2 /> Room concepts
           </Button>
         )}

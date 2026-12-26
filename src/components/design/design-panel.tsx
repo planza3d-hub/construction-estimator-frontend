@@ -150,8 +150,8 @@ export function DesignPanel({
   shownPlans,
   intake,
   projectId,
-  draft,
-  setDraft,
+  drafts,
+  setDraft: putDraft,
   onKeep,
   onClose,
   shot,
@@ -169,8 +169,9 @@ export function DesignPanel({
   shownPlans: FloorPlan[];
   intake?: ProjectIntake | null;
   projectId?: string;
-  draft: Draft | null;
-  setDraft: (d: Draft | null) => void;
+  /** Designs being tried out, one per room; leaving a room keeps its own. */
+  drafts: Draft[];
+  setDraft: (planId: string, roomId: string, design: RoomDesign | null) => void;
   /** Puts the changed plan into the project. */
   onKeep?: (planId: string, change: (p: FloorPlan) => FloorPlan) => Promise<void>;
   onClose: () => void;
@@ -180,15 +181,42 @@ export function DesignPanel({
   const { user } = useAuth();
   const may = canEdit(user);
   const stands = nav.pose?.room ?? null;
-  const [target, setTarget] = React.useState(first ?? null);
-  if (target && target === stands) setTarget(null);
-  const roomId = draft?.design.room_id ?? target ?? stands;
+  const [busy, setBusy] = React.useState<{ what: "files" | "ask" | "compare" | "keep"; part?: number } | null>(null);
+  // The panel is always about the room you are in: walk into another one and it
+  // follows. It waits while you are on the way (not to flash every room passed)
+  // and while a request is being worked on.
+  const [roomId, setRoomId] = React.useState(first ?? stands);
+  /** A room chosen here counts before you stand in it: until you arrive or go elsewhere. */
+  const [chosen, setChosen] = React.useState<{ room: string; from?: string | null } | null>(first ? { room: first } : null);
+  if (!busy && !nav.moving) {
+    if (chosen) {
+      if (stands === chosen.room || (chosen.from !== undefined && stands !== chosen.from)) setChosen(null);
+    } else if (stands && stands !== roomId) setRoomId(stands);
+  }
+  const draft = drafts.find((d) => d.planId === plan.id && d.design.room_id === roomId) ?? null;
+  const setDraft = (d: Draft | null) => {
+    if (roomId) putDraft(plan.id, roomId, d?.design ?? null);
+  };
   const here = plan.rooms.find((r) => r.id === roomId);
   const possible = plan.rooms.filter((r) => canDesign(r.kind) && r.polygon.length >= 3);
   const room = here && canDesign(here.kind) ? here : null;
   const group = groupOf(room?.kind ?? "") ?? "living";
   const saved = room ? designOf(plan, room.id) : undefined;
   const design = draft?.design ?? saved;
+
+  const walkTo = (id: string) => {
+    setChosen({ room: id, from: stands });
+    setRoomId(id);
+    nav.goRoom?.(id);
+  };
+  /** Other rooms with a design that is not in the plan yet. */
+  const waiting = drafts.filter((d) => d !== draft).map((d) => ({ d, room: plans.find((p) => p.id === d.planId)?.rooms.find((r) => r.id === d.design.room_id) }));
+  // what this room's design costs, whatever is being tried in the others
+  const [without, withIt] = React.useMemo(() => {
+    const others = plans.map((p) => drafts.reduce((q, d) => (d.design.room_id !== roomId && d.planId === p.id ? applyDesign(q, d.design, clear).plan : q), p));
+    const own = drafts.find((d) => d.design.room_id === roomId);
+    return [others, own ? others.map((p) => (p.id === own.planId ? applyDesign(p, own.design, clear).plan : p)) : others];
+  }, [plans, drafts, roomId, clear]);
 
   const status = useQuery({ queryKey: ["designs", "status"], queryFn: api.designs.status, staleTime: 60_000, retry: false });
   const claude = !!status.data?.ready;
@@ -206,7 +234,6 @@ export function DesignPanel({
 
   const [attached, setAttached] = React.useState<ReferencePicture[]>([]);
   const [wish, setWish] = React.useState("");
-  const [busy, setBusy] = React.useState<{ what: "files" | "ask" | "compare" | "keep"; part?: number } | null>(null);
   const [editing, setEditing] = React.useState(false);
   const [looks, setLooks] = React.useState(false);
   /** Answer to a request that changed nothing. */
@@ -267,7 +294,8 @@ export function DesignPanel({
   const photograph = (id: number, tries = 0) => {
     setTimeout(async () => {
       if (!alive.current) return;
-      if (nav.moving && tries < 8) return photograph(id, tries + 1);
+      if ((nav.moving || nav.pose?.room !== room?.id) && tries < 8) return photograph(id, tries + 1);
+      if (nav.pose?.room !== room?.id) return; // never a picture of another room
       const url = shot(1);
       const s = sessions.get(key);
       if (!url || !s) return;
@@ -500,7 +528,7 @@ export function DesignPanel({
           <p className="text-muted-foreground">{possible.length ? "Which room shall we design?" : "This floor has no rooms yet. Draw or mark them in 2D first."}</p>
           <div className="flex flex-wrap gap-1.5">
             {possible.map((r) => (
-              <Button key={r.id} size="sm" variant="outline" onClick={() => (setTarget(r.id), nav.goRoom?.(r.id))}>
+              <Button key={r.id} size="sm" variant="outline" onClick={() => walkTo(r.id)}>
                 {r.name}
               </Button>
             ))}
@@ -698,7 +726,7 @@ export function DesignPanel({
 
       {room && (draft || saved) && (
         <footer className="space-y-2 border-t p-3">
-          {draft && <CostChange plans={shownPlans} before={plans} intake={intake} />}
+          {draft && <CostChange plans={withIt} before={without} intake={intake} />}
           <div className="flex gap-1.5">
             {draft ? (
               <>
@@ -716,6 +744,16 @@ export function DesignPanel({
             )}
           </div>
         </footer>
+      )}
+      {waiting.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 border-t px-3 py-2">
+          <span className="text-muted-foreground">Not kept yet:</span>
+          {waiting.map(({ d, room: r }) => (
+            <button key={d.planId + d.design.room_id} type="button" disabled={!!busy || d.planId !== plan.id} onClick={() => walkTo(d.design.room_id)} title={d.planId === plan.id ? "Go there to keep it" : "On another floor"} className="rounded-full border px-2 py-0.5 text-[11px] transition hover:border-primary/50 hover:bg-accent/40 disabled:opacity-60">
+              {r?.name ?? "Room"}
+            </button>
+          ))}
+        </div>
       )}
     </section>
   );
