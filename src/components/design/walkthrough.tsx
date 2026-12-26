@@ -256,7 +256,10 @@ function spawn(plan: FloorPlan, ground: boolean, ob: Obstacles): { p: Point; yaw
       let n = { x: -d.y, y: d.x };
       const at = { x: w.start.x + d.x * door.position, y: w.start.y + d.y * door.position };
       const inRoom = (q: Point) => plan.rooms.some((r) => pointInPolygon(q, r.polygon));
-      if (inRoom({ x: at.x + n.x * 0.8, y: at.y + n.y * 0.8 })) n = { x: -n.x, y: -n.y }; // n points outward
+      const front = { x: at.x + n.x * 0.8, y: at.y + n.y * 0.8 };
+      const mid = plan.walls.reduce((m, x) => ({ x: m.x + (x.start.x + x.end.x) / 2 / plan.walls.length, y: m.y + (x.start.y + x.end.y) / 2 / plan.walls.length }), { x: 0, y: 0 });
+      // n points outward; without closed rooms, away from the middle of the walls
+      if (plan.rooms.length ? inRoom(front) : (mid.x - at.x) * n.x + (mid.y - at.y) * n.y > 0) n = { x: -n.x, y: -n.y };
       // in the room you enter, at the spot that shows it best
       const inside = { x: at.x - n.x * 0.8, y: at.y - n.y * 0.8 };
       const room = plan.rooms.find((r) => pointInPolygon(inside, r.polygon));

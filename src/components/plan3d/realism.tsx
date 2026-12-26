@@ -574,7 +574,7 @@ export function AmbientOcclusion({ enabled, renderRef, idle = false, onPreparing
       state.gl.setRenderTarget(before);
       pictures.current = newPictures(state.gl, scene);
       hold.current = asks.preparing = pictures.current.length > 0 || !ready();
-      if (hold.current) onPreparing?.current?.(true);
+      onPreparing?.current?.(hold.current);
     }
     if (hold.current) {
       const until = performance.now() + 12;

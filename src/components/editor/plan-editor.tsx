@@ -26,6 +26,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip } from "@/components/ui/tooltip";
 import { Kbd } from "@/components/ui/kbd";
+import { itemsKey, nameByFurniture, wallsKey, withFoundRooms } from "./auto-rooms";
 import { AnalysisPanel } from "./analysis-panel";
 import { GroupPanel } from "./group-panel";
 import { PanelRail } from "./panel-rail";
@@ -583,6 +584,54 @@ export function PlanEditor({ projectId, initialPlan, studio }: { projectId: stri
     setSpace: setSpaceDown,
     setShift: setShiftDown,
   });
+
+  // ------------------------------------------------------------ rooms follow the walls
+
+  const walls = React.useMemo(() => wallsKey(plan), [plan]);
+  const items = React.useMemo(() => itemsKey(plan), [plan]);
+  // an older drawing without rooms gets them when it is opened in the studio
+  const [roomsFor, setRoomsFor] = React.useState(() => (studio && initialPlan.rooms.length === 0 ? "" : wallsKey(initialPlan)));
+  const current = React.useRef({ plan, walls });
+  React.useEffect(() => {
+    current.current = { plan, walls };
+  }, [plan, walls]);
+  React.useEffect(() => {
+    if (walls === roomsFor || !walls) return;
+    let gone = false;
+    let t = 0;
+    const run = () => {
+      if (interactions.busy()) {
+        t = window.setTimeout(run, 300);
+        return;
+      }
+      api.geometry.detectRooms(current.current.plan).then(
+        ({ rooms }) => {
+          // drawn on in the meantime: the next run has the newer walls
+          if (gone || current.current.walls !== walls) return;
+          dispatch({ type: "derive", recipe: (p) => nameByFurniture(withFoundRooms(rooms)(p)) });
+          setRoomsFor(walls);
+        },
+        () => undefined, // the "Detect rooms" button says what is wrong
+      );
+    };
+    t = window.setTimeout(run, mode === "3d" ? 0 : 500);
+    return () => {
+      gone = true;
+      window.clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [walls, roomsFor, mode]);
+  const [itemsSeen, setItemsSeen] = React.useState(items);
+  React.useEffect(() => {
+    if (items === itemsSeen) return;
+    const t = window.setTimeout(() => {
+      if (interactions.busy()) return;
+      setItemsSeen(items);
+      dispatch({ type: "derive", recipe: nameByFurniture });
+    }, 500);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, itemsSeen, plan]);
 
   // ------------------------------------------------------------ studio: autosave + live plan
 

@@ -21,6 +21,8 @@ export type EditorAction =
   | { type: "checkpoint" }
   /** Apply an edit without a history entry (live drag updates). */
   | { type: "preview"; recipe: Recipe }
+  /** Follow-up of an edit the user did not make (rooms from walls): no step of its own to undo. */
+  | { type: "derive"; recipe: Recipe }
   | { type: "undo" }
   | { type: "redo" }
   /** Server acknowledged `sent` and returned `returned`. */
@@ -46,6 +48,7 @@ export function editorReducer(state: EditorDoc, action: EditorAction): EditorDoc
     }
     case "checkpoint":
       return { ...state, past: pushPast(state.past, state.plan), future: [] };
+    case "derive":
     case "preview": {
       const next = action.recipe(state.plan);
       return next === state.plan ? state : { ...state, plan: next };

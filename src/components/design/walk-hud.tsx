@@ -219,7 +219,7 @@ export function RoomFacts({ nav, plan, ceiling, finishes }: { nav: WalkNav; plan
       ],
     };
   }, [id, plan, ceiling, finishes]);
-  if (!facts) return <p className="text-muted-foreground">You are outside. Pick a room above to go in.</p>;
+  if (!facts) return <p className="text-muted-foreground">{plan.rooms.length ? "You are outside. Pick a room above to go in." : "No closed rooms yet. In 2D, join the ends of the walls so they close a room."}</p>;
   return (
     <div>
       <p className="mb-1 font-semibold">{facts.name}</p>

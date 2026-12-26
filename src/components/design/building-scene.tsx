@@ -612,7 +612,8 @@ function Shooter({ shotRef, renderRef }: { shotRef: BuildingSceneProps["shotRef"
 
 /** Says so when the picture waits for the graphics card. */
 function Preparing({ report }: { report: React.RefObject<((busy: boolean) => void) | null> }) {
-  const [busy, setBusy] = React.useState(false);
+  // from the start: until the first picture the view would only be dark
+  const [busy, setBusy] = React.useState(true);
   React.useEffect(() => {
     let timer = 0;
     // eslint-disable-next-line react-hooks/immutability -- the effect fills and clears the shared handle
