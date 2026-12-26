@@ -3,7 +3,7 @@ import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { api, setUnauthorizedHandler, tokenStore } from "./api";
-import type { User } from "./types";
+import type { User, UserRole } from "./types";
 
 interface AuthState {
   user: User | null;
@@ -81,6 +81,23 @@ export function useAuth(): AuthState {
   return ctx;
 }
 
+/** What each role may do. The server decides (crates/auth-token); this only hides what would be refused. */
+export type Do = "projects" | "rates" | "see_cost" | "marketing" | "see_marketing" | "site" | "orders" | "pay_bills" | "payments" | "changes" | "customer";
+const EVERYTHING: Do[] = ["projects", "rates", "see_cost", "marketing", "see_marketing", "site", "orders", "pay_bills", "payments", "changes", "customer"];
+const MAY: Record<UserRole, Do[]> = {
+  admin: EVERYTHING,
+  estimator: EVERYTHING.filter((d) => d !== "pay_bills"),
+  site_engineer: ["site"],
+  purchase: ["rates", "see_cost", "orders"],
+  accounts: ["see_cost", "pay_bills", "payments"],
+  sales: ["see_cost", "marketing", "see_marketing", "changes", "customer"],
+  viewer: ["see_cost", "see_marketing"],
+};
+
+export function may(user: User | null, what: Do): boolean {
+  return !!user && !!MAY[user.role]?.includes(what);
+}
+
 export function canEdit(user: User | null): boolean {
-  return !!user && (user.role === "admin" || user.role === "estimator");
+  return may(user, "projects");
 }

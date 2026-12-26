@@ -5,14 +5,16 @@ import { PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react";
 import { cn, APP_NAME } from "@/lib/utils";
 import { LogoMark } from "@/components/common/logo";
 import { Tooltip } from "@/components/ui/tooltip";
+import { may, useAuth } from "@/lib/auth";
 import { NAV, isActive } from "./nav";
 
 export function SidebarNav({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
   const pathname = usePathname();
+  const { user } = useAuth();
   return (
     <nav className="flex flex-col gap-0.5" aria-label="Main">
-      {NAV.map((item) => {
-        const active = isActive(pathname, item.href, "exact" in item ? item.exact : false);
+      {NAV.filter((n) => !n.needs || may(user, n.needs)).map((item) => {
+        const active = isActive(pathname, item.href, item.exact);
         const Icon = item.icon;
         const link = (
           <Link
@@ -46,6 +48,7 @@ export function SidebarNav({ collapsed, onNavigate }: { collapsed?: boolean; onN
 }
 
 export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
+  const { user } = useAuth();
   return (
     <aside
       className={cn(
@@ -63,7 +66,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
         )}
       </div>
       <div className={cn("px-3 pt-2", collapsed && "px-2")}>
-        <Tooltip content="New project" side="right">
+        {may(user, "projects") && <Tooltip content="New project" side="right">
           <Link
             href="/projects?new=1"
             aria-label={collapsed ? "New estimate" : undefined}
@@ -75,7 +78,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
             <Plus className="size-4" />
             {!collapsed && "New estimate"}
           </Link>
-        </Tooltip>
+        </Tooltip>}
         <SidebarNav collapsed={collapsed} />
       </div>
       <div className={cn("mt-auto p-3", collapsed && "px-2")}>

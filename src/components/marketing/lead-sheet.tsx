@@ -5,7 +5,7 @@ import {
   Ban, Bell, Bot, CalendarCheck, FilePlus2, Inbox, Mail, MessageCircle, MoreHorizontal, PencilLine, Phone, PhoneCall, ArrowRightLeft, StickyNote, Trash2,
 } from "lucide-react";
 import { useProjects } from "@/hooks/queries";
-import { canEdit, useAuth } from "@/lib/auth";
+import { may, useAuth } from "@/lib/auth";
 import { formatDateTime, formatINR, formatRelative } from "@/lib/format";
 import { marketing } from "@/lib/marketing/api";
 import { useAct, useChangeLead, useLead, useMarketingSettings, useNow } from "@/lib/marketing/hooks";
@@ -76,7 +76,7 @@ export function LeadSheet({ id, onClose }: { id: string | null; onClose: () => v
 }
 
 function Inside({ lead, onClose }: { lead: LeadDetail; onClose: () => void }) {
-  const edit = canEdit(useAuth().user);
+  const edit = may(useAuth().user, "marketing");
   const now = useNow();
   const [calling, setCalling] = React.useState(false);
   const [writing, setWriting] = React.useState<"whatsapp" | "email" | "sms" | null>(null);

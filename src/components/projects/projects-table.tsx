@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatINR, formatINRCompact, formatRelative } from "@/lib/format";
+import { may, useAuth } from "@/lib/auth";
 import type { ProjectSummary } from "@/lib/types";
 import { useOptionLabel } from "@/hooks/queries";
 import { SortableTH, Table, TableContainer, TBody, TD, TH, THead, TR, type SortDir } from "@/components/ui/table";
@@ -22,6 +23,7 @@ export function ProjectsTable({
 }) {
   const router = useRouter();
   const label = useOptionLabel();
+  const cost = may(useAuth().user, "see_cost");
   const head = (text: string, key: ProjectSortKey, numeric?: boolean) =>
     onSort ? (
       <SortableTH label={text} sortKey={key} sort={sort ?? null} onSort={onSort} numeric={numeric} />
@@ -38,7 +40,7 @@ export function ProjectsTable({
             {head("Location", "city")}
             {!compact && <TH>Type</TH>}
             {!compact && head("Floors", "floors", true)}
-            {head("Latest total", "latest_total", true)}
+            {cost && head("Latest total", "latest_total", true)}
             {head("Updated", "updated_at", true)}
           </tr>
         </THead>
@@ -63,9 +65,9 @@ export function ProjectsTable({
               </TD>
               {!compact && <TD className="text-muted-foreground">{p.subtype ? label("property_subtype", p.subtype) : "—"}</TD>}
               {!compact && <TD numeric>{p.floors ?? "—"}</TD>}
-              <TD numeric className="font-medium" title={p.latest_total ? formatINR(p.latest_total) : undefined}>
+              {cost && <TD numeric className="font-medium" title={p.latest_total ? formatINR(p.latest_total) : undefined}>
                 {p.latest_total ? formatINRCompact(p.latest_total) : <span className="font-normal text-muted-foreground">Not estimated</span>}
-              </TD>
+              </TD>}
               <TD numeric className="text-muted-foreground">
                 {formatRelative(p.updated_at)}
               </TD>

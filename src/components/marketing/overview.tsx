@@ -4,7 +4,7 @@ import Link from "next/link";
 import {
   AlertTriangle, ArrowRight, CalendarCheck, Clock, FileUp, IndianRupee, Lightbulb, MessageCircle, Plug, Sparkles, Target, Trophy, UserPlus, Users,
 } from "lucide-react";
-import { canEdit, useAuth } from "@/lib/auth";
+import { may, useAuth } from "@/lib/auth";
 import { formatDateTime, formatINRCompact, formatIndian } from "@/lib/format";
 import { marketing } from "@/lib/marketing/api";
 import { useAct, useOverview } from "@/lib/marketing/hooks";
@@ -50,7 +50,7 @@ export function OverviewPage() {
   const o = useOverview(Number(days));
   const v = o.data;
   if (o.isError) return <Card><ErrorState error={o.error} onRetry={() => o.refetch()} /></Card>;
-  if (v?.now.empty) return <Start edit={canEdit(user)} connected={v.now.connected.length > 0} />;
+  if (v?.now.empty) return <Start edit={may(user, "marketing")} connected={v.now.connected.length > 0} />;
   const cost = v && v.spend > 0 && v.ad_leads > 0 ? v.spend / v.ad_leads : null;
   const costBefore = v && v.spend_before > 0 && v.ad_leads_before > 0 ? v.spend_before / v.ad_leads_before : null;
   const cur = v?.now.currency;
@@ -103,7 +103,7 @@ export function OverviewPage() {
         </Card>
         <Funnel v={v} />
       </div>
-      {v?.writer && canEdit(user) && <AdviceCard days={Number(days)} />}
+      {v?.writer && may(user, "marketing") && <AdviceCard days={Number(days)} />}
     </div>
   );
 }

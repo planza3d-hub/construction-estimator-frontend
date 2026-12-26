@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BarChart3, FileText, LayoutDashboard, MessageCircle, PhoneCall, RefreshCw, Settings2, Users } from "lucide-react";
 import { toast } from "sonner";
-import { canEdit, useAuth } from "@/lib/auth";
+import { may, useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { marketing } from "@/lib/marketing/api";
 import { useAct, useOverview } from "@/lib/marketing/hooks";
@@ -48,7 +48,7 @@ export function MarketingFrame({ children }: { children: React.ReactNode }) {
         title="Marketing"
         description="Your ads, the people who enquire, and every call and message to them."
         actions={
-          connected && canEdit(user) && (
+          connected && may(user, "marketing") && (
             <Button variant="outline" loading={sync.isPending} onClick={() => sync.mutate(undefined)}>
               {!sync.isPending && <RefreshCw />} Refresh now
             </Button>
@@ -82,7 +82,7 @@ export function MarketingFrame({ children }: { children: React.ReactNode }) {
           className={path === "/marketing" ? undefined : "items-center py-2"}
           title="You are looking at example data"
           action={
-            canEdit(user) && (
+            may(user, "marketing") && (
               <Button size="sm" variant="outline" loading={remove.isPending} onClick={() => remove.mutate(undefined)}>
                 Remove it
               </Button>

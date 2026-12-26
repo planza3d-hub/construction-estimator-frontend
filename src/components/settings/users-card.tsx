@@ -1,7 +1,7 @@
 "use client";
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useForm, Controller } from "react-hook-form";
+import { useForm, useWatch, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
@@ -27,9 +27,13 @@ import { Avatar } from "@/components/layout/user-menu";
 import { passwordProblem } from "./password-card";
 
 const ROLES = [
-  { value: "admin", label: "Admin — manage users, rates and projects" },
-  { value: "estimator", label: "Estimator — create and edit projects" },
-  { value: "viewer", label: "Viewer — read-only" },
+  { value: "admin", label: "Admin", does: "Everything, also people and connections" },
+  { value: "estimator", label: "Estimator", does: "Plans, designs, estimates and all work on the site; cannot approve or pay contractors' bills" },
+  { value: "site_engineer", label: "Site engineer", does: "Progress, photos, measured work and quality; sees no prices" },
+  { value: "purchase", label: "Purchase", does: "Rates, contractors and work orders" },
+  { value: "accounts", label: "Accounts", does: "Customer payments; approves and pays contractors' bills" },
+  { value: "sales", label: "Sales", does: "Leads and marketing, extra work and the customer page" },
+  { value: "viewer", label: "Viewer", does: "Looks at everything, changes nothing" },
 ];
 
 const schema = z.object({
@@ -40,11 +44,11 @@ const schema = z.object({
     .min(8, "At least 8 characters")
     .regex(/[A-Z]/, "Include an uppercase letter")
     .regex(/[0-9]/, "Include a number"),
-  role: z.enum(["admin", "estimator", "viewer"]),
+  role: z.enum(["admin", "estimator", "site_engineer", "purchase", "accounts", "sales", "viewer"]),
 });
 type Values = z.infer<typeof schema>;
 
-const roleVariant = { admin: "primary", estimator: "info", viewer: "neutral" } as const;
+const roleVariant = { admin: "primary", estimator: "info", site_engineer: "warning", purchase: "success", accounts: "success", sales: "info", viewer: "neutral" } as const;
 
 export function UsersCard() {
   const users = useQuery({ queryKey: qk.users, queryFn: api.users.list });
@@ -106,12 +110,12 @@ export function UsersCard() {
                     <TD numeric>
                       {u.id !== me?.id && (
                         <div className="flex items-center justify-end gap-2">
-                          <div className="w-32">
+                          <div className="w-36">
                             <Select
                               id={`role-${u.id}`}
                               value={u.role}
                               onChange={(v) => v && v !== u.role && update.mutate({ user: u, change: { role: v as User["role"] } })}
-                              options={ROLES.map((r) => ({ value: r.value, label: humanize(r.value) }))}
+                              options={ROLES}
                             />
                           </div>
                           <Button size="sm" variant="outline" onClick={() => setResetting(u)}>
@@ -209,6 +213,7 @@ function AddUserForm({ onDone }: { onDone: () => void }) {
     onError: (e) => toast.error("Couldn't add user", { description: errorMessage(e) }),
   });
   const errs = form.formState.errors;
+  const role = useWatch({ control: form.control, name: "role" });
   return (
     <form className="grid gap-4" onSubmit={form.handleSubmit((v) => create.mutate(v))} noValidate>
       <DialogHeader>
@@ -224,7 +229,7 @@ function AddUserForm({ onDone }: { onDone: () => void }) {
       <Field label="Temporary password" htmlFor="u-pass" error={errs.password?.message} hint="8+ characters with an uppercase letter and a number">
         <Input id="u-pass" type="password" autoComplete="new-password" aria-invalid={!!errs.password} {...form.register("password")} />
       </Field>
-      <Field label="Role" htmlFor="u-role">
+      <Field label="Role" htmlFor="u-role" hint={ROLES.find((r) => r.value === role)?.does}>
         <Controller
           control={form.control}
           name="role"

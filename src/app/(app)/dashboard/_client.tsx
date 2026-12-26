@@ -6,7 +6,7 @@ import { ArrowRight, CalendarClock, FolderKanban, IndianRupee, Plus, Ruler, Spar
 import { api } from "@/lib/api";
 import { qk } from "@/lib/query-keys";
 import { formatINR, formatINRCompact, formatIndian, toNumber } from "@/lib/format";
-import { useAuth, canEdit } from "@/lib/auth";
+import { useAuth, canEdit, may } from "@/lib/auth";
 import { useProjects } from "@/hooks/queries";
 import { PageContainer } from "@/components/layout/page";
 import { StatCard } from "@/components/common/stat-card";
@@ -25,6 +25,7 @@ const SAMPLE_FOR_RATE = 12;
 
 export default function DashboardPage() {
   const { user } = useAuth();
+  const cost = may(user, "see_cost");
   const projects = useProjects();
   const list = React.useMemo(() => projects.data ?? [], [projects.data]);
   // Captured once per mount; used for "this month" bucketing.
@@ -52,7 +53,7 @@ export default function DashboardPage() {
     [list],
   );
   const details = useQueries({
-    queries: recentEstimated.map((p) => ({
+    queries: (cost ? recentEstimated : []).map((p) => ({
       queryKey: qk.projects.detail(p.id),
       queryFn: () => api.projects.get(p.id),
       staleTime: 60_000,
@@ -124,7 +125,7 @@ export default function DashboardPage() {
               value={formatIndian(stats.thisMonth)}
               sub={now.toLocaleString("en-IN", { month: "long", year: "numeric" })}
             />
-            <StatCard
+            {cost && <><StatCard
               label="Total estimated value"
               icon={<IndianRupee />}
               loading={projects.isPending}
@@ -137,7 +138,7 @@ export default function DashboardPage() {
               loading={projects.isPending || (recentEstimated.length > 0 && detailsPending)}
               value={rate ? formatINR(rate.value) : "—"}
               sub={rate ? `Weighted over ${formatIndian(rate.sqft, 0)} sqft` : "No estimates yet"}
-            />
+            /></>}
           </div>
 
           <Card className="overflow-hidden">

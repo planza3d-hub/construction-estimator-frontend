@@ -3,7 +3,7 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, MessageCircle, Plug, Search, Users } from "lucide-react";
-import { canEdit, useAuth } from "@/lib/auth";
+import { may, useAuth } from "@/lib/auth";
 import { formatDateTime, formatRelative } from "@/lib/format";
 import { marketing } from "@/lib/marketing/api";
 import { useAct, useBroadcasts, useChats, useConnections, useLead } from "@/lib/marketing/hooks";
@@ -42,7 +42,7 @@ function Chats() {
   const router = useRouter();
   const path = usePathname();
   const open = useSearchParams().get("chat");
-  const edit = canEdit(useAuth().user);
+  const edit = may(useAuth().user, "marketing");
   const q = useChats();
   const [text, setText] = React.useState("");
   const [only, setOnly] = React.useState<"all" | "unread">("all");

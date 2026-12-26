@@ -24,7 +24,7 @@ export interface Issue {
 
 // ---------------------------------------------------------------- auth
 
-export type UserRole = "admin" | "estimator" | "viewer";
+export type UserRole = "admin" | "estimator" | "site_engineer" | "purchase" | "accounts" | "sales" | "viewer";
 
 export interface User {
   id: string;

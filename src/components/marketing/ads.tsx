@@ -2,7 +2,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { ChevronDown, Megaphone, Pause, Play, Plug } from "lucide-react";
-import { canEdit, useAuth } from "@/lib/auth";
+import { may, useAuth } from "@/lib/auth";
 import { formatCompactNumber, formatIndian, formatRelative } from "@/lib/format";
 import { marketing } from "@/lib/marketing/api";
 import { useAct, useCampaigns, useOverview } from "@/lib/marketing/hooks";
@@ -123,7 +123,7 @@ export function AdsPage() {
                         <TD numeric>{c.won || "—"}</TD>
                         <TD><Trend values={c.trend} /></TD>
                         <TD>
-                          {canEdit(user) && (
+                          {may(user, "marketing") && (
                             <Button variant="ghost" size="xs" onClick={() => setAsking(c)}>
                               {c.active ? <><Pause /> Pause</> : <><Play /> Start</>}
                             </Button>

@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, errorMessage } from "@/lib/api";
-import { canEdit, useAuth } from "@/lib/auth";
+import { canEdit, may, useAuth } from "@/lib/auth";
 import { qk } from "@/lib/query-keys";
 import { formatRelative } from "@/lib/format";
 import { PROJECT_STATUSES, type Project, type ProjectStatus } from "@/lib/types";
@@ -42,10 +42,14 @@ import { RenameProjectDialog } from "./rename-dialog";
 
 export function ProjectHeader({ project }: { project: Project }) {
   const router = useRouter();
-  const onEstimate = usePathname().includes("/estimate");
+  const path = usePathname();
+  const onEstimate = path.includes("/estimate");
+  // estimate buttons are of no use on the pages of the site
+  const onSite = /\/(progress|payments|changes|contractors|quality|customer)$/.test(path);
   const qc = useQueryClient();
   const { user } = useAuth();
   const editable = canEdit(user);
+  const cost = may(user, "see_cost");
   const label = useOptionLabel();
   const update = useUpdateProject(project.id);
   const generate = useGenerateEstimate(project.id);
@@ -149,7 +153,7 @@ export function ProjectHeader({ project }: { project: Project }) {
           {/* the estimate page has these for the revision on screen */}
           {!(onEstimate && latest) && (
             <>
-              <Button
+              {cost && !onSite && <><Button
                 variant="outline"
                 disabled={!latest}
                 loading={exporting}
@@ -165,13 +169,13 @@ export function ProjectHeader({ project }: { project: Project }) {
                 title={latest ? `PDF report for revision ${latest.revision}` : "Generate an estimate first"}
               >
                 <FileDown /> PDF report
-              </Button>
+              </Button></>}
               <Button variant="outline" asChild>
                 <Link href={`/design/${project.id}`}>
                   <PencilRuler /> Design studio
                 </Link>
               </Button>
-              {editable && (
+              {editable && !onSite && (
                 <Button onClick={onGenerate} loading={generate.isPending}>
                   {!generate.isPending && <Sparkles />} Generate estimate
                 </Button>

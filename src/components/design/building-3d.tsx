@@ -86,6 +86,7 @@ export function Building3D({
   projectId,
   onPlanEdit,
   concept,
+  visitor,
 }: {
   plans: FloorPlan[];
   intake?: ProjectIntake | null;
@@ -98,6 +99,8 @@ export function Building3D({
   onPlanEdit?: (planId: string, change: (p: FloorPlan) => FloorPlan) => Promise<void>;
   /** Start inside this room (id) with the concept panel open. */
   concept?: string | null;
+  /** The customer looks around: nothing to design, no structure. */
+  visitor?: boolean;
 }) {
   const [designing, setDesigning] = React.useState(!!concept);
   const [drafts, setDrafts] = React.useState<Draft[]>([]);
@@ -306,7 +309,7 @@ export function Building3D({
           ))}
         </div>
         <div className="mx-0.5 h-5 w-px bg-border" />
-        {!walking && (
+        {!walking && !visitor && (
           <Tooltip content={structView ? "Back to the finished building" : "Structure: footings, columns, beams"}>
             <Button
               variant={structView ? "soft" : "ghost"}
@@ -322,7 +325,7 @@ export function Building3D({
             </Button>
           </Tooltip>
         )}
-        {walking && (
+        {walking && !visitor && (
           <Button variant={designing ? "soft" : "default"} size="sm" className="h-7 px-2.5 text-xs" aria-pressed={designing} onClick={() => (setDesigning((v) => !v), setDrafts([]))}>
             <Wand2 /> Room concepts
           </Button>
@@ -335,7 +338,7 @@ export function Building3D({
           </Tooltip>
         )}
         {walking && sampled && (
-          <Tooltip content={samples ? "Hide the sample furniture" : "Show sample furniture (not in your plan or BOQ)"}>
+          <Tooltip content={samples ? "Hide the sample furniture" : visitor ? "Show sample furniture" : "Show sample furniture (not in your plan or BOQ)"}>
             <Button variant={samples ? "soft" : "ghost"} size="icon-sm" aria-pressed={samples} aria-label="Sample furniture" onClick={() => setSamples((v) => !v)}>
               <Armchair />
             </Button>
@@ -348,11 +351,13 @@ export function Building3D({
             </Button>
           </Tooltip>
         )}
-        <Tooltip content="Exterior colour">
-          <Button variant={paletteOpen ? "soft" : "ghost"} size="icon-sm" aria-label="Exterior colour" onClick={() => setPaletteOpen((v) => !v)}>
-            <Palette />
-          </Button>
-        </Tooltip>
+        {!visitor && (
+          <Tooltip content="Exterior colour">
+            <Button variant={paletteOpen ? "soft" : "ghost"} size="icon-sm" aria-label="Exterior colour" onClick={() => setPaletteOpen((v) => !v)}>
+              <Palette />
+            </Button>
+          </Tooltip>
+        )}
         <Tooltip content="Save image (HD)">
           <Button variant="ghost" size="icon-sm" aria-label="Save image" onClick={() => snapshot(2)}>
             <Camera />
@@ -432,7 +437,7 @@ export function Building3D({
             <div className="mt-2 border-t pt-2">
               <RoomFacts nav={walkNav} plan={list[Math.min(walkFloor, list.length - 1)].plan} ceiling={list[Math.min(walkFloor, list.length - 1)].ftf - 0.15} finishes={intake?.finishes ?? null} />
             </div>
-            {sampled && samples && <p className="mt-2 text-[11px] text-muted-foreground short:hidden">Rooms without a design show sample furniture, which is not in the BOQ</p>}
+            {sampled && samples && <p className="mt-2 text-[11px] text-muted-foreground short:hidden">{visitor ? "Furniture is only a sample, to show the size of the rooms" : "Rooms without a design show sample furniture, which is not in the BOQ"}</p>}
           </div>
         ) : (
         <div>

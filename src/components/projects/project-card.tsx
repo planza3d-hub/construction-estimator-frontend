@@ -1,10 +1,13 @@
+"use client";
 import Link from "next/link";
 import { Building2, Layers, MapPin } from "lucide-react";
 import { formatINRCompact, formatRelative } from "@/lib/format";
+import { may, useAuth } from "@/lib/auth";
 import type { ProjectSummary } from "@/lib/types";
 import { StatusBadge } from "@/components/common/status-badge";
 
 export function ProjectCard({ project: p, typeLabel }: { project: ProjectSummary; typeLabel: string }) {
+  const cost = may(useAuth().user, "see_cost");
   return (
     <Link
       href={`/projects/${p.id}`}
@@ -30,10 +33,10 @@ export function ProjectCard({ project: p, typeLabel }: { project: ProjectSummary
         {p.subtype && <span>{typeLabel}</span>}
       </div>
       <div className="mt-5 flex items-end justify-between border-t pt-4">
-        <div>
+        {cost && <div>
           <p className="text-[11px] text-muted-foreground">Latest total</p>
           <p className="text-lg font-semibold tracking-tight">{p.latest_total ? formatINRCompact(p.latest_total) : "—"}</p>
-        </div>
+        </div>}
         <p className="text-[11px] text-muted-foreground">{formatRelative(p.updated_at)}</p>
       </div>
     </Link>

@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Download, PackageSearch, Save, Search, Upload } from "lucide-react";
 import { api, errorMessage } from "@/lib/api";
 import { qk } from "@/lib/query-keys";
-import { canEdit, useAuth } from "@/lib/auth";
+import { may, useAuth } from "@/lib/auth";
 import type { RateRow, RateSource, RateUpsert } from "@/lib/types";
 import { downloadBlob, humanize } from "@/lib/utils";
 import { optionList, useIntakeOptions, useLocations } from "@/hooks/queries";
@@ -32,7 +32,7 @@ const FALLBACK_SOURCES = [
 
 export default function RatesPage() {
   const { user } = useAuth();
-  const editable = canEdit(user);
+  const editable = may(user, "rates");
   const qc = useQueryClient();
   const locations = useLocations();
   const options = useIntakeOptions();

@@ -7,12 +7,14 @@ import { Building2, CornerDownLeft, Search } from "lucide-react";
 import { useProjects } from "@/hooks/queries";
 import { formatINRCompact } from "@/lib/format";
 import { Kbd } from "@/components/ui/kbd";
+import { may, useAuth } from "@/lib/auth";
 import { NAV } from "./nav";
 
 /** ⌘K / Ctrl+K palette: jump to pages and projects. */
 export function CommandSearch() {
   const [open, setOpen] = React.useState(false);
   const router = useRouter();
+  const { user } = useAuth();
   const { data: projects } = useProjects();
 
   React.useEffect(() => {
@@ -81,7 +83,7 @@ export function CommandSearch() {
                   </Command.Group>
                 )}
                 <Command.Group heading="Go to" className="cmdk-group">
-                  {NAV.map((n) => (
+                  {NAV.filter((n) => !n.needs || may(user, n.needs)).map((n) => (
                     <Command.Item
                       key={n.href}
                       value={`page ${n.label}`}

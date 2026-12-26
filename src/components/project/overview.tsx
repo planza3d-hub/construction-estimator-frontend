@@ -8,6 +8,7 @@ import { formatArea, formatINR, formatINRCompact, formatIndian, formatRelative }
 import { fieldLabel, stepForField } from "@/lib/intake";
 import type { FloorPlan, Project } from "@/lib/types";
 import { polygonArea } from "@/lib/geometry";
+import { may, useAuth } from "@/lib/auth";
 import { useOptionLabel, usePlans } from "@/hooks/queries";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -44,6 +45,7 @@ export function ProjectOverview({ project }: { project: Project }) {
     staleTime: 60_000,
   });
 
+  const cost = may(useAuth().user, "see_cost");
   const latest = project.latest_estimate;
   const services = intake
     ? Object.entries(intake.services)
@@ -152,7 +154,7 @@ export function ProjectOverview({ project }: { project: Project }) {
       </div>
 
       <div className="space-y-6">
-        <Card className="overflow-hidden">
+        {cost && <Card className="overflow-hidden">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Calculator className="size-4 text-primary" /> Latest estimate
@@ -188,7 +190,7 @@ export function ProjectOverview({ project }: { project: Project }) {
               />
             )}
           </CardContent>
-        </Card>
+        </Card>}
 
         <Card>
           <CardHeader className="flex-row items-center justify-between">

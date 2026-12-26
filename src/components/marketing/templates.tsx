@@ -5,7 +5,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Check, Copy, CopyPlus, FileText, Languages, MoreHorizontal, PencilLine, Plus, Search, Send, Sparkles, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { errorMessage } from "@/lib/api";
-import { canEdit, useAuth } from "@/lib/auth";
+import { may, useAuth } from "@/lib/auth";
 import { marketing } from "@/lib/marketing/api";
 import { useAct, useConnections, useMarketingSettings, useOverview, useTemplates } from "@/lib/marketing/hooks";
 import type { Channel, Template, TemplateDraft } from "@/lib/marketing/types";
@@ -36,7 +36,7 @@ const blank = (channel: Channel, language: string): TemplateDraft => ({
 const usable = (t: Template) => t.status === "DRAFT" || t.status === "REJECTED";
 
 export function TemplatesPage() {
-  const edit = canEdit(useAuth().user);
+  const edit = may(useAuth().user, "marketing");
   const q = useTemplates();
   const company = useMarketingSettings().data?.company;
   const connected = useConnections().data?.accounts.whatsapp?.status === "connected";

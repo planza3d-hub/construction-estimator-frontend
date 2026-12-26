@@ -1,22 +1,45 @@
 "use client";
+import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Calculator, ClipboardList, LayoutGrid, PencilRuler } from "lucide-react";
+import { Calculator, ClipboardList, Contact, FilePlus2, HardHat, IndianRupee, LayoutGrid, PencilRuler, ShieldCheck, Users } from "lucide-react";
+import { may, useAuth } from "@/lib/auth";
+import { useSite } from "@/lib/works/hooks";
 import { cn } from "@/lib/utils";
 
 export function ProjectTabs({ projectId }: { projectId: string }) {
   const pathname = usePathname();
+  const { user } = useAuth();
+  const started = useSite(projectId).data?.started;
+  const cost = may(user, "see_cost");
+  const nav = React.useRef<HTMLElement>(null);
+  // more tabs than fit on a small screen: keep the open one in view
+  React.useEffect(() => {
+    const a = nav.current?.querySelector<HTMLElement>("[aria-current=page]");
+    if (a && nav.current) nav.current.scrollLeft = a.offsetLeft - (nav.current.clientWidth - a.clientWidth) / 2;
+  }, [pathname, started]);
   const base = `/projects/${projectId}`;
   const tabs = [
     { href: base, label: "Overview", icon: LayoutGrid, exact: true },
     { href: `${base}/requirements`, label: "Requirements", icon: ClipboardList },
     { href: `${base}/plans`, label: "Plans", icon: PencilRuler },
-    { href: `${base}/estimate`, label: "Estimate", icon: Calculator },
+    ...(cost ? [{ href: `${base}/estimate`, label: "Estimate", icon: Calculator }] : []),
+    // after the order; before the site is started one tab offers to start it
+    { href: `${base}/progress`, label: started ? "Progress" : "Site", icon: HardHat },
+    ...(started
+      ? [
+          ...(cost ? [{ href: `${base}/payments`, label: "Payments", icon: IndianRupee }] : []),
+          { href: `${base}/changes`, label: "Extra work", icon: FilePlus2 },
+          { href: `${base}/contractors`, label: "Contractors", icon: Users },
+          { href: `${base}/quality`, label: "Quality", icon: ShieldCheck },
+          ...(may(user, "customer") ? [{ href: `${base}/customer`, label: "Customer", icon: Contact }] : []),
+        ]
+      : []),
   ];
   return (
-    <nav aria-label="Project sections" className="-mb-px flex gap-1 overflow-x-auto">
+    <nav ref={nav} aria-label="Project sections" className="relative [scrollbar-width:none] -mb-px flex gap-1 overflow-x-auto">
       {tabs.map((t) => {
-        const active = t.exact ? pathname === t.href : pathname.startsWith(t.href);
+        const active = "exact" in t ? pathname === t.href : pathname.startsWith(t.href);
         return (
           <Link
             key={t.href}

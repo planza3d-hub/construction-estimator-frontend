@@ -2,7 +2,7 @@
 import * as React from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Bell, Bot, CalendarCheck, Columns3, Download, FileUp, List, MessageCircle, MoreHorizontal, Search, UserPlus, Users, X } from "lucide-react";
-import { canEdit, useAuth } from "@/lib/auth";
+import { may, useAuth } from "@/lib/auth";
 import { formatDateTime, formatINRCompact, formatRelative } from "@/lib/format";
 import { toCsv } from "@/lib/marketing/csv";
 import { useChangeLead, useLeads, useNow } from "@/lib/marketing/hooks";
@@ -43,7 +43,7 @@ export function LeadsPage() {
   const router = useRouter();
   const path = usePathname();
   const params = useSearchParams();
-  const edit = canEdit(useAuth().user);
+  const edit = may(useAuth().user, "marketing");
   const q = useLeads();
   const now = useNow();
   const [view, setView] = React.useState<"board" | "list">("board");

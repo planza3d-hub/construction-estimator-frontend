@@ -2,7 +2,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { Bot, PhoneCall, Plug, X } from "lucide-react";
-import { canEdit, useAuth } from "@/lib/auth";
+import { may, useAuth } from "@/lib/auth";
 import { formatDateTime } from "@/lib/format";
 import { marketing } from "@/lib/marketing/api";
 import { useAct, useCalls, useConnections, useMarketingSettings } from "@/lib/marketing/hooks";
@@ -25,7 +25,7 @@ const waiting = (c: Call) => c.status === "queued" || c.status === "dialing";
 const FILTER: Record<Show, (c: Call) => boolean> = { all: () => true, open: waiting, good, again: (c) => c.outcome === "call_back", missed };
 
 export function CallsPage() {
-  const edit = canEdit(useAuth().user);
+  const edit = may(useAuth().user, "marketing");
   const q = useCalls();
   const [show, setShow] = React.useState<Show>("all");
   const [shown, setShown] = React.useState(50);
