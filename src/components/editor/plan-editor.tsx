@@ -29,6 +29,7 @@ import { Kbd } from "@/components/ui/kbd";
 import { itemsKey, nameByFurniture, wallsKey, withFoundRooms } from "./auto-rooms";
 import { AnalysisPanel } from "./analysis-panel";
 import { GroupPanel } from "./group-panel";
+import { FacingControl, SideNames } from "./facing";
 import { PanelRail } from "./panel-rail";
 import { CalibrateDialog } from "./calibrate-dialog";
 import { editorReducer, initEditor, recipes, type Recipe } from "./editor-reducer";
@@ -97,6 +98,8 @@ export interface StudioOptions {
   rename?: { name: string; token: number };
   /** The open plan was saved as a new floor: show that one. */
   onSavedAsNew?: (plan: FloorPlan) => void;
+  /** North was set on this floor: the other floors lie the same way. */
+  onNorth?: (north: number | null) => void;
 }
 
 export function PlanEditor({ projectId, initialPlan, studio }: { projectId: string; initialPlan: FloorPlan; studio?: StudioOptions }) {
@@ -160,6 +163,10 @@ export function PlanEditor({ projectId, initialPlan, studio }: { projectId: stri
   const detect = useMutation({ mutationFn: (p: FloorPlan) => api.geometry.detectRooms(p) });
 
   const commit = React.useCallback((recipe: Recipe) => dispatch({ type: "commit", recipe }), []);
+  const setNorth = (north: number | null) => {
+    commit((p) => ({ ...p, north }));
+    studio?.onNorth?.(north);
+  };
 
   // ------------------------------------------------------------ viewport
 
@@ -916,6 +923,8 @@ export function PlanEditor({ projectId, initialPlan, studio }: { projectId: stri
               showLengths={showLengths}
             />
           )}
+          {size.width > 0 && mode === "2d" && <SideNames plan={plan} view={view} width={size.width} height={size.height} />}
+          {mode === "2d" && <FacingControl north={plan.north} onChange={setNorth} className="absolute right-3 top-3 z-10" />}
           <ToolPalette tool={tool} setTool={setTool} hasUnderlay={!!plan.underlay} />
           <ZoomControls zoomPct={zoomPct} onIn={() => zoomBy(1.25)} onOut={() => zoomBy(0.8)} onFit={fit} onSelection={selectionRefs.length ? zoomSelection : undefined} panActive={tool === "pan"} onPan={() => setTool(tool === "pan" ? "select" : "pan")} />
           {isEmpty && tool === "select" && (
@@ -991,6 +1000,7 @@ export function PlanEditor({ projectId, initialPlan, studio }: { projectId: stri
                 selection={selection}
                 tool={tool}
                 commit={commit}
+                setNorth={setNorth}
                 remove={remove}
                 wallDefaults={wallDefaults}
                 setWallDefaults={setWallDefaults}

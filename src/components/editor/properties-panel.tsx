@@ -16,6 +16,7 @@ import { catalogItem, CATEGORIES, clampSize, sizeLimits } from "@/lib/design/cat
 import { ItemThumb } from "@/lib/design/render2d";
 import { feetInches, formatLength } from "@/lib/design/units";
 import { recipes, type Recipe } from "./editor-reducer";
+import { FacingPanel, zoneOf } from "./facing";
 import { DEFAULT_THICKNESS, type ToolId, type WallDefaults } from "./tools";
 
 const kindOptions = <T extends string>(values: readonly T[]): Option[] => values.map((v) => ({ value: v, label: humanize(v) }));
@@ -176,7 +177,7 @@ function OpeningPanel({ opening, wall, commit, onDelete }: { opening: Opening; w
   );
 }
 
-function RoomPanel({ room, commit, onDelete, focusToken, roomKinds }: { room: Room; commit: (r: Recipe) => void; onDelete: () => void; focusToken: number; roomKinds: Option[] }) {
+function RoomPanel({ room, lies, commit, onDelete, focusToken, roomKinds }: { room: Room; lies: string | null; commit: (r: Recipe) => void; onDelete: () => void; focusToken: number; roomKinds: Option[] }) {
   const update = (patch: Partial<Room>) => commit((p) => ({ ...p, rooms: p.rooms.map((r) => (r.id === room.id ? { ...r, ...patch } : r)) }));
   const area = polygonArea(room.polygon);
   const kinds = roomKinds.some((k) => k.value === room.kind) || !room.kind ? roomKinds : [...roomKinds, { value: room.kind, label: humanize(room.kind) }];
@@ -192,6 +193,7 @@ function RoomPanel({ room, commit, onDelete, focusToken, roomKinds }: { room: Ro
         <Readout label="Area" value={`${formatIndian(area, 2)} m²`} />
         <Readout label="" value={`${formatIndian(m2ToSqft(area), 1)} sqft`} />
         <Readout label="Perimeter" value={`${formatIndian(polygonPerimeter(room.polygon), 2)} m`} />
+        {lies && <Readout label="Lies in the" value={lies} />}
       </div>
     </Section>
   );
@@ -426,11 +428,13 @@ function DeleteButton({ onClick }: { onClick: () => void }) {
 function PlanPanel({
   plan,
   commit,
+  setNorth,
   onOpacityPreview,
   onOpacityCommit,
 }: {
   plan: FloorPlan;
   commit: (r: Recipe) => void;
+  setNorth: (north: number | null) => void;
   onOpacityPreview: (v: number) => void;
   onOpacityCommit: (v: number) => void;
 }) {
@@ -457,6 +461,9 @@ function PlanPanel({
           {(plan.annotations?.length ?? 0) > 0 && <Readout label="Notes & dimensions" value={plan.annotations?.length ?? 0} />}
           {plan.source?.file_name && <Readout label="Source" value={<span className="truncate">{plan.source.file_name}</span>} />}
         </div>
+      </Section>
+      <Section title="Facing">
+        <FacingPanel north={plan.north} onChange={setNorth} />
       </Section>
       {plan.underlay && (
         <Section title="Underlay">
@@ -517,6 +524,7 @@ export function PropertiesPanel({
   selection,
   tool,
   commit,
+  setNorth,
   remove,
   wallDefaults,
   setWallDefaults,
@@ -531,6 +539,7 @@ export function PropertiesPanel({
   selection: ElementRef | null;
   tool: ToolId;
   commit: (r: Recipe) => void;
+  setNorth: (north: number | null) => void;
   remove: () => void;
   wallDefaults: WallDefaults;
   setWallDefaults: (d: WallDefaults) => void;
@@ -553,7 +562,7 @@ export function PropertiesPanel({
     if (o) body = <OpeningPanel opening={o} wall={plan.walls.find((w) => w.id === o.wall_id)} commit={commit} onDelete={remove} />;
   } else if (selection?.kind === "room") {
     const r = plan.rooms.find((x) => x.id === selection.id);
-    if (r) body = <RoomPanel room={r} commit={commit} onDelete={remove} focusToken={roomFocusToken} roomKinds={roomKinds} />;
+    if (r) body = <RoomPanel room={r} lies={zoneOf(plan, r)} commit={commit} onDelete={remove} focusToken={roomFocusToken} roomKinds={roomKinds} />;
   } else if (selection?.kind === "column") {
     const c = plan.columns.find((x) => x.id === selection.id);
     if (c) body = <ColumnPanel column={c} commit={commit} onDelete={remove} />;
@@ -569,7 +578,7 @@ export function PropertiesPanel({
     <div>
       {tool === "wall" && <WallToolPanel defaults={wallDefaults} onChange={setWallDefaults} />}
       {tool === "window" && <WindowToolPanel kind={windowKind} onChange={setWindowKind} />}
-      {body ?? <PlanPanel plan={plan} commit={commit} onOpacityPreview={onOpacityPreview} onOpacityCommit={onOpacityCommit} />}
+      {body ?? <PlanPanel plan={plan} commit={commit} setNorth={setNorth} onOpacityPreview={onOpacityPreview} onOpacityCommit={onOpacityCommit} />}
     </div>
   );
 }

@@ -128,6 +128,10 @@ export function StructureReviewDialog({
     setSeen(true);
     const base = project?.intake && hasSite(project.intake) ? normalizeIntake(project.intake) : null;
     setDraft(base);
+    // what is known already is not asked again
+    setState(project?.intake?.location?.state_code || null);
+    setCity(project?.intake?.location?.city || null);
+    setSubtype(project?.intake?.property?.subtype || null);
     setEngineer(base?.structure.reviewed_by ?? "");
     setFloorId(plans[0]?.id ?? "");
     setEdits({});
@@ -147,7 +151,8 @@ export function StructureReviewDialog({
     if (!state || !city || !subtype) return;
     setLoadingDefaults(true);
     try {
-      const d = normalizeIntake(await api.reference.defaults(subtype));
+      const known = project?.intake?.property?.subtype === subtype && project.intake.structure?.system ? project.intake : null;
+      const d = normalizeIntake(known ?? (await api.reference.defaults(subtype)));
       const s = subtypes.find((x) => x.value === subtype);
       const c = cities.find((x) => x.name === city);
       d.location = { ...d.location, state_code: state, city, district: c?.district ?? d.location.district };

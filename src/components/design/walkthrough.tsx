@@ -146,7 +146,7 @@ function sightLine(p: Point, d: Point, sight: [Point, Point][], max: number): nu
  * furniture in view at a comfortable distance, some daylight, and nothing
  * large right in front of the lens.
  */
-function viewScore(p: Point, yaw: number, plan: FloorPlan, sight: [Point, Point][]): number {
+function viewScore(p: Point, yaw: number, plan: FloorPlan, sight: [Point, Point][], deep = false): number {
   let depth = 0;
   let nearRays = 0;
   const RAYS = 7;
@@ -159,6 +159,8 @@ function viewScore(p: Point, yaw: number, plan: FloorPlan, sight: [Point, Point]
   const ahead = sightLine(p, forwardOf(yaw), sight, 6);
   let score = (depth / RAYS) * 0.9 + Math.min(ahead, 4) * 0.5 - nearRays * 1.1;
   if (ahead < 1.4) score -= 3;
+  // a passage has nothing to show but the way ahead: look along it or through a door
+  if (deep) score += ahead * 1.6;
   const clear = (q: Point) => {
     const d = Math.hypot(q.x - p.x, q.y - p.y);
     return d < 0.05 || sightLine(p, { x: (q.x - p.x) / d, y: (q.y - p.y) / d }, sight, d) >= d - 0.45;
@@ -218,7 +220,7 @@ function viewPitch(p: Point, yaw: number, plan: FloorPlan, ob: Obstacles): numbe
 }
 
 /** The spot and direction that show a room best (the corner a photographer would pick). */
-function bestSpot(plan: FloorPlan, ob: Obstacles, ok: (q: Point) => boolean, around: Point[]): { p: Point; yaw: number } | null {
+function bestSpot(plan: FloorPlan, ob: Obstacles, ok: (q: Point) => boolean, around: Point[], deep = false): { p: Point; yaw: number } | null {
   const xs = around.map((q) => q.x);
   const ys = around.map((q) => q.y);
   const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
@@ -232,7 +234,7 @@ function bestSpot(plan: FloorPlan, ob: Obstacles, ok: (q: Point) => boolean, aro
       if (!ok(p) || blocked(p, ob)) continue;
       for (let i = 0; i < 24; i++) {
         const yaw = (i / 24) * Math.PI * 2;
-        const s = viewScore(p, yaw, plan, sight);
+        const s = viewScore(p, yaw, plan, sight, deep);
         if (s > bestS) [best, bestS] = [{ p, yaw }, s];
       }
     }
@@ -241,7 +243,21 @@ function bestSpot(plan: FloorPlan, ob: Obstacles, ok: (q: Point) => boolean, aro
 
 /** Best viewpoint inside one room. */
 function roomView(plan: FloorPlan, ob: Obstacles, room: FloorPlan["rooms"][number]) {
-  return bestSpot(plan, ob, (q) => pointInPolygon(q, room.polygon), room.polygon);
+  const inside = (q: Point) => pointInPolygon(q, room.polygon);
+  const stairs = (plan.objects ?? []).find((o) => o.item.startsWith("stair-") && inside(o));
+  if (stairs) {
+    // on the landing in front of the steps, not in the middle of them; the
+    // flight that goes up starts at the left
+    const a = (stairs.rotation * Math.PI) / 180;
+    const x = stairs.item === "stair-dogleg" ? (stairs.width / 4) * (stairs.mirrored ? 1 : -1) : 0;
+    const at = (y: number) => ({ x: stairs.x + x * Math.cos(a) - y * Math.sin(a), y: stairs.y + x * Math.sin(a) + y * Math.cos(a) });
+    for (const d of [0.7, 0.5, 0.35]) {
+      const p = at(-stairs.depth / 2 - d);
+      if (inside(p) && !blocked(p, ob)) return { p, yaw: yawOf({ x: at(0).x - p.x, y: at(0).y - p.y }) };
+    }
+  }
+  const bare = !(plan.objects ?? []).some((o) => (o.elevation ?? 0) < 1 && inside(o));
+  return bestSpot(plan, ob, inside, room.polygon, bare);
 }
 
 /** Where to stand on arrival: just inside the main door (ground floor), else the largest room. */

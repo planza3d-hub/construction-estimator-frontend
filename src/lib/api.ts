@@ -34,6 +34,7 @@ import type {
   User,
   RoomDesign,
 } from "./types";
+import type { Brief, Dir, Saved, Suggestion, Understood, Usual } from "./planner";
 
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/api/v1").replace(
   /\/+$/,
@@ -379,6 +380,17 @@ export const api = {
       fd.append("file", picture, `${name.replace(/[^\w. -]+/g, "_").slice(0, 80)}.jpg`);
       return request<{ id: string }>(`/projects/${projectId}/references`, { method: "POST", form: fd });
     },
+  },
+
+  /** House plans for a plot and a wish list. */
+  planner: {
+    status: () => request<{ words: boolean; vastu_note: string }>("/planner/status"),
+    /** The usual open space around the house in this place. */
+    rules: (at: { state_code: string; city: string; plot_width: number; plot_depth: number; floors: number; facing: Dir }) =>
+      request<Usual>("/planner/rules", { method: "POST", body: at }),
+    suggest: (brief: Brief, seed: number, from?: Saved) => request<Suggestion>("/planner/suggest", { method: "POST", body: { brief, seed, from } }),
+    /** Claude turns the client's own words into settings. */
+    read: (brief: Brief, words: string) => request<Understood>("/planner/read", { method: "POST", body: { brief, words } }),
   },
 
   estimates: {

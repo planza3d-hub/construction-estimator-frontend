@@ -13,6 +13,7 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
 import { dueShadows, wantShadows } from "./light-fade";
+import { STILL, StillPicture } from "./still";
 
 // ---------------------------------------------------------------- random + noise
 
@@ -352,9 +353,10 @@ export function roundedBox(w: number, h: number, d: number, radius: number): THR
   return g;
 }
 
-let foliage: THREE.BufferGeometry[] | null = null;
-/** A few lumpy unit "leaf clusters" – organic canopies instead of smooth balls. */
-export function foliageGeometry(variant: number): THREE.BufferGeometry {
+const crowns = new Map<number, THREE.BufferGeometry[]>();
+/** A few lumpy unit "leaf clusters" – organic canopies instead of smooth balls. `fine` 2 for trees close by, 1 or 0 for those further off. */
+export function foliageGeometry(variant: number, fine: 0 | 1 | 2 = 2): THREE.BufferGeometry {
+  let foliage = crowns.get(fine);
   if (!foliage) {
     // A crown built from many small leafy clumps (not one smooth blob): reads as a real
     // canopy with depth, gaps and broken silhouette instead of a cartoon ball.
@@ -365,7 +367,7 @@ export function foliageGeometry(variant: number): THREE.BufferGeometry {
         return (seed - 1) / 2147483646;
       };
       const parts: THREE.BufferGeometry[] = [];
-      const clumps = 26;
+      const clumps = fine ? 26 : 14;
       const v = new THREE.Vector3();
       for (let c = 0; c < clumps; c++) {
         // distribute on a fibonacci sphere, slightly flattened at the bottom
@@ -376,8 +378,8 @@ export function foliageGeometry(variant: number): THREE.BufferGeometry {
         const cx = Math.sin(phi) * Math.cos(th) * rr;
         const cy = Math.cos(phi) * rr * (Math.cos(phi) < 0 ? 0.7 : 1);
         const cz = Math.sin(phi) * Math.sin(th) * rr;
-        const size = 0.3 + rnd() * 0.16;
-        const g = new THREE.IcosahedronGeometry(1, 2);
+        const size = (fine ? 0.3 : 0.4) + rnd() * 0.16;
+        const g = new THREE.IcosahedronGeometry(1, fine);
         const p = g.getAttribute("position") as THREE.BufferAttribute;
         const o = rnd() * 10;
         for (let i = 0; i < p.count; i++) {
@@ -391,7 +393,7 @@ export function foliageGeometry(variant: number): THREE.BufferGeometry {
         parts.push(g.index ? g.toNonIndexed() : g);
       }
       // a dense core so the crown never looks hollow from below
-      const core = new THREE.IcosahedronGeometry(0.62, 2);
+      const core = new THREE.IcosahedronGeometry(0.62, fine);
       parts.push(core.index ? core.toNonIndexed() : core);
       let total = 0;
       for (const g of parts) total += g.getAttribute("position").count;
@@ -427,6 +429,7 @@ export function foliageGeometry(variant: number): THREE.BufferGeometry {
       out.computeBoundingSphere();
       return out;
     });
+    crowns.set(fine, foliage);
   }
   return foliage[Math.abs(variant) % foliage.length];
 }
@@ -459,7 +462,7 @@ export function SkyEnvironment({ sun, warm, strength = 0.9, night = 0 }: { sun: 
     <Environment resolution={512} frames={1} background={false} environmentIntensity={strength}>
       <mesh scale={100}>
         <sphereGeometry args={[1, 32, 16]} />
-        <meshBasicMaterial color={blend(warm ? "#e9c9a8" : "#b9d3ea", "#1d2a47", night)} side={THREE.BackSide} />
+        <meshBasicMaterial color={blend(warm ? "#e9c9a8" : strength > 0.7 ? "#cdd8e0" : "#b9d3ea", "#1d2a47", night)} side={THREE.BackSide} />
       </mesh>
       {/* bright overcast band near the horizon */}
       <Lightformer form="ring" intensity={1.2 * day + 0.25 * night} color={blend(warm ? "#ffe2c0" : "#ffffff", "#5b6fa6", night)} scale={[80, 80, 1]} position={[0, 4, 0]} rotation={[Math.PI / 2, 0, 0]} />
@@ -523,8 +526,8 @@ export function AmbientOcclusion({ enabled, renderRef, idle = false, onPreparing
     c.addPass(new RenderPass(scene, camera));
     const ao = new GTAOPass(scene, camera, 1, 1);
     ao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.4, thickness: 1.2, scale: 1.1, samples: 16 });
-    ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, samples: 16 });
-    ao.blendIntensity = 0.85;
+    ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 1, normalPhi: 1, radius: 8, samples: 16 });
+    ao.blendIntensity = 0.7;
     // soft shadows need no fine picture: half the size is far quicker and looks the same
     const setSize = ao.setSize.bind(ao);
     ao.setSize = (w, h) => setSize(Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2)));
@@ -541,6 +544,16 @@ export function AmbientOcclusion({ enabled, renderRef, idle = false, onPreparing
 
   React.useEffect(() => () => composer?.dispose(), [composer]);
 
+  const fine = React.useRef<StillPicture | null>(null);
+  React.useEffect(() => {
+    const ao = composer?.passes.find((x) => x instanceof GTAOPass);
+    fine.current = composer && ao ? new StillPicture(gl, composer, ao) : null;
+    return () => {
+      fine.current?.dispose();
+      fine.current = null;
+    };
+  }, [composer, gl]);
+
   React.useEffect(() => {
     if (!renderRef) return;
     renderRef.current = composer
@@ -548,16 +561,20 @@ export function AmbientOcclusion({ enabled, renderRef, idle = false, onPreparing
           composer.setPixelRatio(gl.getPixelRatio());
           composer.setSize(size.width, size.height);
           dueShadows(gl, scene);
-          composer.render();
+          const f = fine.current;
+          if (!f || !(camera instanceof THREE.PerspectiveCamera)) return composer.render();
+          f.n = 0;
+          for (let k = 0; k < STILL; k++) f.add(camera);
+          f.n = STILL;
         }
       : null;
     return () => {
       renderRef.current = null;
     };
-  }, [composer, renderRef, gl, scene, size.width, size.height]);
+  }, [composer, renderRef, gl, scene, camera, size.width, size.height]);
 
   // priority 1 ⇒ R3F stops its own render; we draw through the composer.
-  const pace = React.useRef({ last: new THREE.Matrix4(), fov: 0, still: 0, scale: 1, applied: 1, ms: 20 });
+  const pace = React.useRef({ last: new THREE.Matrix4(), fov: 0, still: 0, quiet: 0, scale: 1, applied: 1, ms: 20 });
   const hold = React.useRef(false);
   const pictures = React.useRef<THREE.Texture[]>([]);
   useFrame((state, dt) => {
@@ -606,7 +623,15 @@ export function AmbientOcclusion({ enabled, renderRef, idle = false, onPreparing
         p.applied = want;
         composer.setPixelRatio(gl.getPixelRatio() * want);
       }
-      if (!moved && !asked && !resized) return;
+      if (!moved && !asked && !resized) {
+        p.quiet++;
+        // done before RoomProbe borrows the lamps (after 30 quiet frames)
+        const f = fine.current;
+        if (f && f.n < STILL && p.still > 8 && p.quiet > 2 && p.quiet < 28 && camera instanceof THREE.PerspectiveCamera) f.add(camera);
+        return;
+      }
+      p.quiet = 0;
+      if (fine.current) fine.current.n = 0;
       if (asked) asks.redraw = asked - 1;
     }
     dueShadows(gl, scene);

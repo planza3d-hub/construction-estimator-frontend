@@ -263,3 +263,16 @@
   letter-spacing: 0.04em;
   color: var(--muted-foreground);
 }
+
+/* Plan maker: the little plan that draws itself while plans are made */
+.planner-draw {
+  animation: planner-draw 3s ease-in-out infinite;
+}
+@keyframes planner-draw {
+  0% { stroke-dashoffset: 1; }
+  45%, 80% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .planner-draw { animation: none; }
+}

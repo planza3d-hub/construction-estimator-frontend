@@ -253,7 +253,7 @@ export function RoomProbe({ plan, z, top }: { plan: FloorPlan; z: number; top: n
       rig.mixer.begin(lit);
       s.goal = lit;
       s.from = { env: scene.environmentIntensity, fill: fill.current?.intensity ?? 0 };
-      s.to = open(here) ? { env: s.strength, fill: 0 } : { env: BOUNCE * (1 - 0.35 * night), fill: plan.designs?.some((d) => d.room_id === here.id) ? FILL * (1 - 0.7 * night) : 0 };
+      s.to = open(here) ? { env: s.strength, fill: 0.55 * (1 - 0.85 * night) } : { env: BOUNCE * (1 - 0.35 * night), fill: plan.designs?.some((d) => d.room_id === here.id) ? FILL * (1 - 0.7 * night) : 0 };
       s.t = start ? 1 : 0;
       if (start) {
         scene.environment = rig.mixer.texture;

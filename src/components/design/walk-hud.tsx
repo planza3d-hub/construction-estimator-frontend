@@ -37,20 +37,30 @@ export function RoomBar({ nav, plan }: { nav: WalkNav; plan: FloorPlan }) {
     },
     [plan.rooms],
   );
-  if (!rooms.length) return null;
   const here = n.pose?.room ?? null;
+  const row = React.useRef<HTMLDivElement>(null);
+  // the room you are in stays in sight
+  React.useEffect(() => {
+    const box = row.current;
+    const chip = box?.querySelector<HTMLElement>("[aria-current]");
+    if (box && chip) box.scrollTo({ left: chip.offsetLeft - box.offsetLeft - (box.clientWidth - chip.clientWidth) / 2, behavior: "smooth" });
+  }, [here]);
+  if (!rooms.length) return null;
   return (
-    <div className="absolute left-1/2 top-16 flex w-max max-w-[min(56rem,calc(100%-2rem))] -translate-x-1/2 flex-wrap items-center justify-center max-sm:flex-nowrap max-sm:justify-start max-sm:overflow-x-auto [scrollbar-width:none] gap-x-0.5 gap-y-0 rounded-xl border bg-card/90 p-1 shadow-lg backdrop-blur @4xl:gap-1">
+    <div className="absolute left-1/2 top-14 flex w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center rounded-lg border bg-card/90 p-0.5 shadow-lg backdrop-blur">
       <span className="flex shrink-0 items-center gap-1 px-2 text-[11px] font-medium text-muted-foreground">
         <Navigation className="size-3.5" /> Go to
       </span>
+      {/* one line: rooms that do not fit slide in from the side */}
+      <div ref={row} className="flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]" onWheel={(e) => (e.currentTarget.scrollLeft += e.deltaY)}>
       {rooms.map((r) => (
         <button
           key={r.id}
           type="button"
+          aria-current={here === r.id || undefined}
           onClick={() => nav.goRoom?.(r.id)}
           className={cn(
-            "h-7 shrink-0 rounded-md px-2.5 text-xs font-medium transition",
+            "h-6.5 shrink-0 rounded-md px-2.5 text-xs font-medium transition",
             here === r.id ? "bg-primary text-primary-foreground shadow-sm" : "text-foreground hover:bg-accent",
           )}
           title={`Walk to ${label(r)} (${polygonArea(r.polygon).toFixed(1)} m²)`}
@@ -58,11 +68,12 @@ export function RoomBar({ nav, plan }: { nav: WalkNav; plan: FloorPlan }) {
           {label(r)}
         </button>
       ))}
+      </div>
       <button
         type="button"
         onClick={() => (n.tour ? nav.stopTour?.() : nav.startTour?.())}
         aria-pressed={!!n.tour}
-        className="ml-1 flex h-7 shrink-0 items-center gap-1 rounded-md bg-primary-soft px-2.5 text-xs font-semibold text-primary-soft-foreground transition hover:opacity-80"
+        className="ml-1 flex h-6.5 shrink-0 items-center gap-1 rounded-md bg-primary-soft px-2.5 text-xs font-semibold text-primary-soft-foreground transition hover:opacity-80"
         title={n.tour ? "Stop the tour here" : "Walk through every room automatically"}
       >
         {n.tour ? <Square className="size-3" /> : <Play className="size-3.5" />}
@@ -114,12 +125,12 @@ export function MiniMap({ nav, plan, className }: { nav: WalkNav; plan: FloorPla
   }
   return (
     <div className={cn("overflow-hidden rounded-xl border bg-card/90 shadow-lg backdrop-blur", className)}>
-      <div className="flex w-40 items-center justify-between gap-2 border-b px-2.5 @4xl:w-56 short:w-40! py-1.5 text-[11px] font-medium">
+      <div className="flex w-36 items-center justify-between gap-2 border-b px-2 @5xl:w-52 short:w-36! py-1 text-[11px] font-medium">
         <span className="flex min-w-0 items-center gap-1.5">
           <MapPin className="size-3.5 shrink-0 text-primary" />
           <span className="truncate">{hereRoom ? roomLabel(plan, hereRoom) : "Outside"}</span>
         </span>
-        <span className="hidden shrink-0 text-muted-foreground @4xl:inline short:hidden!">{n.moving ? "Walking…" : "Click to go"}</span>
+        <span className="hidden shrink-0 text-muted-foreground @5xl:inline short:hidden!">{n.moving ? "Walking…" : "Click to go"}</span>
         <button type="button" aria-label="Hide the map" title="Hide the map" onClick={() => setOpen(false)} className="-mr-1 shrink-0 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground">
           <ChevronDown className="size-4" />
         </button>
@@ -127,7 +138,7 @@ export function MiniMap({ nav, plan, className }: { nav: WalkNav; plan: FloorPla
       <svg
         ref={svg}
         viewBox={`${x0} ${y0} ${w} ${h}`}
-        className="block h-28 w-40 cursor-crosshair @4xl:h-44 @4xl:w-56 short:h-28! short:w-40!"
+        className="block h-24 w-36 cursor-crosshair @5xl:h-40 @5xl:w-52 short:h-24! short:w-36!"
         role="img"
         aria-label="Mini-map – click to walk there"
         onClick={(e) => {
@@ -186,6 +197,27 @@ export function HoverTag({ nav }: { nav: WalkNav }) {
   );
 }
 
+/** Name and size of the room you stand in, on two short lines. */
+export function RoomShort({ nav, plan }: { nav: WalkNav; plan: FloorPlan }) {
+  const id = useNav(nav).pose?.room ?? null;
+  const room = plan.rooms.find((r) => r.id === id);
+  if (!room) return <p className="font-semibold">Outside</p>;
+  const xs = room.polygon.map((p) => p.x);
+  const ys = room.polygon.map((p) => p.y);
+  const ft = (m: number) => {
+    const inches = Math.round(m / 0.0254);
+    return `${Math.floor(inches / 12)}'${inches % 12}"`;
+  };
+  return (
+    <div className="min-w-0">
+      <p className="truncate font-semibold">{roomLabel(plan, room)}</p>
+      <p className="tabular truncate text-[11px] text-muted-foreground">
+        {ft(Math.max(...xs) - Math.min(...xs))} × {ft(Math.max(...ys) - Math.min(...ys))} · {Math.round(polygonArea(room.polygon) * 10.7639)} sqft
+      </p>
+    </div>
+  );
+}
+
 /** Facts about the room you stand in. */
 export function RoomFacts({ nav, plan, ceiling, finishes }: { nav: WalkNav; plan: FloorPlan; ceiling: number; finishes?: FinishesLike | null }) {
   const id = useNav(nav).pose?.room ?? null;
@@ -226,8 +258,8 @@ export function RoomFacts({ nav, plan, ceiling, finishes }: { nav: WalkNav; plan
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
         {facts.rows.map(([k, v], i) => (
           <React.Fragment key={k}>
-            <dt className={cn("text-muted-foreground", i > 1 && "hidden @4xl:block short:hidden!")}>{k}</dt>
-            <dd className={cn("tabular text-right", i > 1 && "hidden @4xl:block short:hidden!")}>{v}</dd>
+            <dt className={cn("text-muted-foreground", i > 4 && "hidden")}>{k}</dt>
+            <dd className={cn("tabular text-right", i > 4 && "hidden")}>{v}</dd>
           </React.Fragment>
         ))}
       </dl>
@@ -242,7 +274,7 @@ export function WalkPad({ nav }: { nav: WalkNav }) {
       type="button"
       aria-label={label}
       title={label}
-      className="flex size-9 touch-none select-none items-center justify-center rounded-lg text-foreground transition hover:bg-accent active:bg-primary active:text-primary-foreground [&_svg]:size-4"
+      className="flex size-8 touch-none max-sm:size-10 select-none items-center justify-center rounded-lg text-foreground transition hover:bg-accent active:bg-primary active:text-primary-foreground [&_svg]:size-4"
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId);
         nav.hold?.(key, true);
@@ -256,7 +288,7 @@ export function WalkPad({ nav }: { nav: WalkNav }) {
     </button>
   );
   return (
-    <div className="absolute bottom-3 left-1/2 grid -translate-x-1/2 grid-cols-3 gap-0.5 rounded-xl border bg-card/90 p-1 shadow-lg backdrop-blur" role="group" aria-label="Walk">
+    <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 gap-0.5 rounded-xl max-sm:grid max-sm:grid-cols-3 @max-xl:bottom-18 border bg-card/90 p-1 shadow-lg backdrop-blur" role="group" aria-label="Walk">
       {button("q", "Turn left", <RotateCcw />)}
       {button("w", "Walk forward", <ArrowUp />)}
       {button("e", "Turn right", <RotateCw />)}
@@ -272,7 +304,7 @@ export function WalkNotice({ nav }: { nav: WalkNav }) {
   const text = useNav(nav).notice;
   if (!text) return null;
   return (
-    <p role="status" className="pointer-events-none absolute bottom-28 left-1/2 -translate-x-1/2 rounded-lg bg-foreground px-3 py-1.5 text-xs font-medium text-background shadow-lg">
+    <p role="status" className="pointer-events-none absolute bottom-16 left-1/2 max-sm:bottom-28 -translate-x-1/2 rounded-lg bg-foreground px-3 py-1.5 text-xs font-medium text-background shadow-lg">
       {text}
     </p>
   );

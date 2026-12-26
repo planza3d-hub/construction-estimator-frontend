@@ -13,10 +13,10 @@ import { heightsFromIntake } from "@/components/plan3d/plan-3d-view";
 import type { BuildingSceneProps, ViewPreset } from "./building-scene";
 import { STAGES, type Stage } from "./structure-3d";
 import { WalkNav } from "./walk-nav";
-import { HoverTag, MiniMap, RoomBar, RoomFacts, WalkNotice, WalkPad } from "./walk-hud";
+import { HoverTag, MiniMap, RoomBar, RoomFacts, RoomShort, WalkNotice, WalkPad } from "./walk-hud";
 import { applyDesign } from "@/lib/design/room-design";
 import { DesignPanel, type Draft } from "./design-panel";
-import { sampleFurniture } from "@/lib/design/auto-furnish";
+import { sampleHome } from "@/lib/design/sample-home";
 
 const Scene = dynamic(() => import("./building-scene"), {
   ssr: false,
@@ -135,14 +135,16 @@ export function Building3D({
   const [samples, setSamples] = React.useState(true);
   const sampled = React.useMemo(() => {
     if (!walking) return null;
-    const byPlan = new Map(plans.map((p) => [p.id, sampleFurniture(p)]));
-    if (![...byPlan.values()].some((o) => o.length)) return null;
-    const plansWith = new Map(plans.map((p) => [p.id, { ...p, objects: [...(p.objects ?? []), ...(byPlan.get(p.id) ?? [])] }]));
+    const plansWith = new Map(plans.map((p) => [p.id, sampleHome(p, clear)]));
+    const count = (p: FloorPlan) => (p.objects?.length ?? 0) + (p.designs?.length ?? 0);
+    if (!plans.some((p) => count(plansWith.get(p.id) ?? p) > count(p))) return null;
     return list.map((s) => ({ ...s, plan: plansWith.get(s.plan.id) ?? s.plan }));
-  }, [walking, plans, list]);
+  }, [walking, plans, list, clear]);
   const shown = walking && samples && sampled ? sampled : list;
   // on a phone the boxes start folded
   const [info, setInfo] = React.useState(() => typeof window === "undefined" || window.innerWidth >= 640);
+  // while walking the box is two lines; the rest opens on request, so the room can be seen
+  const [more, setMore] = React.useState(false);
   const root = React.useRef<HTMLDivElement>(null);
   const [full, setFull] = React.useState(false);
   React.useEffect(() => {
@@ -216,7 +218,7 @@ export function Building3D({
     );
 
   const hide = (
-    <button type="button" aria-label="Hide this box" title="Hide this box" onClick={() => setInfo(false)} className="-mr-1 ml-1 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground">
+    <button type="button" aria-label="Hide this box" title="Hide this box" onClick={() => (walking ? setMore(false) : setInfo(false))} className="-mr-1 ml-1 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground">
       <ChevronDown className="size-4" />
     </button>
   );
@@ -273,7 +275,7 @@ export function Building3D({
               shot={(scale) => shot.current?.(scale)}
             />
           ) : (
-          <MiniMap nav={walkNav} plan={list[Math.min(walkFloor, list.length - 1)].plan} className="absolute bottom-3 right-3 @4xl:bottom-12" />
+          <MiniMap nav={walkNav} plan={list[Math.min(walkFloor, list.length - 1)].plan} className="absolute bottom-3 right-3 @6xl:bottom-12" />
           )}
           <HoverTag nav={walkNav} />
           <WalkNotice nav={walkNav} />
@@ -282,7 +284,7 @@ export function Building3D({
 
       {/* view toolbar */}
       <div className={beside}>
-      <div className="absolute left-1/2 top-3 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-1 overflow-x-auto rounded-xl [scrollbar-width:none] border bg-card/90 p-1 shadow-lg backdrop-blur">
+      <div className="absolute left-1/2 top-3 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-1 overflow-x-auto rounded-xl [scrollbar-width:none] border bg-card/90 p-0.5 shadow-lg backdrop-blur">
         <div className="flex rounded-lg bg-muted p-0.5" role="radiogroup" aria-label="Camera">
           {(
             [
@@ -400,12 +402,36 @@ export function Building3D({
       )}
 
       {/* floors + sun panel */}
-      {!info && (
-        <Button variant="outline" size="sm" className={cn("absolute bottom-3 left-3 h-8 bg-card/90 px-2.5 text-xs shadow-lg backdrop-blur", walking && designing && "max-sm:hidden")} onClick={() => setInfo(true)}>
-          <ChevronUp /> {walking ? "Room details" : "Floors and sun"}
+      {walking && !more && list[Math.min(walkFloor, list.length - 1)] && (
+        <div className={cn("absolute bottom-3 left-3 flex max-w-[calc(100%-11rem)] items-center gap-2 rounded-xl border bg-card/90 p-1.5 pl-2.5 text-xs shadow-lg backdrop-blur", designing && "max-sm:hidden")}>
+          <RoomShort nav={walkNav} plan={list[Math.min(walkFloor, list.length - 1)].plan} />
+          {list.length > 1 && (
+            <div className="flex max-w-40 shrink-0 gap-0.5 overflow-x-auto border-l pl-2 [scrollbar-width:none]" role="group" aria-label="Floor">
+              {list.map((s, i) => (
+                <button
+                  key={s.key}
+                  type="button"
+                  aria-pressed={i === walkFloor}
+                  onClick={() => (setWalkFloor(i), setToken((t) => t + 1))}
+                  title={`Go to ${s.label}`}
+                  className={cn("h-7 min-w-7 shrink-0 rounded-md border px-1.5 tabular-nums transition", i === walkFloor ? "border-primary/40 bg-primary-soft font-semibold text-primary-soft-foreground" : "text-muted-foreground hover:bg-accent")}
+                >
+                  {i === 0 ? "G" : i}
+                </button>
+              ))}
+            </div>
+          )}
+          <button type="button" onClick={() => (setMore(true), setInfo(true))} aria-label="More about this room" title="More: ceiling, floor, doors, time of day" className="shrink-0 rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground">
+            <ChevronUp className="size-4" />
+          </button>
+        </div>
+      )}
+      {!walking && !info && (
+        <Button variant="outline" size="sm" className={cn("absolute bottom-3 left-3 h-8 bg-card/90 px-2.5 text-xs shadow-lg backdrop-blur")} onClick={() => setInfo(true)}>
+          <ChevronUp /> Floors and sun
         </Button>
       )}
-      <div className={cn(!info && "hidden", "absolute bottom-3 left-3 w-52 space-y-2 rounded-xl border bg-card/90 p-2.5 text-xs @4xl:w-64 @4xl:space-y-3 @4xl:p-3 short:w-52! short:space-y-2! short:p-2.5! shadow-lg backdrop-blur", walking && designing && "max-sm:hidden")}>
+      <div className={cn((walking ? !more : !info) && "hidden", "absolute bottom-3 left-3 w-52 space-y-2 rounded-xl border bg-card/90 p-2.5 text-xs @4xl:w-64 @4xl:space-y-3 @4xl:p-3 short:w-52! short:space-y-2! short:p-2.5! shadow-lg backdrop-blur", walking && designing && "max-sm:hidden")}>
         {walking ? (
           <div>
             <div className="mb-1.5 flex items-center justify-between font-medium">
@@ -547,7 +573,7 @@ export function Building3D({
           )}
         </div>
       )}
-      <div className={cn("pointer-events-none absolute bottom-3 right-3 items-center gap-1.5 rounded-md bg-card/80 px-2 py-1 text-[11px] text-muted-foreground backdrop-blur", walking ? (designing ? "hidden" : "hidden @4xl:flex") : "hidden sm:flex")}>
+      <div className={cn("pointer-events-none absolute bottom-3 right-3 items-center gap-1.5 rounded-md bg-card/80 px-2 py-1 text-[11px] text-muted-foreground backdrop-blur", walking ? (designing ? "hidden" : "hidden @6xl:flex") : "hidden sm:flex")}>
         <Eye className="size-3" />{" "}
         {walking ? "Click to walk · drag to look · scroll or WASD to move" : "Drag to orbit · right-drag to pan · scroll to zoom"}
       </div>

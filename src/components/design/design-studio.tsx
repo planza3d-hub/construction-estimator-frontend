@@ -45,6 +45,7 @@ function copyStructure(src: FloorPlan, name: string): FloorPlan {
     columns: src.columns.map((c) => ({ ...c, id: uid("c") })),
     rooms: src.rooms.map((r) => ({ ...r, id: uid("r") })),
     staircases: src.staircases,
+    north: src.north,
     objects: (src.objects ?? []).filter((o) => catalogItem(o.item)?.category === "services" && /stair|lift/.test(o.item)).map((o) => ({ ...o, id: uid("ob") })),
   };
 }
@@ -128,11 +129,24 @@ export function DesignStudio({ projectId }: { projectId: string }) {
     qc.setQueryData<FloorPlan[]>(qk.projects.plans(projectId), (l) => l?.map((p) => (p.id === saved.id ? saved : p)));
   };
 
+  /** The whole building lies the same way: the other floors follow the open one. */
+  const setNorth = async (north: number | null) => {
+    try {
+      for (const p of list) {
+        if (p.id === active?.id || (p.north ?? null) === north) continue;
+        const saved = await api.plans.update(projectId, { ...p, north });
+        qc.setQueryData<FloorPlan[]>(qk.projects.plans(projectId), (l) => l?.map((x) => (x.id === saved.id ? saved : x)));
+      }
+    } catch (e) {
+      toast.error("Couldn't set the facing on the other floors", { description: errorMessage(e) });
+    }
+  };
+
   const addFloor = async (mode: "blank" | "copy") => {
     try {
       await flush();
       const name = nextFloorName(list);
-      const base = mode === "copy" && active ? copyStructure(live?.id === active.id ? live : active, name) : emptyPlan(name, 1);
+      const base = mode === "copy" && active ? copyStructure(live?.id === active.id ? live : active, name) : { ...emptyPlan(name, 1), north: (live ?? active)?.north };
       const created = await api.plans.create(projectId, base);
       qc.setQueryData<FloorPlan[]>(qk.projects.plans(projectId), (l) => [...(l ?? []), created]);
       setLive(null);
@@ -265,6 +279,7 @@ export function DesignStudio({ projectId }: { projectId: string }) {
           backLabel: "Designs",
           header,
           onPlanChange: setLive,
+          onNorth: setNorth,
           rename: renameReq,
           onSavedAsNew: (p) => {
             setLive(null);

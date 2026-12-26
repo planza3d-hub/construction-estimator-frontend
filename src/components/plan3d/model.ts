@@ -371,10 +371,14 @@ export function planBounds(plan: FloorPlan) {
     ...plan.rooms.flatMap((r) => r.polygon),
     ...plan.columns.map((c) => c.center),
     ...(plan.objects ?? []).flatMap((o) => {
-      const r = Math.hypot(o.width, o.depth) / 2;
+      // a long wall standing across is not as wide as it is long
+      const a = (o.rotation * Math.PI) / 180;
+      const [c, s] = [Math.abs(Math.cos(a)), Math.abs(Math.sin(a))];
+      const w = (o.width * c + o.depth * s) / 2;
+      const d = (o.width * s + o.depth * c) / 2;
       return [
-        { x: o.x - r, y: o.y - r },
-        { x: o.x + r, y: o.y + r },
+        { x: o.x - w, y: o.y - d },
+        { x: o.x + w, y: o.y + d },
       ];
     }),
   ];

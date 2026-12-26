@@ -21,6 +21,7 @@ import { LibraryWatch, RoomInterior, RoomProbe } from "./room-interior";
 import { wantShadows } from "@/components/plan3d/light-fade";
 import { RoomLights, Walker } from "./walkthrough";
 import type { WalkNav } from "./walk-nav";
+import { libraryMaterial } from "@/components/plan3d/library";
 import { StructureFrame, type Stage } from "./structure-3d";
 import { Surroundings } from "./surroundings";
 
@@ -51,6 +52,8 @@ export interface BuildingSceneProps {
 
 const SLAB = 0.15;
 const PARAPET = 1.0;
+/** Stair cabin on the terrace: height inside. */
+const CABIN = 2.3;
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
 
 // ---------------------------------------------------------------- materials
@@ -83,12 +86,14 @@ function useMats(wallColour: string, inside: boolean) {
     const clearGlass = new THREE.MeshStandardMaterial({ color: "#dfeaec", roughness: 0.04, transparent: true, opacity: 0.1, envMapIntensity: 0.6, depthWrite: false });
     const glass = inside ? clearGlass : mirrorGlass;
     const frame = new THREE.MeshStandardMaterial({ color: "#2f3236", roughness: 0.32, metalness: 0.75, envMapIntensity: 1.2 });
-    const door = surfaceMaterial("wood", { color: "#efe2d2", roughness: 0.42 });
+    const door = surfaceMaterial("wood", { color: "#d6cbc2", roughness: 0.45 });
     const coping = surfaceMaterial("concrete", { color: "#d2cbbf", roughness: 0.85 }, 0.3);
+    const terrace = surfaceMaterial("pavers", { color: "#fff6e8", roughness: 0.9 }, 0.2);
+    const tank = new THREE.MeshStandardMaterial({ color: "#25272a", roughness: 0.5 });
     const pavers = surfaceMaterial("pavers", { roughness: 0.85 }, 0.5);
     // see-through slab for the structure view, so beams and columns read from above
     const slabGhost = surfaceMaterial("concrete", { color: "#cfcac1", roughness: 0.85, transparent: true, opacity: 0.42, depthWrite: false }, 0.3);
-    return { ext, plaster, slab, slabEdge, band, plinth, concrete, glass, frame, door, coping, pavers, skirting, curtain, slabGhost };
+    return { ext, plaster, slab, slabEdge, band, plinth, concrete, glass, frame, door, coping, pavers, skirting, curtain, slabGhost, terrace, tank };
   }, [wallColour, inside]);
   React.useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats]);
   return mats;
@@ -297,12 +302,45 @@ function edgeWalls(plan: FloorPlan): FloorPlan["walls"] {
   return plan.walls.filter((w) => w.kind === "external").flatMap(outerRuns);
 }
 
+const tankGeom = new THREE.CylinderGeometry(0.92, 1, 1, 32);
+
+/** A polygon made larger all around by `d`. */
+function grown(poly: Point[], d: number): Point[] {
+  const area = poly.reduce((t, p, i) => t + p.x * poly[(i + 1) % poly.length].y - poly[(i + 1) % poly.length].x * p.y, 0);
+  const pts = area < 0 ? [...poly].reverse() : poly;
+  const out = (a: Point, b: Point) => {
+    const L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    return { x: (b.y - a.y) / L, y: -(b.x - a.x) / L };
+  };
+  return pts.map((p, i) => {
+    const n = out(pts[(i + pts.length - 1) % pts.length], p);
+    const m = out(p, pts[(i + 1) % pts.length]);
+    const k = d / Math.max(0.3, 1 + n.x * m.x + n.y * m.y);
+    return { x: p.x + (n.x + m.x) * k, y: p.y + (n.y + m.y) * k };
+  });
+}
+
+/** Where stairs reach the terrace they come out in a small cabin. */
+function stairCabins(plan: FloorPlan) {
+  const b = planBounds({ ...plan, objects: [] });
+  return plan.rooms
+    .filter((r) => r.kind === "staircase" && r.polygon.length >= 3 && (plan.objects ?? []).some((o) => o.item.startsWith("stair-") && pointInPolygon(o, r.polygon)))
+    .map((r) => {
+      const xs = r.polygon.map((p) => p.x);
+      const ys = r.polygon.map((p) => p.y);
+      const c = { x0: Math.min(...xs) - 0.115, x1: Math.max(...xs) + 0.115, y0: Math.min(...ys) - 0.115, y1: Math.max(...ys) + 0.115 };
+      const free = { x0: c.x0 - b.x0, x1: b.x1 - c.x1, y0: c.y0 - b.y0, y1: b.y1 - c.y1 };
+      const door = (Object.keys(free) as (keyof typeof free)[]).reduce((p, q) => (free[q] > free[p] ? q : p));
+      return { ...c, door };
+    });
+}
+
 // ---------------------------------------------------------------- one storey
 
 /** full = finished storey · walls = bare walls + slab (no finishes, furniture) · frame = slab only. */
 type StoreyMode = "full" | "walls" | "frame";
 
-function StoreyMesh({ s, mats, heights, finishes, isTop, ceiling, roof, mode = "full" }: { s: Storey; mats: Mats; heights: Heights; finishes?: FinishesLike | null; isTop: boolean; ceiling: boolean; roof: boolean; mode?: StoreyMode }) {
+function StoreyMesh({ s, mats, heights, finishes, isTop, ceiling, roof, inside3d = false, mode = "full" }: { inside3d?: boolean; s: Storey; mats: Mats; heights: Heights; finishes?: FinishesLike | null; isTop: boolean; ceiling: boolean; roof: boolean; mode?: StoreyMode }) {
   const { plan } = s;
   const wallH = s.ftf;
   const pieces = React.useMemo(() => wallPieces(plan, { ...heights, wall: wallH }, Infinity), [plan, heights, wallH]);
@@ -346,8 +384,18 @@ function StoreyMesh({ s, mats, heights, finishes, isTop, ceiling, roof, mode = "
       });
   }, [plan, heights]);
 
+  // stone on the street side of the ground floor; from inside the wall stays painted
+  const clad = React.useMemo(() => {
+    if (inside3d || s.index !== 0) return new Set<string>();
+    const outer = pieces.filter((p) => p.part === "wall" && p.wallKind === "external" && Math.abs(Math.sin(p.angle)) < 0.1);
+    const y = Math.min(...outer.map((p) => p.cy));
+    return new Set(outer.filter((p) => p.cy < y + 1.6).map((p) => p.key));
+  }, [pieces, s.index, inside3d]);
+  const cabin = React.useMemo(() => (roof ? stairCabins(plan) : []), [roof, plan]);
+  const terrace = React.useMemo(() => (roof ? plan.rooms.filter((r) => r.polygon.length >= 3).map((r) => grown(r.polygon, 0.125)) : []), [roof, plan.rooms]);
+
   const merged = React.useMemo(() => {
-    const out = pieces.map((p) => boxPart(p, wallMat(mats, p)));
+    const out = pieces.map((p) => boxPart(p, clad.has(p.key) ? libraryMaterial("stone", "#cbb89c") : wallMat(mats, p)));
     for (const p of details) out.push(boxPart(p, p.part === "furniture" ? mats.curtain : p.part === "frame" ? mats.frame : mats.concrete));
     for (const p of skirting) out.push(boxPart(p, mats.skirting));
     if (!isTop || ceiling || roof) for (const p of band) out.push(boxPart(p, mats.band, wallH - SLAB - 0.04));
@@ -355,8 +403,20 @@ function StoreyMesh({ s, mats, heights, finishes, isTop, ceiling, roof, mode = "
       out.push(boxPart(p, mats.ext, wallH));
       out.push(boxPart({ ...p, z0: PARAPET, z1: PARAPET + 0.05, depth: p.depth + 0.06 }, mats.coping, wallH));
     }
+    for (const c of cabin) {
+      const [w, d] = [c.x1 - c.x0, c.y1 - c.y0];
+      const [cx, cy] = [(c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2];
+      const at = (x: number, y: number, z0: number, z1: number, length: number, depth: number): Box => ({ key: "cabin", cx: x, cy: y, z0, z1, length, depth, angle: 0, part: "wall" });
+      out.push(boxPart(at(cx, cy, 0, CABIN, w, d), mats.ext, wallH));
+      out.push(boxPart(at(cx, cy, CABIN, CABIN + 0.13, w + 0.5, d + 0.5), mats.coping, wallH));
+      // its door opens to the larger part of the terrace
+      const door = c.door === "x0" || c.door === "x1" ? at(c[c.door], cy, 0, 2.05, 0.06, 0.95) : at(cx, c[c.door], 0, 2.05, 0.95, 0.06);
+      out.push(boxPart(door, mats.door, wallH));
+      const r = Math.min(0.6, w / 2 - 0.2, d / 2 - 0.2);
+      out.push({ geometry: tankGeom, material: mats.tank, cast: true, matrix: placeMatrix([cx, wallH + CABIN + 0.13 + r, -cy], [0, 0, 0], [r, r * 2, r]) });
+    }
     return out;
-  }, [pieces, details, skirting, band, parapet, mats, isTop, ceiling, roof, wallH]);
+  }, [pieces, details, skirting, band, parapet, cabin, clad, mats, isTop, ceiling, roof, wallH]);
 
   if (mode === "frame") {
     return <Slabs polys={polys} y={s.z + wallH - SLAB} thickness={SLAB} material={mats.slabGhost} />;
@@ -393,6 +453,7 @@ function StoreyMesh({ s, mats, heights, finishes, isTop, ceiling, roof, mode = "
       ))}
       <FloorFinish plan={plan} y={s.z} finishes={finishes} skip={ownFloors} />
       {(!isTop || ceiling) && <Slabs polys={polys} y={s.z + wallH - SLAB} thickness={SLAB} material={mats.slab} edge={mats.slabEdge} />}
+      {terrace.length > 0 && <Slabs polys={terrace} y={s.z + wallH} thickness={0.02} material={mats.terrace} />}
       {outside.length > 0 && <Objects3D objects={outside} />}
     </group>
   );
@@ -418,12 +479,13 @@ function Plinth({ s, mats }: { s: Storey; mats: Mats }) {
 
 // ---------------------------------------------------------------- environment
 
-function sunDirection(hour: number): THREE.Vector3 {
+/** Where the sun stands. `north`: degrees clockwise from up on the plan; unknown = up. */
+function sunDirection(hour: number, north = 0): THREE.Vector3 {
   const t = Math.min(1, Math.max(0, (hour - 6) / 12));
   const az = Math.PI * (1 - t); // east (+x) → west (−x)
   const el = Math.max(0.08, Math.sin(Math.PI * t) * 1.2);
   // the sun stays to the south (+z = plan −y) in India
-  return new THREE.Vector3(Math.cos(az) * Math.cos(el), Math.sin(el), 0.45 * Math.cos(el)).normalize();
+  return new THREE.Vector3(Math.cos(az) * Math.cos(el), Math.sin(el), 0.45 * Math.cos(el)).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), (-north * Math.PI) / 180);
 }
 
 /** Dusk: the last light at the horizon under a deepening blue. */
@@ -472,7 +534,7 @@ function HourLooks({ hour, glass }: { hour: number; glass: THREE.MeshStandardMat
 function Ground({ cx, cz, see }: { cx: number; cz: number; see?: boolean }) {
   const { geom, mat, ghost } = React.useMemo(() => {
     const g = worldUV(new THREE.PlaneGeometry(480, 480, 1, 1), realSurfaces().grass.metres);
-    const m = surfaceMaterial("grass", { roughness: 1, color: "#d9e2c8" }, 0.8);
+    const m = surfaceMaterial("grass", { roughness: 1, color: "#fbf7d6" }, 0.8);
     // structure view: translucent ground so the footings below it show
     // a faint, neutral earth tone (not grass) so concrete below ground keeps its true grey
     const gh = new THREE.MeshStandardMaterial({ color: "#cdbfa8", roughness: 1, transparent: true, opacity: 0.16, depthWrite: false });
@@ -485,7 +547,7 @@ function Ground({ cx, cz, see }: { cx: number; cz: number; see?: boolean }) {
 /** Paved apron (plinth protection) around the building footprint. */
 function Apron({ bounds, mats }: { bounds: { x0: number; y0: number; x1: number; y1: number }; mats: Mats }) {
   const geom = React.useMemo(() => {
-    const pad = 1.0;
+    const pad = 0.75;
     const w = bounds.x1 - bounds.x0 + pad * 2;
     const h = bounds.y1 - bounds.y0 + pad * 2;
     const g = new THREE.PlaneGeometry(w, h);
@@ -510,21 +572,20 @@ function StillShadows() {
   return null;
 }
 
-/** Indoors: brighter, and colours as chosen (the outdoor film look turns creams grey). */
-function Exposure({ inside }: { inside: boolean }) {
+/** Colours as chosen (a film look turns creams grey); indoors brighter. */
+function Exposure({ inside, frame }: { inside: boolean; /** Bare structure on an empty site: pale already. */ frame: boolean }) {
   const get = useThree((x) => x.get);
   React.useEffect(() => {
     const { gl, scene } = get();
-    gl.toneMapping = inside ? THREE.NeutralToneMapping : THREE.ACESFilmicToneMapping;
-    gl.toneMappingExposure = inside ? 1.05 : 0.9;
+    gl.toneMapping = THREE.NeutralToneMapping;
+    gl.toneMappingExposure = inside ? 1.05 : frame ? 0.8 : 1.06;
     scene.userData.redraw = 4;
-  }, [get, inside]);
+  }, [get, inside, frame]);
   return null;
 }
 
-function Lights({ hour, cx, cz, span, top, inside }: { hour: number; cx: number; cz: number; span: number; top: number; inside: boolean }) {
+function Lights({ dir, front, hour, cx, cz, span, top, inside }: { dir: THREE.Vector3; /** World z of the street side. */ front: number; hour: number; cx: number; cz: number; span: number; top: number; inside: boolean }) {
   const light = React.useRef<THREE.DirectionalLight>(null);
-  const dir = sunDirection(hour);
   const dist = span * 2 + top;
   React.useEffect(() => {
     light.current?.target.position.set(cx, 0, cz);
@@ -535,12 +596,12 @@ function Lights({ hour, cx, cz, span, top, inside }: { hour: number; cx: number;
   const n = nightAt(hour);
   return (
     <>
-      <hemisphereLight args={[blend("#e6f0ff", "#6f86c8", n), blend("#cfc6b8", "#4d4a55", n), (inside ? 0.12 : 0.38) * (1 - 0.35 * n)]} />
+      <hemisphereLight args={[blend(inside ? "#e6f0ff" : "#fff4e4", "#8d9bc6", n), blend("#cfc6b8", "#6a6266", n), (inside ? 0.12 : 0.7) * (1 - 0.35 * n)]} />
       <directionalLight
         ref={light}
         position={[cx + dir.x * dist, dir.y * dist, cz + dir.z * dist]}
-        intensity={(warm ? 2.4 : 3.2) * (1 - n) + 0.12 * n}
-        color={blend(warm ? "#ffd2a1" : "#fff7ea", "#8ea6ff", n)}
+        intensity={(warm ? 2.4 : 3.2) * (1 - n) + 0.4 * n}
+        color={blend(warm ? "#ffd2a1" : "#fff1da", "#b4c2ee", n)}
         castShadow
         shadow-mapSize={[4096, 4096]}
         shadow-bias={-0.0003}
@@ -552,6 +613,8 @@ function Lights({ hour, cx, cz, span, top, inside }: { hour: number; cx: number;
         shadow-camera-near={0.5}
         shadow-camera-far={dist * 3}
       />
+      {/* the street lamp on the front of the house, in the evening */}
+      {!inside && <pointLight position={[cx, 5.2, front + 5]} intensity={150 * n} color="#ffcf98" decay={2} distance={30} />}
     </>
   );
 }
@@ -572,13 +635,16 @@ function Rig({ box, preset, frameToken, orbit }: { box: THREE.Box3; preset: View
       void c.rotateTo(0, 0, animate);
       void c.fitToBox(box, animate, { paddingTop: 2, paddingBottom: 2, paddingLeft: 2, paddingRight: 2 });
     } else if (preset === "street") {
-      void c.rotateTo(Math.PI / 9, Math.PI / 2.25, animate);
-      sphere.radius *= 1.05;
-      void c.fitToSphere(sphere, animate);
+      // from across the road, a little above eye level
+      const mid = box.getCenter(new THREE.Vector3());
+      const wide = box.max.x - box.min.x;
+      const high = box.max.y;
+      const back = Math.max(9, high * 1.45, (wide * 1.25 * size.height) / size.width / 0.63);
+      void c.setLookAt(mid.x + wide * 0.75, Math.max(2.4, high * 0.45), box.max.z + back, mid.x, high * 0.46, box.max.z - 2, animate);
     } else {
       void c.rotateTo(Math.PI / 5, Math.PI / 3.3, animate);
       // a low window: keep the roof clear of the toolbar
-      sphere.radius *= size.height < 620 ? 1.1 : 0.9;
+      sphere.radius *= size.height < 620 ? 0.98 : 0.86;
       void c.fitToSphere(sphere, animate);
     }
     // frameToken forces a re-frame on request
@@ -656,13 +722,17 @@ export default function BuildingScene(props: BuildingSceneProps) {
     }
     return { x0, y0, x1, y1 };
   }, [allStoreys]);
+  // paving runs around the house only; the rest of the plot is garden
+  const walls = React.useMemo(() => (allStoreys[0] ? planBounds({ ...allStoreys[0].plan, objects: [] }) : bounds), [allStoreys, bounds]);
   const last = allStoreys[allStoreys.length - 1];
   const top = last ? last.z + last.ftf + PARAPET : 3;
   const box = React.useMemo(() => new THREE.Box3(new THREE.Vector3(bounds.x0, 0, -bounds.y1), new THREE.Vector3(bounds.x1, top, -bounds.y0)), [bounds, top]);
   const cx = (bounds.x0 + bounds.x1) / 2;
   const cz = -(bounds.y0 + bounds.y1) / 2;
   const span = Math.max(bounds.x1 - bounds.x0, bounds.y1 - bounds.y0, 6);
-  const sun = sunDirection(props.hour);
+  const north = allStoreys[0]?.plan.north;
+  const sun = React.useMemo(() => sunDirection(props.hour, north ?? 0), [props.hour, north]);
+  const walled = !!allStoreys[0]?.plan.objects?.some((o) => o.item === "compound-wall" || o.item === "fence" || o.item.startsWith("gate-"));
   const visibleTop = storeys.length - 1;
   const renderRef = React.useRef<(() => void) | null>(null);
   const preparing = React.useRef<((busy: boolean) => void) | null>(null);
@@ -678,20 +748,20 @@ export default function BuildingScene(props: BuildingSceneProps) {
       shadows="percentage"
       onCreated={quickShaders}
       dpr={[1, 1.75]}
-      gl={{ antialias: true, preserveDrawingBuffer: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 0.9 }}
+      gl={{ antialias: true, preserveDrawingBuffer: true, toneMapping: THREE.NeutralToneMapping, toneMappingExposure: 1.06 }}
       camera={{ fov: 35, near: 0.1, far: 2000, position: [cx + 30, 25, cz + 30] }}
     >
       {night > 0.05 ? <DuskSky night={night} /> : <Sky distance={4500} sunPosition={[sun.x, sun.y, sun.z]} turbidity={6} rayleigh={props.hour < 8 || props.hour > 16.5 ? 2.5 : 1.2} mieCoefficient={0.004} mieDirectionalG={0.85} />}
       <fog attach="fog" args={[blend("#dfe9f1", "#2a2f49", night), 120, 420]} />
       <HourLooks hour={props.hour} glass={mats.glass} />
       <SkyEnvironment sun={sun} warm={warm} strength={inside ? 0.5 : 0.9} night={night} />
-      <Lights hour={props.hour} cx={cx} cz={cz} span={span} top={top} inside={inside} />
-      {inside && <Surroundings bounds={bounds} night={night} />}
+      <Lights dir={sun} front={-walls.y0} hour={props.hour} cx={cx} cz={cz} span={span} top={top} inside={inside} />
+      {(stage === undefined || stage >= 4) && <Surroundings bounds={bounds} walled={walled} inside={inside} night={night} />}
       <StillShadows />
-      <Exposure inside={inside} />
+      <Exposure inside={inside} frame={stage !== undefined && stage < 4} />
       <LibraryWatch />
       <Ground cx={cx} cz={cz} see={stage !== undefined && stage <= 2} />
-      {(stage === undefined || stage >= 3) && <Apron bounds={bounds} mats={mats} />}
+      {(stage === undefined || stage >= 3) && <Apron bounds={walls} mats={mats} />}
       {storeys[0] && (stage === undefined || stage >= 3) && <Plinth s={storeys[0]} mats={mats} />}
       {props.structure && stage !== undefined && stage < 4 && <StructureFrame model={props.structure} storeys={storeys} stage={stage} labels />}
       {(stage === undefined || stage >= 2) && storeys.map((s, i) => (
@@ -700,6 +770,7 @@ export default function BuildingScene(props: BuildingSceneProps) {
         <StoreyMesh
           mode={stage === undefined || stage >= 4 ? "full" : stage === 3 ? "walls" : "frame"}
           s={s}
+          inside3d={inside}
           mats={mats}
           heights={heights}
           finishes={finishes}

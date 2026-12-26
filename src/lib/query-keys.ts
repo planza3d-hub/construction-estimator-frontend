@@ -22,6 +22,12 @@ export const qk = {
   estimate: (id: string) => ["estimates", id] as const,
   compare: (a: string, b: string) => ["estimates", "compare", a, b] as const,
 
+  planner: {
+    status: ["planner", "status"] as const,
+    rules: (at: unknown) => ["planner", "rules", at] as const,
+    cost: (choice: string, at: unknown) => ["planner", "cost", choice, at] as const,
+  },
+
   rates: {
     all: ["rates"] as const,
     list: (state: string | null, city: string | null, source: string | null) =>

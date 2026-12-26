@@ -1,8 +1,9 @@
 import type { Do } from "@/lib/auth";
-import { Calculator, FolderKanban, LayoutDashboard, Megaphone, BookOpenText, HardHat, PencilRuler, Settings, Wand2 } from "lucide-react";
+import { Calculator, FolderKanban, LayoutDashboard, Megaphone, BookOpenText, HardHat, PencilRuler, Settings, Shapes, Wand2 } from "lucide-react";
 
 export const NAV: { href: string; label: string; icon: typeof Settings; exact?: boolean; needs?: Do }[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, exact: true },
+  { href: "/planner", label: "Plan maker", icon: Shapes },
   { href: "/design", label: "Design studio", icon: PencilRuler },
   { href: "/concepts", label: "Room concepts", icon: Wand2 },
   { href: "/projects", label: "Projects", icon: FolderKanban },

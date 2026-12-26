@@ -14,6 +14,7 @@ import {
   wallSegmentPolygon,
   wallSolidIntervals,
 } from "@/lib/geometry";
+import { DIR_WORD, sidesOf } from "@/lib/compass";
 import { catalogItem } from "./catalog";
 import { objectBody, objectPrims, toneColor } from "./render2d";
 import type { Prim } from "./shapes";
@@ -262,8 +263,20 @@ export function sheetSvg(plan: FloorPlan, meta: SheetMeta): string {
   const nx = M + 16;
   const ny = H - M - 22;
   out.push(
-    `<g transform="translate(${nx} ${ny})"><circle r="6" fill="none" stroke="${ink}" stroke-width="0.3"/><polygon points="0,-6 2.2,3 0,1.5 -2.2,3" fill="${ink}"/><text y="-7.5" font-size="3" font-weight="700" text-anchor="middle" fill="${ink}">N</text></g>`,
+    `<g transform="translate(${nx} ${ny}) rotate(${f(plan.north ?? 0)})"><circle r="6" fill="none" stroke="${ink}" stroke-width="0.3"/><polygon points="0,-6 2.2,3 0,1.5 -2.2,3" fill="${ink}"/><text transform="translate(0 -8.6) rotate(${f(-(plan.north ?? 0))})" y="1" font-size="3" font-weight="700" text-anchor="middle" fill="${ink}">N</text></g>`,
   );
+  // what each side of the building looks towards
+  if (plan.north != null) {
+    const names = sidesOf(plan.north).map((d) => DIR_WORD[d].toUpperCase());
+    const mid = { x: X((bb.minX + bb.maxX) / 2), y: Y((bb.minY + bb.maxY) / 2) };
+    const place: [number, number, number][] = [
+      [mid.x, Math.max(M + 6, Y(bb.maxY) - 5), 0],
+      [Math.min(M + areaW + 5, X(bb.maxX) + 6), mid.y, 90],
+      [mid.x, Math.min(H - M - 5, Y(bb.minY) + 8), 0],
+      [Math.max(M + 5, X(bb.minX) - 5), mid.y, -90],
+    ];
+    place.forEach(([x, y, r], i) => out.push(`<text transform="translate(${f(x)} ${f(y)}) rotate(${r})" font-size="3.2" font-weight="700" letter-spacing="0.6" text-anchor="middle" fill="#6b7280">${names[i]}</text>`));
+  }
   const barM = scaleDen <= 100 ? 5 : scaleDen <= 250 ? 10 : 20;
   const sx = M + 30;
   const sy = H - M - 14;

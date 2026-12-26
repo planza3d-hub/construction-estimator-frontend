@@ -20,7 +20,7 @@ export const MAX_SCALE = 2000;
 export const toScreen = (v: View, p: Point): Point => ({ x: p.x * v.scale + v.tx, y: -p.y * v.scale + v.ty });
 export const toWorld = (v: View, s: Point): Point => ({ x: (s.x - v.tx) / v.scale, y: -(s.y - v.ty) / v.scale });
 
-export function fitView(bbox: BBox | null, width: number, height: number, padding = 48): View {
+export function fitView(bbox: BBox | null, width: number, height: number, padding = 84): View {
   if (!bbox || width <= 0 || height <= 0) {
     // Default: origin near bottom-left, 50 px/m.
     return { scale: BASE_SCALE, tx: 80, ty: Math.max(height - 80, 200) };

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowRight, Box, Calculator, FileDown, Layers, PencilRuler, Plus, Search } from "lucide-react";
+import { ArrowRight, Box, Calculator, FileDown, Layers, PencilRuler, Plus, Search, Shapes } from "lucide-react";
 import { api, errorMessage } from "@/lib/api";
 import { qk } from "@/lib/query-keys";
 import { formatINRCompact, toNumber } from "@/lib/format";
@@ -51,6 +51,11 @@ export default function DesignHome() {
             <div className="mt-6 flex flex-wrap gap-3">
               <Button size="lg" onClick={() => setOpen(true)}>
                 <Plus /> New design
+              </Button>
+              <Button size="lg" variant="outline" asChild className="border-white/30 bg-transparent text-white hover:bg-white/15 hover:text-white">
+                <Link href="/planner">
+                  <Shapes /> Plan maker
+                </Link>
               </Button>
               <Button size="lg" variant="ghost" asChild className="text-white hover:bg-white/15 hover:text-white">
                 <a href="#designs">

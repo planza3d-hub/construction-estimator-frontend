@@ -441,6 +441,15 @@ export function sampleFurniture(plan: FloorPlan): PlacedObject[] {
   return out;
 }
 
+/** A dining table in the free part of a furnished living room, if there is space. */
+export function diningBeside(plan: FloorPlan, room: Room): PlacedObject[] {
+  const f = new Furnisher(room, plan);
+  for (const o of plan.objects ?? []) if (pointInPolygon(o, room.polygon)) f.placed.push(o);
+  const kept = f.placed.length;
+  dining(f, room, f.placed.find((o) => o.item.startsWith("sofa")));
+  return f.placed.slice(kept).map((o) => ({ ...o, id: `${o.id}-dining` }));
+}
+
 type Dress = (o: PlacedObject | null, i: DesignItem | undefined) => PlacedObject | null;
 
 /** Bed on the best wall, then wardrobe, dressing unit and shelf side by side. */

@@ -611,6 +611,8 @@ export interface FloorPlan {
   annotations?: Annotation[];
   /** Interior design per room. Absent on older plans. */
   designs?: RoomDesign[];
+  /** Where north is: degrees clockwise from "up" on the drawing. */
+  north?: number | null;
   /** Set by the server; lets it refuse a save that would overwrite someone else's work. */
   version?: string;
 }
