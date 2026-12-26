@@ -21,7 +21,7 @@ export function SitesPage() {
       <PageHeader title="Sites" description="Every building under construction, and what needs you there." />
       <Load q={sites}>
         {(list) => !list.length ? (
-          <Card><EmptyState icon={<HardHat />} title="No site is running yet" description="When a customer says yes, open the project, go to Progress and start the site." action={<Button asChild><Link href="/projects">Go to projects <ArrowRight /></Link></Button>} /></Card>
+          <Card><EmptyState icon={<HardHat />} title="No site is running yet" description="When a customer says yes, open the project, choose the tab Site and start it." action={<Button asChild><Link href="/projects">Go to projects <ArrowRight /></Link></Button>} /></Card>
         ) : (
           <ul className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">{list.map((s) => <SiteCard key={s.project_id} s={s} />)}</ul>
         )}
