@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { BRAND } from "./brand";
+import { BRAND, inApp } from "./brand";
 import { Boq } from "./boq";
 import { Enter } from "./enter";
 import { Journey } from "./journey";
@@ -88,7 +88,7 @@ export function Welcome() {
         </section>
         <Torch>
           <h2>Bring one drawing. See what&rsquo;s inside it.</h2>
-          <Link href="/design" className={s.primary}>
+          <Link href={inApp("/design")} className={s.primary}>
             Open the studio <ArrowRight aria-hidden />
           </Link>
         </Torch>

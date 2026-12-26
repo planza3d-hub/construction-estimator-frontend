@@ -5,6 +5,7 @@ import * as React from "react";
 import Link from "next/link";
 import { ArrowRight, MoveHorizontal } from "lucide-react";
 import { useMotionValueEvent, useReducedMotion, useScroll, useSpring } from "framer-motion";
+import { inApp } from "./brand";
 import { PHOTOS, lines, sizes, type Box, type Photo } from "./photos";
 import s from "./welcome.module.css";
 
@@ -198,7 +199,7 @@ export function Journey() {
           </h1>
           <div>
             <p>Upload a floor plan. Get a 3D home you can walk through, rooms you can restyle, and a bill of quantities measured from the same walls.</p>
-            <Link href="/design" className={s.primary}>
+            <Link href={inApp("/design")} className={s.primary}>
               Open the studio <ArrowRight aria-hidden />
             </Link>
           </div>
