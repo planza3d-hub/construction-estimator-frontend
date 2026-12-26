@@ -137,7 +137,7 @@ export const DESIGN_ITEMS: Record<string, DesignItemInfo> = {
   "coffee-table": { name: "Coffee table", max: 1, styles: { rectangle: "Rectangle", round: "Round" }, materials: HARD, rooms: L },
   "side-table": { name: "Side table", max: 2, styles: { round: "Round" }, materials: HARD, rooms: L },
   "tv-unit": { name: "TV unit", max: 1, styles: { floating: "Wall-hung", standing: "Standing", wall: "Whole TV wall", capsule: "Long, rounded ends" }, materials: HARD, rooms: L, second: "Drawers" },
-  bookshelf: { name: "Bookshelf", max: 1, styles: { open: "Open", lit: "Narrow, lit" }, materials: HARD, rooms: ["living", "bedroom"] },
+  bookshelf: { name: "Bookshelf", max: 1, styles: { open: "Open", lit: "Narrow, lit" }, materials: HARD, rooms: ["living", "bedroom"], second: "Back and boards" },
   rug: { name: "Rug", max: 1, styles: { plain: "Plain", border: "With border", arc: "Arches", worn: "Woven pattern" }, materials: ["rug"], rooms: ["living", "bedroom"] },
   "floor-lamp": { name: "Floor lamp", max: 1, styles: { shade: "With shade" }, materials: ["metal"], rooms: ["living", "bedroom"] },
   "potted-plant": { name: "Plant", max: 2, styles: { leafy: "Leafy", palm: "Tall palm" }, materials: ["paint"], rooms: ALL },

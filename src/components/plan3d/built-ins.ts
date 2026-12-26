@@ -455,14 +455,15 @@ export function builtIn(put: Put, o: PlacedObject, style: string, accent: string
     case "bookshelf": {
       if (style !== "lit") return false;
       const t = 0.022;
+      const inside = o.second ? libraryMaterial("paint", o.second) : wood;
       for (const s of [-1, 1]) board(put, wood, s < 0 ? -w / 2 : w / 2 - t, s < 0 ? -w / 2 + t : w / 2, 0, h, -d / 2, d / 2);
-      board(put, wood, -w / 2 + t, w / 2 - t, 0, h, -d / 2, -d / 2 + 0.012);
+      board(put, inside, -w / 2 + t, w / 2 - t, 0, h, -d / 2, -d / 2 + 0.012);
       const n = Math.max(3, Math.round(h / 0.42));
       const step = (h - 0.1 - t) / n;
       board(put, wood, -w / 2 + t, w / 2 - t, 0, 0.1, -d / 2, d / 2 - 0.01);
       for (let i = 0; i <= n; i++) {
         const y = 0.1 + step * i;
-        board(put, wood, -w / 2 + t, w / 2 - t, y, y + t, -d / 2 + 0.012, d / 2 - 0.006);
+        board(put, i === n ? wood : inside, -w / 2 + t, w / 2 - t, y, y + t, -d / 2 + 0.012, d / 2 - 0.006);
         if (i === n) continue;
         put(roundedBox(0.01, step - t - 0.01, 0.006, 0.002), glowMaterial(WARM, 6), [-w / 2 + t + 0.004, y + t + (step - t) / 2, -d / 2 + 0.09], [0, Math.PI / 2, 0], false);
         wash(put, step - t, w - 2 * t, [0, y + t + (step - t) / 2, -d / 2 + 0.015], [0, 0, -Math.PI / 2], 0.6);

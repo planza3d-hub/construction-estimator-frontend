@@ -340,12 +340,13 @@ export function designedParts(o: PlacedObject, accent = "#a5673f", kitchen?: Kit
     }
     case "bookshelf": {
       const t = 0.025;
+      const inside = o.second ? libraryMaterial("paint", o.second) : m;
       for (const x of [-w / 2 + t / 2, w / 2 - t / 2]) put(roundedBox(t, h, d, 0.003), m, [x, h / 2, 0]);
-      put(roundedBox(w, h, 0.012, 0.002), m, [0, h / 2, -d / 2 + 0.008]);
+      put(roundedBox(w, h, 0.012, 0.002), inside, [0, h / 2, -d / 2 + 0.008]);
       const n = 5;
       for (let i = 0; i <= n; i++) {
         const y = 0.06 + ((h - 0.06 - t) * i) / n;
-        put(roundedBox(w - 2 * t, t, d - 0.015, 0.003), m, [0, y + t / 2, 0.004]);
+        put(roundedBox(w - 2 * t, t, d - 0.015, 0.003), i === n ? m : inside, [0, y + t / 2, 0.004]);
         if (i === n) continue;
         const c = ["#d9d0c2", shade(accent, 0.8), "#3c3a38", "#b9ab97", "#7f8577"];
         books(put, i % 2 ? -w / 2 + 0.06 : w / 2 - 0.06 - w * 0.42, y + t, 0, w * 0.42, i, c);

@@ -132,12 +132,14 @@ export function readWish(wish: string, design: Omit<RoomDesign, "room_id">, grou
     // "leave the rest" is what happens anyway; "nothing except X" means only X
     .replace(/(,|\band\b)?\s*\b(leave|keep) (everything|all|the rest|rest)\b[^,;.]*/g, "").replace(/\bnothing( else)? (except|but|other than|apart from)( for)?\b/g, "only")
     .replace(/\b(base|lower|bottom|wall|upper|top|hanging|overhead) units?\b/g, "$1 cabinets").replace(/\blaminates?\b/g, "cabinets")
+    // "olive light green" is a light olive green
+    .replace(/\b(\w+) (light|dark|pale|deep) (green|blue|grey|gray|pink|brown)\b/g, (w, a: string, b: string, c: string) => (`${a} ${c}` in COLOURS ? `${b} ${a} ${c}` : w))
     .replace(/\bgolden\b/g, "gold").replace(/\buppers\b/g, "upper cabinets").replace(/\blowers\b/g, "lower cabinets").replace(/\b(less|not( so| too)?|non|no)[ -](glossy?|shiny)\b/g, "matte").replace(/\bshiny\b/g, "glossy").replace(/\bcabinets (?=light)/g, "cabinets strip ")
     .replace(/\b(no|without( any)?) changes?\b( (to|in|on|for))?/g, "don't change").replace(/\b(don'?t|do not|never) (like|love)\b/g, "dislike").replace(/\bdo not\b|\bdont\b/g, "don't")
     // "navy lower and white upper cabinets", "navy below and white above"
     .replace(/\b(lower|base|bottom|upper|top|wall)(?= and [a-z ]*\b(lower|base|bottom|upper|top|wall) cabinets)/g, "$1 cabinets")
     .replace(SHADE_AT, (_, shade: string, where: string) => (group === "kitchen" ? `${shade} ${/above|top/.test(where) ? "wall" : "base"} cabinets` : _))
-    .split(/[,;.\n]+|\band then\b|\bbut\b|\balso\b|\band (?=(?:the |a |an |add |make |change |remove |open |no )|[a-z ]*(?:cabinets|worktop|shelves|wall|floor|tiles|handles|knobs|island|light|splash|backsplash|splashback|chimney|ceiling|curtains?|blinds?|cushions?|wardrobe|sofa|bed|rug|carpet)\b)|\bwith\b/)
+    .split(/[,;.\n]+|\band then\b|\bbut\b|\balso\b|\band (?=(?:the |a |an |add |make |change |remove |open |no )|[a-z ]*(?:cabinets|worktop|shelves|wall|floor|tiles|handles|knobs|island|light|splash|backsplash|splashback|chimney|ceiling|curtains?|blinds?|cushions?|wardrobe|sofa|bed|rug|carpet)\b)|\band (?=[a-z ]*(?:combination|combo|contrast)\b)|\bwith\b/)
     .map((c) => c.trim())
     .filter((c) => /[a-z]/.test(c));
   const added = new RegExp("\\bwith (?:a |an |some )?([^,;.]+)").exec(wish.toLowerCase())?.[1];
@@ -160,7 +162,8 @@ export function readWish(wish: string, design: Omit<RoomDesign, "room_id">, grou
     }
     // "make it darker" goes on about the part named last
     const s = topic && !PARTS.test(raw) ? (/\b(it|them|these|those|this|that)\b/.test(raw) ? raw.replace(/\b(it|them|these|those|this|that)\b/, topic) : `${raw} ${topic}`) : raw;
-    if (d.kitchen && group === "kitchen") kitchen(s, d.kitchen, changes, already);
+    // "… with white combination": the second colour goes on the wall cabinets
+    if (d.kitchen && group === "kitchen") kitchen(TWO.test(raw) && /cabinets|kitchen|colour/.test(topic || "cabinets") ? `${raw} wall cabinets` : s, d.kitchen, changes, already);
     // "… with a shoe cabinet" asks for one
     room(added && added.startsWith(raw.replace(/^(a|an|some) /, "").replace(/cabinets$/, "")) ? `with ${s}` : s, d, group, changes, already);
     const part = raw.match(PARTS)?.[0];
@@ -180,6 +183,7 @@ export function readWish(wish: string, design: Omit<RoomDesign, "room_id">, grou
   return { design: d, changes: [...new Set(changes)], already: already.length > 0, missed };
 }
 
+const TWO = /\b(combination|combo|contrast)\b/;
 const SHADE_AT = new RegExp(`\\b((?:(?:light|dark|matte|glossy) )?(?:${[...Object.keys(COLOURS), ...Object.keys(WOODS)].sort((a, b) => b.length - a.length).join("|")})) (above|below|on top|at the top|at the bottom|on the bottom)\\b(?! (?:the|of|cabinets|worktop))`, "g");
 const PARTS = /(base|lower|bottom|wall|upper|top|hanging|overhead|tall) cabinets|cabinets|lofts?|worktop|counters?|splash(back)?|backsplash|tiles|shelves|shelf|racks?|handles?|knobs?|tap|faucet|island|chimney|hood|appliances|fridge|oven|walls?|floor(ing)?|ceiling|curtains?|blinds?|sofa|bed|wardrobe|rug|carpet|tv unit|table|armchairs?|cushions?|tall unit|plants?|lamps?|lights\b|lighting|chandelier|nightstand|fan\b/;
 
@@ -326,7 +330,7 @@ const describe = (text: string, f: DesignFinish, names: Record<string, string>) 
   const stone = pick(s, STONES);
   if (stone && !c && stone[1][0] === f.material) return stone[0];
   const m = say(f, names);
-  if (c && m === "painted") return c;
+  if (c && m === "painted") return !/^(light|dark|off)/.test(c) && /\b(light|pale|dark|deep)\b/.test(s) ? `${/\b(light|pale)\b/.test(s) ? "light" : "dark"} ${c}` : c;
   if (!c && (wantsLighter(s) || wantsDarker(s))) return `a ${wantsLighter(s) ? "lighter" : "darker"} shade`;
   return c && !m.includes(c) ? `${c} ${m}` : m;
 };
@@ -409,10 +413,10 @@ function room(text: string, d: Omit<RoomDesign, "room_id">, group: RoomGroup, ou
     if (c) { d.accent = c[1]; out.push(`Cushions in ${c[0]}.`); }
   }
   // furniture: "green velvet sofa", "remove the rug", "add a plant"
-  const words: [RegExp, string][] = [[/sofa|couch/, "sofa"], [/\bbed\b|headboard/, "bed-"], [/wardrobe|almirah|closet/, "wardrobe"], [/rug|carpet/, "rug"], [/tv unit|tv cabinet/, "tv-unit"], [/coffee table|cent(er|re) table/, "coffee-table"], [/armchairs?|\bchairs?\b/, "armchair"], [/plants?/, "potted-plant"], [/painting|wall art|picture/, "wall-art"], [/floor lamp/, "floor-lamp"], [/book ?shelf/, "bookshelf"], [/dress(er|ing)/, "dresser"], [/shoe (rack|cabinets?)/, "shoe-rack"], [/bedside|night ?stand|side tables?/, "nightstand"], [/pouf|ottoman/, "pouf"], [/\bfan\b/, "ceiling-fan"]];
+  const words: [RegExp, string][] = [[/sofa|couch/, "sofa"], [/\bbed\b|headboard/, "bed-"], [/wardrobe|almirah|closet/, "wardrobe"], [/rug|carpet/, "rug"], [/tv unit|tv cabinet/, "tv-unit"], [/coffee table|cent(er|re) table/, "coffee-table"], [/armchairs?|\bchairs?\b/, "armchair"], [/plants?/, "potted-plant"], [/painting|wall art|picture/, "wall-art"], [/floor lamp/, "floor-lamp"], [/book ?(shelf|case)|\b(shelf|shelves|racks?)\b/, "bookshelf"], [/dress(er|ing)/, "dresser"], [/shoe (rack|cabinets?)/, "shoe-rack"], [/bedside|night ?stand|side tables?/, "nightstand"], [/pouf|ottoman/, "pouf"], [/\bfan\b/, "ceiling-fan"]];
   const about = s.replace(/behind (the )?(tv|bed|sofa)( unit)?|\b(tv|bed|sofa) wall\b/, "");
   for (const [re, id] of words) {
-    if (!re.test(about) || (id === "armchair" && /sofa/.test(s))) continue;
+    if (!re.test(about) || (id === "armchair" && /sofa/.test(s)) || (id === "bookshelf" && /shoe|wall (shelf|shelves)/.test(s))) continue;
     const i = d.furniture.findIndex((f) => f.item.startsWith(id));
     const info = DESIGN_ITEMS[d.furniture[i]?.item ?? (id === "sofa" ? "sofa-3" : id === "bed-" ? "bed-queen" : id)];
     if (!info || !info.rooms.includes(group)) continue;
@@ -428,11 +432,17 @@ function room(text: string, d: Omit<RoomDesign, "room_id">, group: RoomGroup, ou
       out.push(`${info.name} added, if there is a free place for it.`);
     }
     const f = d.furniture[i < 0 ? d.furniture.length - 1 : i];
+    const two = TWO.test(s) ? colourIn(s) : null;
+    if (two && info.second) {
+      f.second = two[1];
+      out.push(`${info.name}: ${info.second.toLowerCase()} in ${two[0]}.`);
+      continue;
+    }
     const can = Object.fromEntries(info.materials.map((m) => [m, FURNITURE_MATERIALS[m]]));
     const v = finish(s, { material: f.material, color: f.color }, can, "paint");
     if (v) {
       // shutters of a wardrobe, headboard of a bed: the colour you see
-      if (info.second && f.second && !pick(s, WOODS)) f.second = v.color;
+      if (info.second && f.second && f.item !== "bookshelf" && !pick(s, WOODS)) f.second = v.color;
       else Object.assign(f, v);
       out.push(`${info.name} in ${describe(s, v, can)}.`);
     }
