@@ -1,20 +1,23 @@
 "use client";
-// "Design this room": upload photos or a video of an interior (or take a
-// ready-made look), see it in the real room at once, correct it, check what
-// it does to the BOQ, then keep it.
+// The concept panel: show a picture or say what you would like, see it in the
+// real room, ask for changes in your own words, go back to any version, then
+// keep one. Pictures and free wording are read by Claude; simple wishes also
+// work without it.
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Check, ChevronDown, GitCompareArrows, ImagePlus, Loader2, Plus, Sparkles, Trash2, Wand2, X } from "lucide-react";
+import { ArrowUp, Check, ChevronDown, ImagePlus, Info, Loader2, SlidersHorizontal, Sparkles, Trash2, Wand2, X } from "lucide-react";
 import { toast } from "sonner";
-import type { DesignItem, FloorPlan, ProjectIntake, RoomDesign } from "@/lib/types";
+import type { FloorPlan, ProjectIntake, RoomDesign } from "@/lib/types";
 import { api, errorMessage } from "@/lib/api";
 import { canEdit, useAuth } from "@/lib/auth";
-import { formatINR } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { polygonArea } from "@/lib/geometry";
-import { DESIGN_ITEMS, GROUP_NAME, type RoomGroup, groupOf, FLOOR_MATERIALS, FURNITURE_MATERIALS, LOOKS, WALL_MATERIALS, applyDesign, canDesign, designOf, removeDesign, tidyDesign } from "@/lib/design/room-design";
+import { GROUP_NAME, type Look, LOOKS, type RoomGroup, applyDesign, canDesign, designOf, groupOf, removeDesign, tidyDesign } from "@/lib/design/room-design";
 import { VIDEO, photo, picture, videoFrames, type ReferencePicture } from "@/lib/design/reference-pictures";
+import { firstLook, readWish } from "@/lib/design/wish-reader";
 import { Button } from "@/components/ui/button";
+import { CostChange } from "./design-cost";
+import { type Change, DesignList } from "./design-list";
 import type { WalkNav } from "./walk-nav";
 
 export interface Draft {
@@ -23,208 +26,115 @@ export interface Draft {
 }
 
 const MAX = 6;
-type Change = (patch: Partial<RoomDesign>) => void;
 
-// ---------------------------------------------------------------- small controls
+/** One step of the concept: what was asked, what came of it, how it looked. */
+interface Version {
+  id: number;
+  design: RoomDesign;
+  name: string;
+  /** The customer's words. */
+  asked?: string;
+  pictures: ReferencePicture[];
+  changes: string[];
+  missed: string[];
+  ideas: string[];
+  /** Small picture of the room, taken once it is on screen. */
+  thumb?: string;
+  /** Changed by hand; further changes join it. */
+  hand?: boolean;
+  /** Claude has read it from pictures, so it can be compared with them. */
+  read?: boolean;
+}
+interface Session {
+  versions: Version[];
+  at: number;
+  serial: number;
+}
+/** What was tried in each room, kept while the page is open. */
+const sessions = new Map<string, Session>();
 
-function Choice({ label, value, options, onChange }: { label: string; value: string; options: Record<string, string>; onChange: (v: string) => void }) {
-  // a plain select also opens in full screen
-  return (
-    <select aria-label={label} value={value} onChange={(e) => onChange(e.currentTarget.value)} className="h-7 min-w-0 flex-1 rounded-md border bg-card px-1.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-      {Object.entries(options).map(([k, v]) => (
-        <option key={k} value={k}>
-          {v}
-        </option>
-      ))}
-    </select>
-  );
+const EXAMPLES: Record<RoomGroup, { first: string[]; next: string[] }> = {
+  kitchen: {
+    first: ["Italian kitchen in walnut and white marble", "Sage green cabinets with brass handles", "Simple white kitchen with black worktop"],
+    next: ["Change the wall cabinets to open shelves", "Make the base cabinets navy blue", "Black granite worktop", "White brick tiles above the worktop"],
+  },
+  living: {
+    first: ["Warm modern living room with marble TV wall", "Calm Japandi room in light oak", "Dark and luxurious with brass"],
+    next: ["Make the sofa olive green", "Wooden floor", "Lighter walls", "Remove the rug"],
+  },
+  bedroom: {
+    first: ["Calm bedroom in beige and oak", "Classic bedroom with panelled walls", "Dark, hotel-like bedroom"],
+    next: ["White wardrobe shutters", "Navy blue headboard", "Warm light", "Darker floor"],
+  },
+  entry: {
+    first: ["Welcoming entrance with a shoe cabinet", "White brick entrance", "Entrance in teak"],
+    next: ["Light grey walls", "Marble floor", "Add a plant"],
+  },
+};
+
+const lookColours = (d: Look["design"]) =>
+  d.kitchen
+    ? [d.kitchen.lower_finish.color, d.kitchen.upper_finish.color, d.kitchen.counter.color, d.kitchen.splash.color, d.kitchen.metal, d.floor!.color]
+    : [d.wall.color, d.feature.color, d.floor!.color, d.furniture[0]?.color ?? d.accent, d.furniture[1]?.second ?? d.accent];
+
+/** A small copy of a picture for the version list. */
+async function small(url: string, width: number, type = "image/jpeg"): Promise<{ url: string; blob: Blob }> {
+  const img = new Image();
+  img.src = url;
+  await img.decode();
+  const c = document.createElement("canvas");
+  c.width = Math.min(width, img.width);
+  c.height = Math.round((img.height * c.width) / img.width);
+  c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+  const blob = await new Promise<Blob>((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error("no picture"))), type, 0.85));
+  return { url: c.toDataURL(type, 0.8), blob };
 }
 
-function Colour({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
-  // the picker reports every step of a drag; the room is rebuilt when it rests
-  const [now, setNow] = React.useState(value);
-  const [from, setFrom] = React.useState(value);
-  if (from !== value) {
-    setFrom(value);
-    setNow(value);
-  }
-  const timer = React.useRef<ReturnType<typeof setTimeout>>(undefined);
-  React.useEffect(() => () => clearTimeout(timer.current), []);
+function Bubble({ v, last, busy, onIdea, onCompare }: { v: Version; last: boolean; busy: boolean; onIdea: (t: string) => void; onCompare?: () => void }) {
   return (
-    <label className="relative size-7 shrink-0 cursor-pointer overflow-hidden rounded-md border shadow-xs focus-within:ring-2 focus-within:ring-ring" style={{ background: now }} title={label}>
-      <input
-        type="color"
-        aria-label={label}
-        value={now}
-        onChange={(e) => {
-          const v = e.currentTarget.value;
-          setNow(v);
-          clearTimeout(timer.current);
-          timer.current = setTimeout(() => onChange(v), 250);
-        }}
-        className="absolute inset-0 cursor-pointer opacity-0"
-      />
-    </label>
-  );
-}
-
-function Tick({ label, on, onChange }: { label: string; on: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <label className="flex cursor-pointer items-center gap-1.5">
-      <input type="checkbox" checked={on} onChange={(e) => onChange(e.currentTarget.checked)} className="accent-[var(--primary)]" />
-      {label}
-    </label>
-  );
-}
-
-function Row({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div className="space-y-1">
-      <p className="text-[11px] font-medium text-muted-foreground">{title}</p>
-      <div className="flex flex-wrap items-center gap-1.5">{children}</div>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------- the design as a list
-
-function DesignList({ design, group, change }: { design: RoomDesign; group: RoomGroup; change: Change }) {
-  const { feature, ceiling, light, curtain } = design;
-  const item = (i: number, patch: Partial<DesignItem> | null) => change({ furniture: design.furniture.flatMap((f, k) => (k !== i ? [f] : patch ? [{ ...f, ...patch }] : [])) });
-  const missing = Object.entries(DESIGN_ITEMS).filter(([id, x]) => x.rooms.includes(group) && !design.furniture.some((f) => f.item === id || ["sofa", "bed-"].some((k) => id.startsWith(k) && f.item.startsWith(k))));
-  return (
-    <div className="space-y-3">
-      <Row title="Walls">
-        <Choice label="Wall finish" value={design.wall.material} options={WALL_MATERIALS} onChange={(material) => change({ wall: { ...design.wall, material } })} />
-        <Colour label="Wall colour" value={design.wall.color} onChange={(color) => change({ wall: { ...design.wall, color } })} />
-      </Row>
-      <Row title="Feature wall">
-        <Choice label="Feature wall place" value={feature.place} options={group === "living" ? { none: "None", tv: "Behind the TV", sofa: "Behind the sofa" } : group === "bedroom" ? { none: "None", bed: "Behind the bed" } : { none: "None" }} onChange={(v) => change({ feature: { ...feature, place: v as typeof feature.place } })} />
-        {feature.place !== "none" && (
-          <>
-            <Choice label="Feature wall style" value={feature.style} options={{ plain: "Plain", panels: "Panels", fluted: "Fluted", moulding: "Mouldings", mural: "Palm mural, framed", arch: "Niche, rounded top" }} onChange={(v) => change({ feature: { ...feature, style: v as typeof feature.style } })} />
-            <div className="flex w-full gap-1.5">
-              <Choice label="Feature wall material" value={feature.material} options={WALL_MATERIALS} onChange={(material) => change({ feature: { ...feature, material } })} />
-              <Colour label="Feature wall colour" value={feature.color} onChange={(color) => change({ feature: { ...feature, color } })} />
+    <div className="space-y-2">
+      {(v.asked || v.pictures.length > 0) && (
+        <div className="ml-8 rounded-xl rounded-br-sm bg-primary-soft px-3 py-2 text-primary-soft-foreground">
+          {v.pictures.length > 0 && (
+            <div className="mb-1.5 flex flex-wrap gap-1 last:mb-0">
+              {v.pictures.map((p) => (
+                // eslint-disable-next-line @next/next/no-img-element -- a local object URL
+                <img key={p.id} src={p.url} alt={p.name} className="h-14 rounded-md object-cover" />
+              ))}
             </div>
-            {feature.style !== "arch" && <div className="flex w-full gap-1.5">
-              <Choice
-                label="Centre slab"
-                value={feature.centre?.material ?? "none"}
-                options={{ none: "No centre slab", ...Object.fromEntries(Object.entries(WALL_MATERIALS).map(([k, v]) => [k, `Centre: ${v}`])) }}
-                onChange={(m) => change({ feature: { ...feature, centre: m === "none" ? null : { material: m, color: feature.centre?.color ?? "#e6e2db" } } })}
-              />
-              {feature.centre && <Colour label="Centre slab colour" value={feature.centre.color} onChange={(color) => change({ feature: { ...feature, centre: { ...feature.centre!, color } } })} />}
-            </div>}
-            {((feature.centre && feature.style !== "arch") || feature.style === "mural") && <Tick label={feature.style === "mural" ? "Hidden light in the frame" : "Hidden light beside the slab"} on={feature.glow} onChange={(glow) => change({ feature: { ...feature, glow } })} />}
-          </>
-        )}
-      </Row>
-      <Row title="Floor">
-        <Choice
-          label="Floor"
-          value={design.floor?.material ?? "keep"}
-          options={{ keep: "As in the requirements", ...FLOOR_MATERIALS }}
-          onChange={(m) => change({ floor: m === "keep" ? null : { material: m, color: design.floor?.color ?? "#d9cdbb" } })}
-        />
-        {design.floor && <Colour label="Floor colour" value={design.floor.color} onChange={(color) => change({ floor: { ...design.floor!, color } })} />}
-      </Row>
-      <Row title="Ceiling and light">
-        <Choice label="Ceiling" value={ceiling.style} options={{ plain: "Flat ceiling", cove: "False ceiling, cove", tray: "False ceiling, tray", round: "False ceiling, rounded" }} onChange={(v) => change({ ceiling: { ...ceiling, style: v as typeof ceiling.style } })} />
-        <Colour label="Ceiling colour" value={ceiling.color} onChange={(color) => change({ ceiling: { ...ceiling, color } })} />
-        <div className="flex w-full gap-1.5">
-          <Choice label="Light colour" value={light.tone} options={{ warm: "Warm light", neutral: "Neutral light", cool: "Cool light" }} onChange={(v) => change({ light: { ...light, tone: v as typeof light.tone } })} />
-          <Choice label="Lamp" value={light.fixture} options={{ none: "No hanging lamp", pendant: "Pendant", chandelier: "Chandelier", globes: "Glass globes" }} onChange={(v) => change({ light: { ...light, fixture: v as typeof light.fixture } })} />
+          )}
+          {v.asked}
         </div>
-        <div className="flex w-full gap-4">
-          {ceiling.style !== "plain" && <Tick label="Hidden light" on={ceiling.glow} onChange={(glow) => change({ ceiling: { ...ceiling, glow } })} />}
-          <Tick label="Spotlights" on={ceiling.spots} onChange={(spots) => change({ ceiling: { ...ceiling, spots } })} />
-        </div>
-      </Row>
-      <Row title="Curtains">
-        <Choice label="Curtains" value={curtain.style} options={{ none: "None", sheer: "Sheer", drapes: "Drapes", layered: "Sheer and drapes", blinds: "Blinds", slats: "Wooden slats" }} onChange={(v) => change({ curtain: { ...curtain, style: v as typeof curtain.style } })} />
-        <Colour label="Curtain colour" value={curtain.color} onChange={(color) => change({ curtain: { ...curtain, color } })} />
-      </Row>
-      <Row title="Furniture">
-        {design.furniture.map((f, i) => {
-          const info = DESIGN_ITEMS[f.item];
-          if (!info) return null;
-          return (
-            <div key={f.item} className="w-full rounded-lg border p-1.5">
-              <div className="mb-1 flex items-center justify-between">
-                <span className="font-medium">{info.name}</span>
-                <span className="flex items-center gap-1">
-                  {info.max > 1 && <Choice label={`Number of ${info.name}`} value={String(f.count)} options={Object.fromEntries(Array.from({ length: info.max }, (_, k) => [String(k + 1), `× ${k + 1}`]))} onChange={(v) => item(i, { count: Number(v) })} />}
-                  <button type="button" aria-label={`Remove ${info.name}`} onClick={() => item(i, null)} className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground">
-                    <Trash2 className="size-3.5" />
-                  </button>
-                </span>
-              </div>
-              <div className="flex gap-1.5">
-                {f.item.startsWith("sofa") && (
-                  <Choice label="Sofa size" value={f.item} options={{ "sofa-2": "2 seater", "sofa-3": "3 seater", "sofa-l": "L-shape" }} onChange={(v) => item(i, { item: v })} />
-                )}
-                {f.item.startsWith("bed-") && <Choice label="Bed size" value={f.item} options={{ "bed-king": "King", "bed-queen": "Queen", "bed-single": "Single" }} onChange={(v) => item(i, { item: v })} />}
-                {Object.keys(info.styles).length > 1 && <Choice label={`${info.name} style`} value={f.style} options={info.styles} onChange={(style) => item(i, { style })} />}
-                {info.materials.length > 1 && <Choice label={`${info.name} material`} value={f.material} options={Object.fromEntries(info.materials.map((m) => [m, FURNITURE_MATERIALS[m]]))} onChange={(material) => item(i, { material })} />}
-                <Colour label={`${info.name} colour`} value={f.color} onChange={(color) => item(i, { color })} />
-                {info.second && <Colour label={`${info.name}: ${info.second.toLowerCase()} colour`} value={f.second ?? "#efece6"} onChange={(second) => item(i, { second })} />}
-              </div>
-            </div>
-          );
-        })}
-        {missing.length > 0 && (
-          <label className="flex w-full items-center gap-1.5 text-muted-foreground">
-            <Plus className="size-3.5" />
-            <Choice
-              label="Add furniture"
-              value=""
-              options={{ "": "Add furniture…", ...Object.fromEntries(missing.map(([id, x]) => [id, x.name])) }}
-              onChange={(id) => {
-                const x = DESIGN_ITEMS[id];
-                if (x) change({ furniture: [...design.furniture, { item: id, count: 1, style: Object.keys(x.styles)[0], material: x.materials[0], color: "#c9bca8" }] });
-              }}
-            />
-          </label>
+      )}
+      <div className="space-y-1.5">
+        {v.changes.map((c, i) => (
+          <p key={i} className="flex gap-1.5">
+            <Check className="mt-0.5 size-3.5 shrink-0 text-success" /> {c}
+          </p>
+        ))}
+        {v.missed.map((c, i) => (
+          <p key={i} className="flex gap-1.5 text-muted-foreground">
+            <Info className="mt-0.5 size-3.5 shrink-0" /> {c}
+          </p>
+        ))}
+        {last && onCompare && (
+          <button type="button" disabled={busy} onClick={onCompare} className="flex items-center gap-1 text-primary hover:underline disabled:opacity-60" title="Claude looks at your room next to your pictures and corrects what differs">
+            <Sparkles className="size-3.5" /> Bring it closer to my picture
+          </button>
         )}
-        <span className="flex items-center gap-1.5">
-          <Colour label="Cushion colour" value={design.accent || "#a5673f"} onChange={(accent) => change({ accent })} /> Cushions
-        </span>
-      </Row>
+        {last && v.ideas.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 pt-1">
+            {v.ideas.map((t) => (
+              <button key={t} type="button" disabled={busy} onClick={() => onIdea(t)} className="rounded-full border px-2.5 py-1 text-left text-[11px] transition hover:border-primary/50 hover:bg-accent/40 disabled:opacity-60">
+                {t}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
-
-// ---------------------------------------------------------------- what it costs
-
-/** BOQ total with and without the design, priced by the same service as the BOQ. */
-function CostChange({ plans, before, intake }: { plans: FloorPlan[]; before: FloorPlan[]; intake?: ProjectIntake | null }) {
-  const ready = !!intake?.location?.city && !!intake.property?.subtype;
-  const key = (p: FloorPlan[]) => JSON.stringify(p.map((x) => [x.id, x.designs, x.objects]));
-  const [settled, setSettled] = React.useState({ plans, before });
-  React.useEffect(() => {
-    const t = setTimeout(() => setSettled({ plans, before }), 900);
-    return () => clearTimeout(t);
-  }, [plans, before]);
-  const total = async (p: FloorPlan[]) => Number((await api.estimates.preview(intake!, p)).summary.grand_total);
-  const a = useQuery({ queryKey: ["design-cost", key(settled.before)], queryFn: () => total(settled.before), enabled: ready, staleTime: 60_000, retry: false });
-  const b = useQuery({ queryKey: ["design-cost", key(settled.plans)], queryFn: () => total(settled.plans), enabled: ready, staleTime: 60_000, retry: false });
-  if (!ready) return <p className="text-muted-foreground">The cost shows here once the project has a city and building type.</p>;
-  if (a.isError || b.isError) return <p className="text-muted-foreground">Cost not available: {errorMessage(a.error ?? b.error)}</p>;
-  if (a.data === undefined || b.data === undefined || settled.plans !== plans) return <p className="flex items-center gap-1.5 text-muted-foreground"><Loader2 className="size-3 animate-spin" /> Working out the cost…</p>;
-  const d = b.data - a.data;
-  return (
-    <div>
-      <p className="flex justify-between font-medium">
-        <span>BOQ total</span>
-        <span className="tabular">{d >= 0 ? "+" : "−"} {formatINR(Math.abs(d))}</span>
-      </p>
-      <p className="text-[11px] text-muted-foreground">Panelling, curtains, lights and new furniture use sample rates until you enter yours.</p>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------- panel
 
 export function DesignPanel({
   nav,
@@ -239,8 +149,11 @@ export function DesignPanel({
   onClose,
   shot,
   clear,
+  first,
 }: {
   clear: number;
+  /** The room the visitor came for; it counts until they have walked there. */
+  first?: string | null;
   nav: WalkNav;
   /** Plan of the storey you walk on, without the draft. */
   plan: FloorPlan;
@@ -259,7 +172,10 @@ export function DesignPanel({
   React.useSyncExternalStore(nav.subscribe, nav.snapshot, nav.snapshot);
   const { user } = useAuth();
   const may = canEdit(user);
-  const roomId = draft?.design.room_id ?? nav.pose?.room ?? null;
+  const stands = nav.pose?.room ?? null;
+  const [target, setTarget] = React.useState(first ?? null);
+  if (target && target === stands) setTarget(null);
+  const roomId = draft?.design.room_id ?? target ?? stands;
   const here = plan.rooms.find((r) => r.id === roomId);
   const possible = plan.rooms.filter((r) => canDesign(r.kind) && r.polygon.length >= 3);
   const room = here && canDesign(here.kind) ? here : null;
@@ -268,26 +184,48 @@ export function DesignPanel({
   const design = draft?.design ?? saved;
 
   const status = useQuery({ queryKey: ["designs", "status"], queryFn: api.designs.status, staleTime: 60_000, retry: false });
-  const [pictures, setPictures] = React.useState<ReferencePicture[]>([]);
-  const [busy, setBusy] = React.useState<{ what: "files" | "read" | "compare" | "keep"; part?: number } | null>(null);
-  const [notes, setNotes] = React.useState<{ title: string; list: string[] } | null>(null);
-  const [view, setView] = React.useState<string | null>(null);
+  const claude = !!status.data?.ready;
+
+  // the versions of this room; the map outlives the panel, the counter redraws
+  const key = `${plan.id}|${room?.id ?? ""}`;
+  const [, redraw] = React.useReducer((n: number) => n + 1, 0);
+  const session = sessions.get(key) ?? { versions: [], at: -1, serial: 0 };
+  const put = (s: Session) => {
+    sessions.set(key, s);
+    redraw();
+  };
+  const { versions, at } = session;
+  const now = draft ? versions[at] : undefined;
+
+  const [attached, setAttached] = React.useState<ReferencePicture[]>([]);
+  const [wish, setWish] = React.useState("");
+  const [busy, setBusy] = React.useState<{ what: "files" | "ask" | "compare" | "keep"; part?: number } | null>(null);
   const [editing, setEditing] = React.useState(false);
+  const [looks, setLooks] = React.useState(false);
+  /** Answer to a request that changed nothing. */
+  const [note, setNote] = React.useState<{ asked: string; text: string; room: string } | null>(null);
   const input = React.useRef<HTMLInputElement>(null);
+  const box = React.useRef<HTMLTextAreaElement>(null);
+  const stream = React.useRef<HTMLDivElement>(null);
+  const alive = React.useRef(true);
+  React.useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
 
   // pictures kept with the design come back when the panel is opened again
-  const kept = (saved?.references ?? []).join();
+  const keptIds = (saved?.references ?? []).join();
   const keptPictures = useQuery({
-    queryKey: ["designs", "references", kept],
-    queryFn: async () => Promise.all(kept.split(",").map(async (id) => picture(await api.files.blob(id), id))),
-    enabled: !!kept,
+    queryKey: ["designs", "references", keptIds],
+    queryFn: async () => Promise.all(keptIds.split(",").map(async (id) => picture(await api.files.blob(id), id))),
+    enabled: !!keptIds,
     staleTime: Infinity,
     retry: false,
   });
-  const shownPictures = pictures.length ? pictures : (keptPictures.data ?? []);
 
-  const all = React.useRef<ReferencePicture[]>([]);
-  React.useEffect(() => () => all.current.forEach((p) => URL.revokeObjectURL(p.url)), []);
+  const bottom = () => setTimeout(() => stream.current?.scrollTo({ top: stream.current.scrollHeight, behavior: "smooth" }), 60);
 
   const addFiles = async (files: FileList | File[]) => {
     const list = [...files];
@@ -296,7 +234,7 @@ export function DesignPanel({
     const got: ReferencePicture[] = [];
     try {
       for (const f of list) {
-        const free = MAX - pictures.length - got.length;
+        const free = MAX - attached.length - got.length;
         if (free <= 0) {
           toast.info(`The first ${MAX} pictures are used`);
           break;
@@ -307,56 +245,116 @@ export function DesignPanel({
     } catch (e) {
       toast.error("Couldn't use that file", { description: e instanceof Error ? e.message : undefined });
     }
-    all.current.push(...got);
-    setPictures((p) => [...p, ...got].slice(0, MAX));
+    setAttached((p) => [...p, ...got].slice(0, MAX));
     setBusy(null);
+    box.current?.focus();
   };
 
-  const start = (d: Omit<RoomDesign, "room_id">) => {
+  /** Takes a small picture of the room for the version, once it stands still. */
+  const photograph = (id: number, tries = 0) => {
+    setTimeout(async () => {
+      if (!alive.current) return;
+      if (nav.moving && tries < 8) return photograph(id, tries + 1);
+      const url = shot(1);
+      const s = sessions.get(key);
+      if (!url || !s) return;
+      const { url: thumb } = await small(url, 240).catch(() => ({ url: "" }));
+      if (thumb) put({ ...s, versions: s.versions.map((v) => (v.id === id ? { ...v, thumb } : v)) });
+    }, tries ? 700 : 2600);
+  };
+
+  /** Shows a new version in the room. */
+  const show = (v: Omit<Version, "id" | "design"> & { design: Omit<RoomDesign, "room_id"> }, go: boolean) => {
     if (!room) return;
-    const design = tidyDesign({ ...d, room_id: room.id });
-    setDraft({ planId: plan.id, design });
-    setView(null);
-    const { left } = applyDesign(plan, design, clear);
-    if (left.length) toast.info("Some pieces do not fit", { description: `${left.join(", ")}: no free place that keeps doors and walking space clear.` });
+    const next = tidyDesign({ ...v.design, room_id: room.id });
+    if (room.kind !== "kitchen") delete next.kitchen;
+    const { left } = applyDesign(plan, next, clear);
+    const s = sessions.get(key) ?? session;
+    const id = s.serial + 1;
+    const cramped = left.length ? `No free place that keeps doors and walking space clear: ${left.join(", ").toLowerCase()}.` : null;
+    // said once, not again with every change
+    const said = s.versions.some((x) => cramped && x.missed.includes(cramped));
+    put({ versions: [...s.versions, { ...v, id, design: next, missed: [...v.missed, ...(cramped && !said ? [cramped] : [])] }].slice(-30), at: Math.min(s.versions.length, 29), serial: id });
+    setDraft({ planId: plan.id, design: next });
+    setNote(null);
+    setLooks(false);
     // look at it from the best corner once it is there
-    setTimeout(() => nav.goRoom?.(room.id), 150);
+    if (go) setTimeout(() => nav.goRoom?.(room.id), 150);
+    photograph(id);
+    bottom();
   };
 
-  const read = async () => {
-    if (!room) return;
-    setBusy({ what: "read" });
-    setNotes(null);
+  const start = (l: Look) => show({ design: l.design, name: l.name, pictures: [], changes: [l.design.summary], missed: [], ideas: EXAMPLES[group].next }, true);
+
+  const about = () => {
+    const xs = room!.polygon.map((p) => p.x);
+    const ys = room!.polygon.map((p) => p.y);
+    return `${GROUP_NAME[group]}, ${(Math.max(...xs) - Math.min(...xs)).toFixed(1)} × ${(Math.max(...ys) - Math.min(...ys)).toFixed(1)} m, ${polygonArea(room!.polygon).toFixed(0)} m²`;
+  };
+  const view = async () => {
+    const url = shot(1);
+    return url ? (await small(url, 1280)).blob : null;
+  };
+
+  const ask = async (text = wish) => {
+    const asked = text.trim();
+    if (!room || busy || (!asked && !attached.length)) return;
+    if (!may) return;
+    const images = attached;
+    const name = asked || "From your pictures";
+    if (!claude) {
+      if (images.length) {
+        toast.info("Pictures need the Claude connection", { description: asked ? "Your words are used now; the picture stays attached." : "Say in words what you like in the picture, or start from a look." });
+        if (!asked) return;
+      }
+      const look = firstLook(asked, group);
+      const r = readWish(asked, design ?? look.design, group, !design);
+      if (design && !r.changes.length) {
+        setNote({ asked, room: room.id, text: r.already && !r.missed.length ? "It is already like that." : "I did not understand that one. Name a part and a colour or material, such as “base cabinets in sage green”. Free wording and pictures need the Claude connection." });
+        bottom();
+        return;
+      }
+      show({ design: r.design, name, asked, pictures: [], changes: design ? r.changes : [`Started from the look “${look.name}”.`, ...r.changes], missed: r.missed.map((m) => `Not understood: “${m}”.`), ideas: EXAMPLES[group].next.filter((x) => x.toLowerCase() !== asked.toLowerCase()) }, !design);
+      setWish("");
+      return;
+    }
+    setBusy({ what: "ask" });
+    bottom();
     try {
-      const xs = room.polygon.map((p) => p.x);
-      const ys = room.polygon.map((p) => p.y);
-      const size = `${GROUP_NAME[group]}, ${(Math.max(...xs) - Math.min(...xs)).toFixed(1)} × ${(Math.max(...ys) - Math.min(...ys)).toFixed(1)} m, ${polygonArea(room.polygon).toFixed(0)} m²`;
-      const r = await api.designs.read(shownPictures.map((p) => p.blob), size);
-      start(r.design);
-      if (r.not_covered.length) setNotes({ title: "In your pictures, but not in the 3D library yet", list: r.not_covered });
+      if (design && asked) {
+        const earlier = versions.slice(0, at + 1).flatMap((v) => (v.asked ? [v.asked.replace(/\s+/g, " ")] : [])).slice(-6).join("\n");
+        const r = await api.designs.revise({ wish: asked, earlier, room: about(), design, images: images.map((p) => p.blob), view: await view() });
+        if (!r.changes.length) {
+          setNote({ asked, room: room.id, text: r.not_covered.join(" ") || "It is already like that." });
+          setWish("");
+          setAttached([]);
+          bottom();
+          return;
+        }
+        show({ design: r.design, name, asked, pictures: images, changes: r.changes, missed: r.not_covered, ideas: r.ideas }, false);
+      } else {
+        const r = await api.designs.read(images.map((p) => p.blob), about(), asked);
+        show({ design: r.design, name, asked, pictures: images, changes: [r.design.summary], missed: r.not_covered.map((x) => `Not in the 3D library yet: ${x}`), ideas: r.ideas, read: images.length > 0 }, true);
+      }
+      setWish("");
+      setAttached([]);
     } catch (e) {
-      toast.error("Couldn't read the pictures", { description: errorMessage(e) });
+      toast.error("Couldn't make this concept", { description: errorMessage(e) });
     } finally {
       setBusy(null);
     }
   };
 
-  const capture = () => {
-    const url = shot(1);
-    if (url) setView(url);
-    return url;
-  };
-
   const compare = async () => {
-    const url = capture();
-    if (!url || !design) return;
+    if (!design || !now) return;
+    const pictures = now.pictures;
     setBusy({ what: "compare" });
     try {
-      const now = await photo(await (await fetch(url)).blob(), "room");
-      all.current.push(now);
-      const r = await api.designs.compare(shownPictures.map((p) => p.blob), [now.blob], design);
-      setNotes({ title: r.differences.length ? "Corrected after comparing" : "It matches your pictures", list: r.differences });
-      setDraft({ planId: plan.id, design: tidyDesign({ ...r.design, room_id: design.room_id }) });
+      const v = await view();
+      if (!v) return;
+      const r = await api.designs.compare(pictures.map((p) => p.blob), [v], design);
+      if (!r.differences.length) toast.success("It matches your picture");
+      else show({ design: r.design, name: "Closer to your picture", pictures, changes: r.differences.map((d) => `Corrected: ${d}`), missed: [], ideas: r.ideas, read: true }, false);
     } catch (e) {
       toast.error("Couldn't compare", { description: errorMessage(e) });
     } finally {
@@ -364,15 +362,25 @@ export function DesignPanel({
     }
   };
 
+  const open = (i: number) => {
+    const v = versions[i];
+    put({ ...session, at: i });
+    setDraft(v ? { planId: plan.id, design: v.design } : null);
+    if (v && !v.thumb) photograph(v.id);
+  };
+
+  /** Pictures that led to the version on screen, at most six. */
+  const used = versions.slice(0, at + 1).flatMap((v) => v.pictures).filter((p, i, l) => l.indexOf(p) === i).slice(-MAX);
+
   const keep = async () => {
     if (!draft || !onKeep) return;
     setBusy({ what: "keep" });
     try {
       let references = draft.design.references;
-      if (projectId && pictures.length) references = (await Promise.all(pictures.map((p) => api.designs.keepReference(projectId, p.blob, p.name)))).map((r) => r.id);
+      if (projectId && used.length) references = (await Promise.all(used.map((p) => api.designs.keepReference(projectId, p.blob, p.name)))).map((r) => r.id);
       else if (saved && !references.length) references = saved.references;
-      const design = { ...draft.design, references };
-      await change((p) => applyDesign(p, design, clear).plan, "Design saved");
+      const next = { ...draft.design, references };
+      await change((p) => applyDesign(p, next, clear).plan, "Design kept: the plan, the 3D view and the BOQ now have it");
       setDraft(null);
     } catch (e) {
       toast.error("Couldn't save the design", { description: errorMessage(e) });
@@ -389,167 +397,261 @@ export function DesignPanel({
   };
 
   const edit: Change = (patch) => {
-    if (!design) return;
-    setDraft({ planId: plan.id, design: { ...design, ...patch } });
+    if (!design || !room) return;
+    const next = { ...design, ...patch };
+    const last = draft ? versions[at] : undefined;
+    if (last?.hand && at === versions.length - 1) {
+      put({ ...session, versions: versions.map((v) => (v === last ? { ...v, design: next } : v)) });
+      photograph(last.id);
+    } else {
+      const id = session.serial + 1;
+      put({ versions: [...versions, { id, design: next, name: "Changed by hand", pictures: [], changes: ["Changed by hand."], missed: [], ideas: [], hand: true }].slice(-30), at: Math.min(versions.length, 29), serial: id });
+      photograph(id);
+    }
+    setDraft({ planId: plan.id, design: next });
   };
 
+  const lookGrid = (
+    <div className="grid grid-cols-2 gap-1.5">
+      {LOOKS.filter((l) => l.room === group).map((l) => (
+        <button key={l.id} type="button" disabled={!may || !!busy} onClick={() => start(l)} title={l.design.summary} className="rounded-lg border p-1.5 text-left transition hover:border-primary/50 hover:bg-accent/40 disabled:opacity-60">
+          <span className="mb-1 flex h-8 overflow-hidden rounded">
+            {lookColours(l.design).map((c, i) => (
+              <span key={i} className="flex-1" style={{ background: c }} />
+            ))}
+          </span>
+          {l.name}
+        </button>
+      ))}
+    </div>
+  );
+
+  const shownVersions = versions.map((v, i) => ({ v, i }));
+  const chat = versions.slice(0, at + 1).slice(-4);
+
   return (
-    <section aria-label="Room design" className="absolute bottom-3 right-3 top-28 z-10 flex w-80 max-w-[calc(100%-1.5rem)] flex-col rounded-xl border bg-card/95 text-xs shadow-lg backdrop-blur">
+    <section
+      aria-label="Room concept"
+      className={cn(
+        "absolute bottom-3 right-3 top-28 z-10 flex w-88 max-w-[calc(100%-1.5rem)] flex-col rounded-xl border bg-card/95 text-xs shadow-lg backdrop-blur",
+        // on a phone the lower half, so the room stays in sight
+        versions.length > 0 && "max-sm:inset-x-2 max-sm:bottom-2 max-sm:top-[42%] max-sm:w-auto max-sm:max-w-none",
+      )}
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        e.preventDefault();
+        if (room && may && !busy) void addFiles(e.dataTransfer.files);
+      }}
+    >
       <header className="flex items-center justify-between border-b px-3 py-2">
         <span className="flex items-center gap-1.5 text-[13px] font-semibold">
-          <Wand2 className="size-4 text-primary" /> {room ? `Design: ${room.name}` : "Design a room"}
+          <Wand2 className="size-4 text-primary" /> {room ? `Concept: ${room.name}` : "Room concepts"}
         </span>
-        <button type="button" aria-label="Close design" onClick={onClose} className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground">
+        <button type="button" aria-label="Close concepts" onClick={onClose} className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground">
           <X className="size-4" />
         </button>
       </header>
 
-      <div className="flex-1 space-y-4 overflow-y-auto p-3">
-        {!room ? (
-          <div className="space-y-2">
-            <p className="text-muted-foreground">{possible.length ? "Living rooms, bedrooms and passages can be designed. Go to:" : "This floor has no living room, bedroom or passage. Set the room types in 2D first."}</p>
+      {!room ? (
+        <div className="space-y-2 p-3">
+          <p className="text-muted-foreground">{possible.length ? "Which room shall we design?" : "This floor has no kitchen, living room, bedroom or passage. Set the room types in 2D first."}</p>
+          <div className="flex flex-wrap gap-1.5">
             {possible.map((r) => (
-              <Button key={r.id} size="sm" variant="outline" onClick={() => nav.goRoom?.(r.id)}>
+              <Button key={r.id} size="sm" variant="outline" onClick={() => (setTarget(r.id), nav.goRoom?.(r.id))}>
                 {r.name}
               </Button>
             ))}
           </div>
-        ) : (
-          <>
-            <div className="space-y-2">
-              <p className="font-medium">1. Reference photos or video</p>
-              <div
-                className="grid grid-cols-3 gap-1.5"
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  if (!busy) void addFiles(e.dataTransfer.files);
-                }}
-              >
-                {shownPictures.map((p) => (
-                  <div key={p.id} className="group relative aspect-[4/3] overflow-hidden rounded-md border">
-                    {/* eslint-disable-next-line @next/next/no-img-element -- a local object URL */}
-                    <img src={p.url} alt={p.name} className="size-full object-cover" />
-                    {pictures.includes(p) && (
-                      <button type="button" aria-label="Remove picture" onClick={() => setPictures((l) => l.filter((x) => x !== p))} className="absolute right-0.5 top-0.5 rounded bg-black/60 p-0.5 text-white">
-                        <X className="size-3" />
-                      </button>
-                    )}
-                  </div>
-                ))}
-                {pictures.length < MAX && (
-                  <button
-                    type="button"
-                    disabled={!!busy || !may}
-                    onClick={() => input.current?.click()}
-                    className={cn("flex aspect-[4/3] flex-col items-center justify-center gap-1 rounded-md border-2 border-dashed text-muted-foreground transition hover:border-primary/50 hover:bg-accent/40 disabled:opacity-60", !shownPictures.length && "col-span-3 aspect-[3/1]")}
-                  >
-                    {busy?.what === "files" ? <Loader2 className="size-4 animate-spin" /> : <ImagePlus className="size-4" />}
-                    {busy?.what === "files" ? (busy.part ? `Picking frames ${Math.round(busy.part * 100)}%` : "Opening…") : shownPictures.length ? "Add" : "Add photos or a video"}
-                  </button>
-                )}
-              </div>
-              <input
-                ref={input}
-                type="file"
-                multiple
-                accept="image/jpeg,image/png,image/webp,video/*"
-                className="hidden"
-                aria-label="Reference photos or video"
-                onChange={(e) => {
-                  const files = [...(e.currentTarget.files ?? [])];
-                  e.currentTarget.value = "";
-                  void addFiles(files);
-                }}
-              />
-              {status.data && !status.data.ready ? (
-                <p className="rounded-md bg-warning/10 p-2 text-muted-foreground">Reading pictures is not switched on yet: it needs a Claude API key. The ready-made looks below work without it.</p>
-              ) : (
-                <>
-                  <Button size="sm" className="w-full" disabled={!shownPictures.length || !!busy || !may || !status.data?.ready} onClick={() => void read()}>
-                    {busy?.what === "read" ? <Loader2 className="animate-spin" /> : <Sparkles />} {busy?.what === "read" ? "Reading the design…" : "Build this design in my room"}
-                  </Button>
-                  <p className="text-[11px] text-muted-foreground">Sends these pictures to Claude (Anthropic). Each reading is charged to your Claude account.</p>
-                </>
-              )}
-            </div>
-
-            <div className="space-y-2">
-              <p className="font-medium">Or start from a look</p>
-              <div className="grid grid-cols-2 gap-1.5">
-                {LOOKS.filter((l) => l.room === group).map((l) => (
-                  <button key={l.id} type="button" disabled={!may || !!busy} onClick={() => (setNotes(null), start(l.design))} title={l.design.summary} className="rounded-lg border p-1.5 text-left transition hover:border-primary/50 hover:bg-accent/40 disabled:opacity-60">
-                    <span className="mb-1 flex h-6 overflow-hidden rounded">
-                      {[l.design.wall.color, l.design.feature.color, l.design.floor!.color, l.design.furniture[0].color, l.design.furniture[1].second ?? l.design.accent].map((c, i) => (
-                        <span key={i} className="flex-1" style={{ background: c }} />
-                      ))}
+        </div>
+      ) : (
+        <>
+          {/* versions: the way back */}
+          {versions.length > 0 && (
+            <div className="flex shrink-0 gap-1.5 overflow-x-auto border-b p-2" role="group" aria-label="Versions">
+              <button type="button" aria-pressed={!draft} disabled={!!busy} onClick={() => open(-1)} className={cn("w-18 shrink-0 rounded-md border p-0.5 text-center text-[10px] leading-tight", !draft && "border-primary ring-1 ring-primary")}>
+                <span className="flex h-10 items-center justify-center rounded bg-muted text-muted-foreground">{saved ? "Kept" : "Empty"}</span>
+                <span className="mt-0.5 block truncate px-0.5">In your plan</span>
+              </button>
+              {shownVersions.map(({ v, i }) => (
+                <button key={v.id} type="button" aria-pressed={!!draft && i === at} disabled={!!busy} onClick={() => open(i)} title={v.name} className={cn("w-18 shrink-0 rounded-md border p-0.5 text-center text-[10px] leading-tight", draft && i === at && "border-primary ring-1 ring-primary")}>
+                  {v.thumb ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- a local picture
+                    <img src={v.thumb} alt="" className="h-10 w-full rounded object-cover" />
+                  ) : (
+                    <span className="flex h-10 items-center justify-center rounded bg-muted">
+                      <Loader2 className="size-3 animate-spin text-muted-foreground" />
                     </span>
-                    {l.name}
-                  </button>
-                ))}
-              </div>
+                  )}
+                  <span className="mt-0.5 block truncate px-0.5">
+                    {i + 1}. {v.name}
+                  </span>
+                </button>
+              ))}
             </div>
+          )}
 
-            {notes && (
-              <div className="rounded-md bg-muted/60 p-2">
-                <p className="font-medium">{notes.title}</p>
-                {notes.list.length > 0 && (
-                  <ul className="mt-1 list-disc space-y-0.5 pl-4 text-muted-foreground">
-                    {notes.list.map((n, i) => (
-                      <li key={i}>{n}</li>
+          <div ref={stream} className="flex-1 space-y-4 overflow-y-auto p-3">
+            {!design && (
+              <>
+                <div className="space-y-1">
+                  <p className="text-[13px] font-semibold">What would you like here?</p>
+                  <p className="text-muted-foreground">Add a picture you love, or describe it below. It is built in your own room, at its real size, and the BOQ follows.</p>
+                </div>
+                <button
+                  type="button"
+                  disabled={!!busy || !may}
+                  onClick={() => input.current?.click()}
+                  className="flex w-full flex-col items-center gap-1 rounded-lg border-2 border-dashed px-3 py-5 text-muted-foreground transition hover:border-primary/50 hover:bg-accent/40 disabled:opacity-60"
+                >
+                  <ImagePlus className="size-5" />
+                  <span className="font-medium text-foreground">Add photos or a video</span>
+                  Drop them here, or click to choose
+                </button>
+                <div className="flex flex-wrap gap-1.5">
+                  {EXAMPLES[group].first.map((t) => (
+                    <button key={t} type="button" disabled={!!busy || !may} onClick={() => void ask(t)} className="rounded-full border px-2.5 py-1 text-left text-[11px] transition hover:border-primary/50 hover:bg-accent/40 disabled:opacity-60">
+                      {t}
+                    </button>
+                  ))}
+                </div>
+                <div className="space-y-1.5">
+                  <p className="font-medium">Or start from a look</p>
+                  {lookGrid}
+                </div>
+              </>
+            )}
+
+            {draft && chat.map((v, i) => <Bubble key={v.id} v={v} last={i === chat.length - 1} busy={!!busy} onIdea={(t) => void ask(t)} onCompare={claude && v.read ? () => void compare() : undefined} />)}
+
+            {!draft && saved && (
+              <div className="space-y-2">
+                <p className="font-medium">In your plan now</p>
+                {saved.summary && <p className="text-muted-foreground">{saved.summary}</p>}
+                {keptPictures.data && (
+                  <div className="flex flex-wrap gap-1">
+                    {keptPictures.data.map((p) => (
+                      // eslint-disable-next-line @next/next/no-img-element -- a local object URL
+                      <img key={p.id} src={p.url} alt="Reference" className="h-14 rounded-md object-cover" />
                     ))}
-                  </ul>
+                  </div>
                 )}
+                <div className="flex flex-wrap gap-1.5">
+                  {EXAMPLES[group].next.map((t) => (
+                    <button key={t} type="button" disabled={!!busy || !may} onClick={() => void ask(t)} className="rounded-full border px-2.5 py-1 text-left text-[11px] transition hover:border-primary/50 hover:bg-accent/40 disabled:opacity-60">
+                      {t}
+                    </button>
+                  ))}
+                </div>
               </div>
+            )}
+
+            {note && note.room === room.id && (
+              <div className="space-y-2" role="status">
+                <p className="ml-8 rounded-xl rounded-br-sm bg-primary-soft px-3 py-2 text-primary-soft-foreground">{note.asked}</p>
+                <p className="flex gap-1.5 text-muted-foreground">
+                  <Info className="mt-0.5 size-3.5 shrink-0" /> {note.text}
+                </p>
+              </div>
+            )}
+
+            {(busy?.what === "ask" || busy?.what === "compare") && (
+              <p className="flex items-center gap-1.5 text-muted-foreground" role="status">
+                <Loader2 className="size-3.5 animate-spin" /> {busy.what === "compare" ? "Comparing your room with your picture…" : attached.length ? "Looking at your picture and planning the room…" : "Working on it…"}
+              </p>
             )}
 
             {design && (
-              <>
-                <div className="space-y-2">
-                  <p className="font-medium">2. The design</p>
-                  {design.summary && <p className="text-muted-foreground">{design.summary}</p>}
-                  <button type="button" aria-expanded={editing} onClick={() => setEditing((v) => !v)} className="flex items-center gap-1 text-primary hover:underline">
-                    <ChevronDown className={cn("size-3.5 transition", editing && "rotate-180")} /> {editing ? "Hide the list" : "Change materials, colours, furniture"}
-                  </button>
-                  {editing && (
-                    <fieldset className="min-w-0" disabled={!may || !!busy}>
-                      <DesignList design={design} group={group} change={edit} />
-                    </fieldset>
-                  )}
-                </div>
-
-                {shownPictures.length > 0 && (
-                  <div className="space-y-2">
-                    <p className="font-medium">3. Compare with your picture</p>
-                    {view && (
-                      <div className="grid grid-cols-2 gap-1.5">
-                        {[shownPictures[0].url, view].map((u, i) => (
-                          <figure key={i}>
-                            {/* eslint-disable-next-line @next/next/no-img-element -- a local picture */}
-                            <img src={u} alt={i ? "Your room" : "Reference"} className="aspect-[4/3] w-full rounded-md border object-cover" />
-                            <figcaption className="mt-0.5 text-center text-[11px] text-muted-foreground">{i ? "Your room" : "Reference"}</figcaption>
-                          </figure>
-                        ))}
-                      </div>
-                    )}
-                    <div className="flex gap-1.5">
-                      <Button size="sm" variant="outline" onClick={capture}>
-                        <GitCompareArrows /> Side by side
-                      </Button>
-                      {status.data?.ready && (
-                        <Button size="sm" variant="outline" disabled={!!busy || !may} onClick={() => void compare()} title="Claude compares this view with your pictures and corrects the design. Charged to your Claude account.">
-                          {busy?.what === "compare" ? <Loader2 className="animate-spin" /> : <Sparkles />} Improve match
-                        </Button>
-                      )}
-                    </div>
-                  </div>
+              <div className="space-y-3 border-t pt-3">
+                <button type="button" aria-expanded={looks} onClick={() => setLooks((v) => !v)} className="flex w-full items-center gap-1.5 font-medium hover:text-primary">
+                  <Sparkles className="size-3.5" /> Try another look <ChevronDown className={cn("ml-auto size-3.5 transition", looks && "rotate-180")} />
+                </button>
+                {looks && lookGrid}
+                <button type="button" aria-expanded={editing} onClick={() => setEditing((v) => !v)} className="flex w-full items-center gap-1.5 font-medium hover:text-primary">
+                  <SlidersHorizontal className="size-3.5" /> Choose materials and colours yourself <ChevronDown className={cn("ml-auto size-3.5 transition", editing && "rotate-180")} />
+                </button>
+                {editing && (
+                  <fieldset className="min-w-0" disabled={!may || !!busy}>
+                    <DesignList design={design} group={group} change={edit} />
+                  </fieldset>
                 )}
-              </>
+              </div>
             )}
-            <p className="text-[11px] text-muted-foreground">Powered by Poly Haven and ambientCG materials and models.</p>
-          </>
-        )}
-      </div>
+          </div>
+
+          {/* the request */}
+          <div className="space-y-1.5 border-t p-2">
+            {attached.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {attached.map((p) => (
+                  <span key={p.id} className="relative">
+                    {/* eslint-disable-next-line @next/next/no-img-element -- a local object URL */}
+                    <img src={p.url} alt={p.name} className="h-12 rounded-md border object-cover" />
+                    <button type="button" aria-label="Remove picture" onClick={() => setAttached((l) => l.filter((x) => x !== p))} className="absolute -right-1 -top-1 rounded-full bg-foreground p-0.5 text-background">
+                      <X className="size-2.5" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+            <form
+              className="flex items-end gap-1 rounded-lg border bg-card p-1 focus-within:ring-2 focus-within:ring-ring"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void ask();
+              }}
+            >
+              <Button type="button" size="icon-sm" variant="ghost" aria-label="Add photos or a video" title="Add photos or a video" disabled={!!busy || !may || attached.length >= MAX} onClick={() => input.current?.click()}>
+                {busy?.what === "files" ? <Loader2 className="animate-spin" /> : <ImagePlus />}
+              </Button>
+              <textarea
+                ref={box}
+                rows={2}
+                value={wish}
+                maxLength={1500}
+                disabled={!may}
+                aria-label="What would you like?"
+                placeholder={busy?.what === "files" && busy.part ? `Picking the clearest frames… ${Math.round(busy.part * 100)}%` : design ? "What shall we change? For example: open oak shelves" : "Describe the room you have in mind"}
+                onChange={(e) => setWish(e.currentTarget.value)}
+                onKeyDown={(e) => {
+                  e.stopPropagation(); // typing must not walk
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    void ask();
+                  }
+                }}
+                onPaste={(e) => {
+                  const files = [...e.clipboardData.files].filter((f) => f.type.startsWith("image/"));
+                  if (!files.length) return;
+                  e.preventDefault();
+                  void addFiles(files);
+                }}
+                className="min-h-9 min-w-0 flex-1 resize-none bg-transparent px-1 py-1 text-xs outline-none placeholder:text-muted-foreground"
+              />
+              <Button type="submit" size="icon-sm" aria-label="Show it in my room" title="Show it in my room" disabled={!!busy || !may || (!wish.trim() && !attached.length)}>
+                {busy?.what === "ask" ? <Loader2 className="animate-spin" /> : <ArrowUp />}
+              </Button>
+            </form>
+            {status.data && (
+              <p className="px-1 text-[11px] leading-snug text-muted-foreground">
+                {claude ? "Your words, pictures and a picture of the room go to Claude (Anthropic); each request is charged to your Claude account." : "Simple requests work now, free of charge. Reading pictures needs a Claude API key."}
+              </p>
+            )}
+            <input
+              ref={input}
+              type="file"
+              multiple
+              accept="image/jpeg,image/png,image/webp,video/*"
+              className="hidden"
+              aria-label="Reference photos or video"
+              onChange={(e) => {
+                const files = [...(e.currentTarget.files ?? [])];
+                e.currentTarget.value = "";
+                void addFiles(files);
+              }}
+            />
+          </div>
+        </>
+      )}
 
       {room && (draft || saved) && (
         <footer className="space-y-2 border-t p-3">
@@ -560,8 +662,8 @@ export function DesignPanel({
                 <Button size="sm" className="flex-1" disabled={!may || !onKeep || !!busy} onClick={() => void keep()}>
                   {busy?.what === "keep" ? <Loader2 className="animate-spin" /> : <Check />} Keep this design
                 </Button>
-                <Button size="sm" variant="outline" disabled={!!busy} onClick={() => (setDraft(null), setNotes(null), setView(null))}>
-                  Discard
+                <Button size="sm" variant="outline" disabled={!!busy} onClick={() => open(-1)} title="Shows your plan again; the versions stay here">
+                  Not now
                 </Button>
               </>
             ) : (

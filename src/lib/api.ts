@@ -355,10 +355,17 @@ export const api = {
     /** Whether reference pictures can be read (a Claude key is set). */
     status: () => request<{ ready: boolean; max_pictures: number }>("/designs/status"),
     /** Claude turns the pictures into a design. Costs money on every call. */
-    read: (images: Blob[], room: string) => {
-      const fd = form({ room });
+    read: (images: Blob[], room: string, wish = "") => {
+      const fd = form({ room, wish });
       images.forEach((b) => fd.append("image", b, "reference.jpg"));
       return request<DesignReply>("/designs/read", { method: "POST", form: fd });
+    },
+    /** Claude changes what the customer asks for and leaves the rest as it is. */
+    revise: (ask: { wish: string; earlier: string; room: string; design: RoomDesign; images: Blob[]; view: Blob | null }) => {
+      const fd = form({ wish: ask.wish, earlier: ask.earlier, room: ask.room, design: JSON.stringify({ ...ask.design, room_id: "", references: [] }) });
+      ask.images.forEach((b) => fd.append("image", b, "attached.jpg"));
+      if (ask.view) fd.append("view", ask.view, "room.jpg");
+      return request<DesignReply>("/designs/revise", { method: "POST", form: fd });
     },
     /** Claude compares the 3D room with the pictures and corrects the design. */
     compare: (images: Blob[], views: Blob[], design: RoomDesign) => {

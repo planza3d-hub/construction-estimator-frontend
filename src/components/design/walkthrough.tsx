@@ -104,7 +104,7 @@ function bestView(p: Point, ob: Obstacles): number {
 }
 
 /** What you come to see in a room counts more than tall boxes beside it. */
-const WORTH: Record<string, number> = { counter: 2, hob: 2, sink: 2, fridge: 0.5, wc: 7, "wc-indian": 7, basin: 6, vanity: 4, shower: 0.4, wardrobe: 0.6 };
+const WORTH: Record<string, number> = { counter: 2, island: 2.5, "tall-unit": 0.6, chimney: 0.5, "bar-stool": 0.3, hob: 2, sink: 2, fridge: 0.5, wc: 7, "wc-indian": 7, basin: 6, vanity: 4, shower: 0.4, wardrobe: 0.6 };
 
 /** Horizontal angle the lens covers on a typical wide view. */
 const VIEW = (84 * Math.PI) / 180;
@@ -1079,7 +1079,7 @@ export function RoomLights({ storey, slab }: { storey: Storey; slab: number }) {
           const off = fan ? Math.max(0.95, Math.max(w, h) * 0.24) : 0;
           const at = w >= h ? { x: c.x + off, y: c.y } : { x: c.x, y: c.y + off };
           const design = designOf(storey.plan, r.id);
-          return { id: r.id, c, at: pointInPolygon(at, r.polygon) ? at : c, power: Math.min(15, 4 + area * 0.55), polygon: r.polygon, spots: design ? washSpots(storey.plan, r, design, storey.z, storey.ftf - slab) : [], tone: design ? LAMP[design.light.tone] : "#ffe9cc", design, disc: !design || (!design.ceiling.spots && design.light.fixture === "none") };
+          return { id: r.id, c, at: pointInPolygon(at, r.polygon) ? at : c, power: Math.min(15, 4 + area * 0.55), polygon: r.polygon, spots: design ? washSpots(storey.plan, r, design, storey.z, storey.ftf - slab) : [], tone: design ? LAMP[design.light.tone] : "#fff1e2", design, disc: !design || (!design.ceiling.spots && design.light.fixture === "none") };
         }),
     [storey, slab],
   );

@@ -1,11 +1,12 @@
 // Sample furniture for rooms the user has not furnished, so an imported plan
 // can be walked through as a home instead of empty boxes. It is only shown in
 // the walkthrough: it is never saved to the plan and never reaches the BOQ.
-import type { DesignItem, FloorPlan, PlacedObject, Point, Room } from "@/lib/types";
+import type { DesignItem, FloorPlan, KitchenDesign, PlacedObject, Point, Room } from "@/lib/types";
 import { dist, pointInPolygon, polygonArea, projectOnSegment, signedArea, wallLength } from "@/lib/geometry";
+import { KITCHEN_DEFAULT, arrangeKitchen } from "./arrange-kitchen";
 import { catalogItem } from "./catalog";
 
-interface Edge {
+export interface Edge {
   a: Point;
   u: Point;
   /** Points into the room. */
@@ -49,13 +50,13 @@ function within(r: Rect, p: Point): boolean {
 const overlap = (a: Rect, b: Rect) => dist(a, b) < Math.hypot(a.width, a.depth) / 2 + Math.hypot(b.width, b.depth) / 2 && (samples(a).some((p) => within(b, p)) || samples(b).some((p) => within(a, p)));
 
 /** Furnishes one room; items already placed are kept clear of doors and of each other. */
-class Furnisher {
+export class Furnisher {
   readonly placed: PlacedObject[] = [];
   readonly edges: Edge[];
   private keepFree: Rect[] = [];
   private doors: Point[] = [];
-  private windows: { p: Point; half: number }[] = [];
-  private poly: Point[];
+  private windows: { p: Point; half: number; sill: number; head: number }[] = [];
+  readonly poly: Point[];
 
   constructor(
     private room: Room,
@@ -85,7 +86,8 @@ class Furnisher {
       const c = { x: w.start.x + u.x * o.position, y: w.start.y + u.y * o.position };
       if (this.distToEdge(c) > w.thickness / 2 + 0.2) continue;
       if (o.kind === "window" || o.kind === "ventilator") {
-        this.windows.push({ p: c, half: o.width / 2 });
+        const sill = o.sill ?? (o.kind === "window" ? 0.9 : 1.8);
+        this.windows.push({ p: c, half: o.width / 2, sill, head: sill + (o.height ?? (o.kind === "window" ? 1.2 : 0.45)) });
         continue;
       }
       const rotation = (Math.atan2(u.y, u.x) * 180) / Math.PI;
@@ -162,6 +164,15 @@ class Furnisher {
         }
     }
     return starts.every((s) => seen[s]);
+  }
+
+  /** Windows in one wall: from and to along it, and their heights. */
+  windowsOn(e: Edge): { t0: number; t1: number; sill: number; head: number }[] {
+    return this.windows.flatMap((w) => {
+      const v = { x: w.p.x - e.a.x, y: w.p.y - e.a.y };
+      const t = v.x * e.u.x + v.y * e.u.y;
+      return Math.abs(v.x * e.n.x + v.y * e.n.y) < 0.35 && t > 0 && t < e.L ? [{ t0: t - w.half, t1: t + w.half, sill: w.sill, head: w.head }] : [];
+    });
   }
 
   /** Adds an item unless it would shut someone in. */
@@ -319,30 +330,6 @@ function bedroom(f: Furnisher, room: Room) {
   if (area > 13) f.wall("study-desk", (s) => inCorner(s));
 }
 
-function kitchen(f: Furnisher) {
-  const longest = Math.max(...f.edges.map((e) => e.L));
-  let counter: PlacedObject | null = null;
-  // the longest worktop that still leaves a place for the fridge, else just the longest
-  for (const withFridge of [true, false])
-    for (let w = Math.min(longest - 0.04, 4.2); w >= (withFridge ? 1.6 : 1.2) && !counter; w -= 0.15) {
-      counter = f.wall("counter", (s) => s.edge.L - middle(s), { width: Math.round(w * 100) / 100, tall: false });
-      if (!counter) continue;
-      const n = front(counter);
-      f.reserve({ x: counter.x + n.x * 0.6, y: counter.y + n.y * 0.6, rotation: counter.rotation, width: counter.width, depth: 0.55 });
-      if (withFridge && !f.wall("fridge", (s) => inCorner(s), { width: 0.65, depth: 0.68, tall: true })) {
-        f.undo();
-        counter = null;
-      }
-    }
-  if (counter) {
-    const n = front(counter);
-    const u = { x: -n.y, y: n.x };
-    const on = (k: number) => ({ x: counter.x + u.x * k, y: counter.y + u.y * k, rotation: counter.rotation });
-    f.put("hob", on(counter.width / 4));
-    f.put("sink", on(-counter.width / 4), counter.width < 1.8 ? { width: 0.5 } : {});
-  }
-}
-
 function bath(f: Furnisher, room: Room) {
   f.wall("wc", (s) => Math.min(2, f.doorDistance(s)) + inCorner(s) * 0.3, { tall: false });
   if (polygonArea(room.polygon) > 1.8) f.wall("basin", (s) => -f.doorDistance(s) * 0.5 + middle(s) * 0.1, { width: 0.5, depth: 0.42, tall: false });
@@ -368,7 +355,7 @@ export function sampleFurniture(plan: FloorPlan): PlacedObject[] {
         bedroom(f, room);
         break;
       case "kitchen":
-        kitchen(f);
+        arrangeKitchen(f, KITCHEN_DEFAULT, 2.7, [], (o) => o);
         break;
       case "toilet":
       case "bathroom":
@@ -542,7 +529,7 @@ function tvWallFirst(f: Furnisher, room: Room, clear: number, sizes: [string, nu
 }
 
 /** Furniture of a room design. Items that do not fit are left out. */
-export function arrangeDesign(plan: FloorPlan, room: Room, items: DesignItem[], clear = 2.6): PlacedObject[] {
+export function arrangeDesign(plan: FloorPlan, room: Room, items: DesignItem[], clear = 2.6, fitted?: KitchenDesign | null): PlacedObject[] {
   const f = new Furnisher(room, plan);
   for (const o of plan.objects ?? []) if (pointInPolygon(o, room.polygon)) f.placed.push(o);
   const kept = f.placed.length;
@@ -559,6 +546,10 @@ export function arrangeDesign(plan: FloorPlan, room: Room, items: DesignItem[], 
     const p = { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2, rotation: 15 };
     if (pointInPolygon(p, room.polygon)) dress(f.put("ceiling-fan", p, { elevation: Math.max(2.3, clear - 0.36) }), fan);
   };
+  if (room.kind === "kitchen") {
+    arrangeKitchen(f, fitted ?? KITCHEN_DEFAULT, clear, items, dress);
+    return f.placed.slice(kept);
+  }
   if (room.kind !== "living" && room.kind !== "hall") {
     if (room.kind === "bedroom") arrangeBedroom(f, room, items, clear, dress);
     else arrangeEntry(f, items, dress);

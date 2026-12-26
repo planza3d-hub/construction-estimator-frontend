@@ -56,6 +56,8 @@ export function RoomInterior({ plan, room, design, pieces, z, top, heights }: { 
   React.useEffect(() => () => model.halos.forEach((g) => g.dispose()), [model]);
   React.useEffect(() => () => floor?.geometry.dispose(), [floor]);
   const at = lampSpot(plan, room, probeAt(room));
+  // over an island hang its own lamps
+  const own = design.light.fixture === "pendant" && (plan.objects ?? []).some((o) => o.item === "island" && pointInPolygon(o, room.polygon));
   const halo = haloMaterial(TONE[design.light.tone], 1.9);
   return (
     <group>
@@ -69,7 +71,7 @@ export function RoomInterior({ plan, room, design, pieces, z, top, heights }: { 
           <Joints room={room} color={design.floor!.color} />
         </>
       )}
-      {(design.light.fixture === "pendant" || design.light.fixture === "chandelier") && (
+      {!own && (design.light.fixture === "pendant" || design.light.fixture === "chandelier") && (
         <LibraryModel name={design.light.fixture === "chandelier" ? "Chandelier_02" : "modern_ceiling_lamp_01"} position={[at.x, top - 0.005, -at.y]} height={design.light.fixture === "chandelier" ? 0.72 : 0.8} hang cast={false} />
       )}
     </group>
@@ -191,5 +193,5 @@ export function RoomProbe({ plan, z, top }: { plan: FloorPlan; z: number; top: n
     }
     scene.userData.redraw = 4;
   });
-  return <hemisphereLight ref={fill} args={["#fff3e2", "#f3dfc6", 0]} />;
+  return <hemisphereLight ref={fill} args={["#fffaf2", "#f5ebdd", 0]} />;
 }

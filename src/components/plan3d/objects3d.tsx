@@ -11,6 +11,7 @@ import { foliageGeometry, realSurfaces, roundedBox, sizedBox } from "./realism";
 import { styleOf } from "@/lib/design/room-design";
 import { LibraryModel } from "./library-model";
 import { designedParts } from "./designed";
+import type { KitchenSetting } from "./kitchen3d";
 import { placeMatrix, type MeshPart } from "./merge";
 import { SharedMerged } from "./merged";
 
@@ -287,14 +288,21 @@ function partMesh(p: Part, vehicle: boolean, k: number): MeshSpec {
 /** Designed plants are drawn from a scanned model. */
 const leafy = (o: PlacedObject) => o.item === "potted-plant" && !!styleOf(o.style) && styleOf(o.style) !== "palm";
 
+/** What an object needs to know about the room it stands in. */
+export interface Surrounding {
+  /** Colour of cushions and books. */
+  accent?: string;
+  kitchen?: KitchenSetting;
+}
+
 /** The meshes of one library object, placed in plan space. */
-function objectParts(o: PlacedObject, cut: number, accent?: string): MeshPart[] {
+function objectParts(o: PlacedObject, cut: number, around?: Surrounding): MeshPart[] {
   const item = catalogItem(o.item);
   if (!item) return [];
   const base = o.elevation ?? item.elev ?? 0;
   if (base > cut) return [];
   if (leafy(o)) return [];
-  const designed = designedParts(o, accent);
+  const designed = designedParts(o, around?.accent, around?.kitchen);
   if (designed) return designed;
   const body = o.color ?? item.color;
   const vehicle = o.item.startsWith("car-") || ["motorbike", "scooter", "bicycle", "tempo", "auto-rickshaw"].includes(o.item);
@@ -308,10 +316,15 @@ function objectParts(o: PlacedObject, cut: number, accent?: string): MeshPart[] 
 }
 
 /** All library objects of one floor. `cut` hides items above that height (cutaway). */
-export function Objects3D({ objects, cut = Infinity, accentOf }: { objects: PlacedObject[]; cut?: number; accentOf?: (o: PlacedObject) => string | undefined }) {
-  const make = React.useCallback(() => objects.flatMap((o) => objectParts(o, cut, accentOf?.(o))), [objects, cut, accentOf]);
+export function Objects3D({ objects, cut = Infinity, aroundOf }: { objects: PlacedObject[]; cut?: number; aroundOf?: (o: PlacedObject) => Surrounding | undefined }) {
+  const make = React.useCallback(() => objects.flatMap((o) => objectParts(o, cut, aroundOf?.(o))), [objects, cut, aroundOf]);
   // everything the shapes depend on
-  const name = React.useMemo(() => JSON.stringify([cut === Infinity ? null : cut, objects.map((o) => [o, accentOf?.(o)])]), [objects, cut, accentOf]);
+  const name = React.useMemo(() => {
+    const around = objects.map((o) => aroundOf?.(o));
+    // a kitchen is the same for all its units: named once
+    const kitchens = [...new Set(around.map((a) => a?.kitchen).filter(Boolean))];
+    return JSON.stringify([cut === Infinity ? null : cut, kitchens, objects.map((o, i) => [o, around[i]?.accent, kitchens.indexOf(around[i]?.kitchen)])]);
+  }, [objects, cut, aroundOf]);
   const plants = objects.filter(leafy);
   return (
     <>

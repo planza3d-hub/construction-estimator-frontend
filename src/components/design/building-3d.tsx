@@ -85,6 +85,7 @@ export function Building3D({
   onReviewStructure,
   projectId,
   onPlanEdit,
+  concept,
 }: {
   plans: FloorPlan[];
   intake?: ProjectIntake | null;
@@ -95,8 +96,10 @@ export function Building3D({
   projectId?: string;
   /** Changes a plan of the project (a kept room design). */
   onPlanEdit?: (planId: string, change: (p: FloorPlan) => FloorPlan) => Promise<void>;
+  /** Start inside this room (id) with the concept panel open. */
+  concept?: string | null;
 }) {
-  const [designing, setDesigning] = React.useState(false);
+  const [designing, setDesigning] = React.useState(!!concept);
   const [draft, setDraft] = React.useState<Draft | null>(null);
   // a design being tried out is shown in the room, not yet in the plan
   // room height below the slab, for built-in furniture
@@ -109,11 +112,11 @@ export function Building3D({
   const [roof, setRoof] = React.useState(true);
   const [hour, setHour] = React.useState(10.5);
   const [wall, setWall] = React.useState(WALL_COLOURS[0].value);
-  const [preset, setPreset] = React.useState<ViewPreset>("aerial");
+  const [preset, setPreset] = React.useState<ViewPreset>(concept ? "walk" : "aerial");
   const [orbit, setOrbit] = React.useState(false);
   const [token, setToken] = React.useState(0);
   const [paletteOpen, setPaletteOpen] = React.useState(false);
-  const [walkFloor, setWalkFloor] = React.useState(0);
+  const [walkFloor, setWalkFloor] = React.useState(() => Math.max(0, list.findIndex((s) => s.plan.rooms.some((r) => r.id === concept))));
   const [lightsOn, setLightsOn] = React.useState(true);
   const walking = preset === "walk";
   // rooms without furniture get samples while walking; the plan and the BOQ never see them
@@ -134,6 +137,19 @@ export function Building3D({
     return () => document.removeEventListener("fullscreenchange", on);
   }, []);
   const [walkNav] = React.useState(() => new WalkNav());
+  // walk to the room asked for as soon as the visitor stands in the building
+  React.useEffect(() => {
+    if (!concept) return;
+    let tries = 0;
+    const t = setInterval(() => {
+      if (walkNav.pose?.room === concept || tries > 5) return clearInterval(t);
+      // the walker starts again at the entrance while the model is still loading
+      if (!walkNav.goRoom || !walkNav.pose || walkNav.moving) return;
+      tries++;
+      walkNav.goRoom(concept);
+    }, 600);
+    return () => clearInterval(t);
+  }, [concept, walkNav]);
   // structure view: construction stages from foundation to the finished building
   const [structView, setStructView] = React.useState(false);
   const [stage, setStage] = React.useState<Stage>(2);
@@ -189,6 +205,8 @@ export function Building3D({
 
   return (
     <div ref={root} className="@container relative size-full overflow-hidden bg-background">
+      {/* beside the concept panel, so nothing of the room is hidden */}
+      <div className={cn("absolute inset-0", walking && designing && "@4xl:right-[23.5rem]")}>
       <Scene
         storeys={walking ? shown : list.slice(0, upTo)}
         allStoreys={shown}
@@ -208,6 +226,7 @@ export function Building3D({
         stage={structView && !walking ? stage : undefined}
         walkNav={walkNav}
       />
+      </div>
 
       {walking && list[Math.min(walkFloor, list.length - 1)] && (
         <>
@@ -216,6 +235,7 @@ export function Building3D({
             <DesignPanel
               clear={clear}
               nav={walkNav}
+              first={concept}
               plan={kept.find((p) => p.id === (draft?.planId ?? list[Math.min(walkFloor, list.length - 1)].plan.id)) ?? kept[0]}
               plans={kept}
               shownPlans={plans}
@@ -282,7 +302,7 @@ export function Building3D({
         )}
         {walking && (
           <Button variant={designing ? "soft" : "default"} size="sm" className="h-7 px-2.5 text-xs" aria-pressed={designing} onClick={() => (setDesigning((v) => !v), setDraft(null))}>
-            <Wand2 /> Design room
+            <Wand2 /> Room concepts
           </Button>
         )}
         {walking && (
@@ -352,7 +372,7 @@ export function Building3D({
       )}
 
       {/* floors + sun panel */}
-      <div className="absolute bottom-3 left-3 w-52 space-y-2 rounded-xl border bg-card/90 p-2.5 text-xs @4xl:w-64 @4xl:space-y-3 @4xl:p-3 short:w-52! short:space-y-2! short:p-2.5! shadow-lg backdrop-blur">
+      <div className={cn("absolute bottom-3 left-3 w-52 space-y-2 rounded-xl border bg-card/90 p-2.5 text-xs @4xl:w-64 @4xl:space-y-3 @4xl:p-3 short:w-52! short:space-y-2! short:p-2.5! shadow-lg backdrop-blur", walking && designing && "max-sm:hidden")}>
         {walking ? (
           <div>
             <div className="mb-1.5 flex items-center justify-between font-medium">

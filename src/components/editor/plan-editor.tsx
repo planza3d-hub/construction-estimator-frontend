@@ -87,6 +87,8 @@ export interface StudioOptions {
   /** Extra top-bar actions for the current plan (export menu). */
   actions?: (plan: FloorPlan) => React.ReactNode;
   /** Replaces the single-floor 3D view (whole building). */
+  /** Opens in 3D at once. */
+  start3d?: boolean;
   render3d?: (plan: FloorPlan, commit: (recipe: Recipe) => void) => React.ReactNode;
   /** Called with the live (possibly unsaved) plan after every change. */
   onPlanChange?: (plan: FloorPlan) => void;
@@ -132,12 +134,12 @@ export function PlanEditor({ projectId, initialPlan, studio }: { projectId: stri
   const [opacityOverride, setOpacityOverride] = React.useState<number | null>(null);
   const [analysis, setAnalysis] = React.useState<{ result: AnalyzeResponse; plan: FloorPlan } | null>(null);
   // Opens in 3D when the plan already has walls (e.g. right after an import).
-  const [mode, setMode] = React.useState<"2d" | "3d">(() => (!studio && initialPlan.walls.length > 0 ? "3d" : "2d"));
+  const [mode, setMode] = React.useState<"2d" | "3d">(() => ((studio ? studio.start3d : true) && initialPlan.walls.length > 0 ? "3d" : "2d"));
   const [placeItem, setPlaceItem] = React.useState<CatalogItem | null>(null);
   const [placeRotation, setPlaceRotation] = React.useState(0);
   const [libraryOpen, setLibraryOpen] = React.useState(true);
   /** Desktop: the right-hand inspector folded down to a slim rail. */
-  const [inspectorOpen, setInspectorOpen] = React.useState(true);
+  const [inspectorOpen, setInspectorOpen] = React.useState(!studio?.start3d);
   const [unit, setUnit] = useLengthUnit();
   const qc = useQueryClient();
   const project = useProject(projectId);

@@ -438,6 +438,15 @@ export function lampBehind(m: THREE.MeshStandardMaterial, strength: number) {
   m.emissive.set("#ffb765");
   m.emissiveIntensity = strength;
 }
+/**
+ * White balance of the indoor picture. A photographer sets it so that a white
+ * wall is white under warm lamps; without it every bounce makes the room more orange.
+ */
+const WHITE = "vec3( 0.955, 1.0, 1.11 )";
+const chunk = THREE.ShaderChunk as Record<string, string>;
+if (!chunk.tonemapping_pars_fragment.includes(WHITE))
+  chunk.tonemapping_pars_fragment = chunk.tonemapping_pars_fragment.replace(/(vec3 NeutralToneMapping\([^{]*\{)/, `$1\n\tcolor *= ${WHITE};\n`);
+
 export const blend = (day: string, dark: string, n: number) => new THREE.Color(day).lerp(new THREE.Color(dark), n);
 
 /** Image-based lighting from a procedural sky dome + sun + ground bounce (gives real reflections). */

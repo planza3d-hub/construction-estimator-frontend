@@ -2,6 +2,7 @@
 // The Design studio for one project: floor tabs + the plan editor in studio
 // mode (library, autosave, export, whole-building 3D, one-click BOQ).
 import * as React from "react";
+import { useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Calculator, ChevronDown, Columns3, Copy, Layers, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
@@ -57,7 +58,9 @@ export function DesignStudio({ projectId }: { projectId: string }) {
   const creating = React.useRef(false);
 
   const list = React.useMemo(() => plans.data ?? [], [plans.data]);
-  const active = list.find((p) => p.id === activeId) ?? list[0];
+  // ?concept=<room> opens that room in 3D with the concept panel
+  const concept = useSearchParams().get("concept");
+  const active = list.find((p) => p.id === activeId) ?? (concept ? list.find((p) => p.rooms.some((r) => r.id === concept)) : undefined) ?? list[0];
 
   // A brand-new design starts with an empty ground floor.
   React.useEffect(() => {
@@ -91,7 +94,7 @@ export function DesignStudio({ projectId }: { projectId: string }) {
 
   // Structural review: asked before the first 3D view and before the BOQ.
   const [struct, setStruct] = React.useState<{ open: boolean; mode: "review" | "boq" | "3d" }>({ open: false, mode: "review" });
-  const asked3d = React.useRef(false);
+  const asked3d = React.useRef(!!concept);
   const [editorVersion, setEditorVersion] = React.useState(0);
   const structure = useStructure(project.data?.intake, merged);
   const reviewed = structureReviewed(project.data);
@@ -257,6 +260,7 @@ export function DesignStudio({ projectId }: { projectId: string }) {
         projectId={projectId}
         initialPlan={active}
         studio={{
+          start3d: !!concept,
           backHref: "/design",
           backLabel: "Designs",
           header,
@@ -269,7 +273,7 @@ export function DesignStudio({ projectId }: { projectId: string }) {
           },
           render3d: (_plan, commit) => (
             <>
-              <Building3D plans={merged} intake={project.data?.intake} title={projectName} structure={structure.data} onReviewStructure={() => openStructure("review")} projectId={projectId} onPlanEdit={(id, change) => editPlan(id, change, commit)} />
+              <Building3D plans={merged} intake={project.data?.intake} title={projectName} structure={structure.data} onReviewStructure={() => openStructure("review")} projectId={projectId} concept={concept} onPlanEdit={(id, change) => editPlan(id, change, commit)} />
               <OnMount run={enter3d} />
             </>
           ),

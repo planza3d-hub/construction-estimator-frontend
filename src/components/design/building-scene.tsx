@@ -12,6 +12,8 @@ import { finishLook } from "@/components/plan3d/textures";
 import { Objects3D } from "@/components/plan3d/objects3d";
 import { AmbientOcclusion, SkyEnvironment, blend, lampBehind, nightAt, pleatedSheet, quickShaders, realSurfaces, sizedBox, surfaceMaterial, worldUV } from "@/components/plan3d/realism";
 import { placeMatrix, type MeshPart } from "@/components/plan3d/merge";
+import { styleOf } from "@/lib/design/room-design";
+import { kitchenOf } from "@/components/plan3d/kitchen3d";
 import { accentAt, curtainOpenings, setDaylight } from "@/components/plan3d/room-surfaces";
 import { Merged } from "@/components/plan3d/merged";
 import type { Storey } from "./building-3d";
@@ -327,7 +329,7 @@ function StoreyMesh({ s, mats, heights, finishes, isTop, ceiling, roof, mode = "
   );
   const ownCurtains = React.useMemo(() => new Set(designed.flatMap(({ room }) => curtainOpenings(plan, room).map((c) => c.o.id))), [designed, plan]);
   const ownFloors = React.useMemo(() => new Set(designed.filter((d) => d.design.floor).map((d) => d.room.id)), [designed]);
-  const accentOf = React.useCallback((o: PlacedObject) => accentAt(plan, o), [plan]);
+  const aroundOf = React.useCallback((o: PlacedObject) => (styleOf(o.style) ? { accent: accentAt(plan, o), kitchen: kitchenOf(plan, o, wallH - SLAB) } : undefined), [plan, wallH]);
   const details = React.useMemo(() => facadeDetails(plan, heights, ownCurtains), [plan, heights, ownCurtains]);
   // 100 mm tile skirting on both faces of every solid wall run
   const skirting = React.useMemo(
@@ -379,7 +381,7 @@ function StoreyMesh({ s, mats, heights, finishes, isTop, ceiling, roof, mode = "
         <Merged parts={merged} />
         {inside.length > 0 && (
           <group position={[0, 0.013, 0]}>
-            <Objects3D objects={inside} accentOf={accentOf} />
+            <Objects3D objects={inside} aroundOf={aroundOf} />
           </group>
         )}
       </group>

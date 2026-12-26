@@ -9,6 +9,7 @@ import { styleOf } from "@/lib/design/room-design";
 import { glowMaterial, libraryMaterial } from "./library";
 import { placeMatrix, type MeshPart } from "./merge";
 import { builtIn, gloss, tvWall } from "./built-ins";
+import { kitchenUnit, type KitchenSetting } from "./kitchen3d";
 import { areca, pothos, type Greens } from "./greenery";
 import { abstractArt, arcRug, leafArt, shade, wornRug } from "./pictures";
 import { roundedBox } from "./realism";
@@ -222,7 +223,7 @@ function capsule(put: Put, o: PlacedObject, w: number, d: number, m: THREE.Mater
 }
 
 /** The meshes of a designed item, or null when it has no detailed model. */
-export function designedParts(o: PlacedObject, accent = "#a5673f"): MeshPart[] | null {
+export function designedParts(o: PlacedObject, accent = "#a5673f", kitchen?: KitchenSetting): MeshPart[] | null {
   const style = styleOf(o.style);
   if (!style || !o.material || !o.color) return null;
   const at = placeMatrix([o.x, o.elevation ?? 0, -o.y], [0, (o.rotation * Math.PI) / 180, 0], [o.mirrored ? -1 : 1, 1, 1]);
@@ -233,6 +234,7 @@ export function designedParts(o: PlacedObject, accent = "#a5673f"): MeshPart[] |
   const m = libraryMaterial(o.material, o.color, { polish: true });
   const brass = libraryMaterial("metal", "#b08d57");
   const black = libraryMaterial("metal", "#2b2a29");
+  if (kitchen && kitchenUnit(put, o, kitchen)) return out;
   if (builtIn(put, o, style, accent)) return out;
   switch (o.item) {
     case "sofa-3":

@@ -439,6 +439,37 @@ export interface RoomDesign {
   /** Colour of the loose cushions. */
   accent: string;
   furniture: DesignItem[];
+  /** Cabinets, worktop and appliances; only for kitchens. */
+  kitchen?: KitchenDesign | null;
+}
+
+/** A fitted kitchen. Its units are placed on the plan by `lib/design/arrange-kitchen.ts`. */
+export interface KitchenDesign {
+  layout: "auto" | "straight" | "l" | "parallel" | "u";
+  island: boolean;
+  /** Full-height unit with oven and microwave. */
+  tall: boolean;
+  /** Shape of the shutters. */
+  front: "flat" | "shaker" | "fluted";
+  handle: "none" | "bar" | "knob" | "edge";
+  /** Colour of handles, tap and lamp metal. */
+  metal: string;
+  /** What hangs on the wall above the worktop. */
+  upper: "cabinets" | "glass" | "shelves" | "mixed" | "none";
+  /** Wall cabinets reach the ceiling. */
+  to_ceiling: boolean;
+  lower_finish: DesignFinish;
+  upper_finish: DesignFinish;
+  /** The top row up to the ceiling, when it differs from the wall cabinets. */
+  loft_finish?: DesignFinish | null;
+  tall_finish: DesignFinish;
+  counter: DesignFinish;
+  /** The wall between worktop and wall cabinets. */
+  splash: DesignFinish;
+  /** Light strips under the wall cabinets and shelves. */
+  glow: boolean;
+  hood: "chimney" | "box" | "hidden";
+  appliance: "steel" | "black" | "white";
 }
 
 export interface DesignItem {
@@ -456,6 +487,10 @@ export interface DesignReply {
   /** Seen in the pictures but not available in the 3D library. */
   not_covered: string[];
   differences: string[];
+  /** What a request changed, in words. */
+  changes: string[];
+  /** Requests that would suit next. */
+  ideas: string[];
   cost_usd: number;
 }
 

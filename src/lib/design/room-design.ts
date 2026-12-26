@@ -1,8 +1,9 @@
 // The words a room design is made of, a few ready-made looks, and putting a
 // design on the plan. The same words are in Claude's instructions
 // (backend/services/design-service); a test there keeps the two lists equal.
-import type { DesignItem, FloorPlan, RoomDesign } from "@/lib/types";
+import type { DesignFinish, DesignItem, FloorPlan, KitchenDesign, RoomDesign } from "@/lib/types";
 import { pointInPolygon } from "@/lib/geometry";
+import { KITCHEN_DEFAULT, KITCHEN_ITEMS, missingUnits } from "./arrange-kitchen";
 import { arrangeDesign } from "./auto-furnish";
 
 export const WALL_MATERIALS: Record<string, string> = {
@@ -53,16 +54,58 @@ export const FURNITURE_MATERIALS: Record<string, string> = {
   rug: "Wool pile",
 };
 
+export const SHUTTER_MATERIALS: Record<string, string> = {
+  matte: "Matte laminate",
+  gloss: "Glossy acrylic",
+  walnut: "Walnut veneer",
+  oak: "Oak veneer",
+  teak: "Teak veneer",
+};
+
+export const COUNTER_MATERIALS: Record<string, string> = {
+  quartz: "Quartz, plain",
+  granite: "Granite",
+  marble_white: "White marble",
+  marble_beige: "Beige marble",
+  marble_black: "Black marble",
+  travertine: "Travertine",
+  oak: "Solid oak",
+};
+
+export const SPLASH_MATERIALS: Record<string, string> = {
+  tile: "Glazed brick tiles",
+  quartz: "Quartz, plain",
+  granite: "Granite",
+  marble_white: "White marble",
+  marble_beige: "Beige marble",
+  marble_black: "Black marble",
+  travertine: "Travertine",
+  stone_sheet: "Stone-look glossy sheet",
+  brick: "Brick",
+  paint: "Paint",
+};
+
+/** The choices of a kitchen besides its colours. */
+export const KITCHEN_OPTIONS = {
+  layout: { auto: "Best fit for the room", straight: "One wall", l: "L-shape", parallel: "Two facing walls", u: "U-shape" },
+  front: { flat: "Flat shutters", shaker: "Framed shutters", fluted: "Fluted shutters" },
+  handle: { none: "No handles", bar: "Bar handles", knob: "Knobs", edge: "Edge pulls" },
+  upper: { cabinets: "Wall cabinets", glass: "Lit glass cabinets", shelves: "Open shelves", mixed: "Cabinets and shelves", none: "Nothing on the wall" },
+  hood: { chimney: "Chimney", box: "Boxed-in chimney", hidden: "Built into a cabinet" },
+  appliance: { steel: "Steel", black: "Black", white: "White" },
+} as const;
+
 /** Rooms that share a list of furniture and ready-made looks. */
-export type RoomGroup = "living" | "bedroom" | "entry";
+export type RoomGroup = "living" | "bedroom" | "entry" | "kitchen";
 
 export function groupOf(kind: string): RoomGroup | null {
   if (kind === "living" || kind === "hall") return "living";
   if (kind === "bedroom") return "bedroom";
+  if (kind === "kitchen") return "kitchen";
   if (kind === "passage" || kind === "lobby" || kind === "utility") return "entry";
   return null;
 }
-export const GROUP_NAME: Record<RoomGroup, string> = { living: "living room", bedroom: "bedroom", entry: "entrance passage" };
+export const GROUP_NAME: Record<RoomGroup, string> = { living: "living room", bedroom: "bedroom", entry: "entrance passage", kitchen: "kitchen" };
 
 export interface DesignItemInfo {
   name: string;
@@ -82,7 +125,7 @@ const SOFA = { modern: "Modern", soft: "Soft, rounded", classic: "Classic" };
 const L: RoomGroup[] = ["living"];
 const B: RoomGroup[] = ["bedroom"];
 const E: RoomGroup[] = ["entry"];
-const ALL: RoomGroup[] = ["living", "bedroom", "entry"];
+const ALL: RoomGroup[] = ["living", "bedroom", "entry", "kitchen"];
 const BED = { cane: "Cane panels, hung tables", panelled: "Panelled headboard", upholstered: "Upholstered" };
 
 /** What a room design can contain. */
@@ -123,6 +166,110 @@ export interface Look {
 
 /** Ready-made looks: a start without a reference picture. */
 export const LOOKS: Look[] = [
+  {
+    id: "italian-walnut",
+    name: "Italian walnut",
+    room: "kitchen",
+    design: {
+      summary: "Handleless walnut base units, cream wall units and one marble from worktop to wall, softly lit.",
+      references: [],
+      wall: { material: "paint", color: "#efe8dd" },
+      feature: { place: "none", style: "plain", material: "paint", color: "#efe8dd", centre: null, glow: false },
+      floor: { material: "marble_beige", color: "#e6dccd" },
+      ceiling: { style: "cove", color: "#fcfbf8", glow: true, spots: true },
+      light: { tone: "warm", fixture: "pendant" },
+      curtain: { style: "sheer", color: "#f1ece2" },
+      accent: "#a5673f",
+      furniture: [],
+      kitchen: {
+        layout: "auto", island: true, tall: true, front: "flat", handle: "none", metal: "#8c7352", upper: "glass", to_ceiling: true,
+        lower_finish: { material: "walnut", color: "#7b5438" },
+        upper_finish: { material: "gloss", color: "#ece4d6" },
+        tall_finish: { material: "walnut", color: "#7b5438" },
+        counter: { material: "marble_white", color: "#ece9e4" },
+        splash: { material: "marble_white", color: "#ece9e4" },
+        glow: true, hood: "hidden", appliance: "black",
+      },
+    },
+  },
+  {
+    id: "sage-shaker",
+    name: "Sage & oak",
+    room: "kitchen",
+    design: {
+      summary: "Framed sage shutters, brass knobs, white brick tiles and open oak shelves.",
+      references: [],
+      wall: { material: "paint", color: "#f3efe6" },
+      feature: { place: "none", style: "plain", material: "paint", color: "#f3efe6", centre: null, glow: false },
+      floor: { material: "planks", color: "#c2a27c" },
+      ceiling: { style: "plain", color: "#fcfbf8", glow: false, spots: true },
+      light: { tone: "warm", fixture: "pendant" },
+      curtain: { style: "blinds", color: "#efe9dc" },
+      accent: "#8c9279",
+      furniture: [],
+      kitchen: {
+        layout: "auto", island: true, tall: false, front: "shaker", handle: "knob", metal: "#b8935a", upper: "mixed", to_ceiling: false,
+        lower_finish: { material: "matte", color: "#8f9c85" },
+        upper_finish: { material: "matte", color: "#8f9c85" },
+        tall_finish: { material: "oak", color: "#c49f72" },
+        counter: { material: "quartz", color: "#f1efe9" },
+        splash: { material: "tile", color: "#f4f2ed" },
+        glow: true, hood: "box", appliance: "steel",
+      },
+    },
+  },
+  {
+    id: "white-minimal",
+    name: "White & grey stone",
+    room: "kitchen",
+    design: {
+      summary: "Glossy white with no handles, grey stone worktop and hidden light.",
+      references: [],
+      wall: { material: "paint", color: "#f3f2ef" },
+      feature: { place: "none", style: "plain", material: "paint", color: "#f3f2ef", centre: null, glow: false },
+      floor: { material: "vitrified", color: "#d6d4d0" },
+      ceiling: { style: "plain", color: "#fcfbf8", glow: false, spots: true },
+      light: { tone: "neutral", fixture: "none" },
+      curtain: { style: "blinds", color: "#f2f1ee" },
+      accent: "#8f9092",
+      furniture: [],
+      kitchen: {
+        layout: "auto", island: false, tall: true, front: "flat", handle: "none", metal: "#a7a9ab", upper: "cabinets", to_ceiling: true,
+        lower_finish: { material: "gloss", color: "#f4f3f0" },
+        upper_finish: { material: "gloss", color: "#f4f3f0" },
+        tall_finish: { material: "gloss", color: "#c9c7c3" },
+        counter: { material: "granite", color: "#8d8b88" },
+        splash: { material: "quartz", color: "#dedcd8" },
+        glow: true, hood: "chimney", appliance: "steel",
+      },
+    },
+  },
+  {
+    id: "charcoal-brass",
+    name: "Charcoal & brass",
+    room: "kitchen",
+    design: {
+      summary: "Fluted charcoal units, black marble with veins and brass details under warm light.",
+      references: [],
+      wall: { material: "paint", color: "#d9d3c9" },
+      feature: { place: "none", style: "plain", material: "paint", color: "#d9d3c9", centre: null, glow: false },
+      floor: { material: "marble_white", color: "#dedad3" },
+      ceiling: { style: "cove", color: "#fcfbf8", glow: true, spots: true },
+      light: { tone: "warm", fixture: "pendant" },
+      curtain: { style: "slats", color: "#5a4433" },
+      accent: "#b5853f",
+      furniture: [],
+      kitchen: {
+        layout: "auto", island: true, tall: true, front: "fluted", handle: "edge", metal: "#b58a4a", upper: "mixed", to_ceiling: true,
+        lower_finish: { material: "matte", color: "#3a3c3e" },
+        upper_finish: { material: "walnut", color: "#6b452b" },
+        tall_finish: { material: "matte", color: "#3a3c3e" },
+        counter: { material: "marble_black", color: "#38383b" },
+        splash: { material: "marble_black", color: "#38383b" },
+        glow: true, hood: "box", appliance: "black",
+      },
+    },
+  },
   {
     id: "walnut-marble",
     name: "Walnut & marble",
@@ -394,7 +541,27 @@ export function tidyDesign(d: RoomDesign): RoomDesign {
   const at = d.feature.place;
   const wall = furniture.some((f) => f.item === "tv-unit" && f.style === "wall");
   const stands = (at === "tv" && seen.has("tv-unit") && !wall) || (at === "bed" && seen.has("bed")) || (at === "sofa" && seen.has("sofa"));
-  return { ...d, furniture, feature: stands ? d.feature : { ...d.feature, place: "none" } };
+  const k = d.kitchen;
+  const known = <T extends string>(v: T, list: Record<string, string>, other: T) => (v in list ? v : other);
+  const finish = (x: DesignFinish, list: Record<string, string>) => ({ ...x, material: known(x.material, list, Object.keys(list)[0]) });
+  const kitchen: KitchenDesign | null = k
+    ? {
+        ...k,
+        layout: known(k.layout, KITCHEN_OPTIONS.layout, "auto"),
+        front: known(k.front, KITCHEN_OPTIONS.front, "flat"),
+        handle: known(k.handle, KITCHEN_OPTIONS.handle, "none"),
+        upper: known(k.upper, KITCHEN_OPTIONS.upper, "cabinets"),
+        hood: known(k.hood, KITCHEN_OPTIONS.hood, "chimney"),
+        appliance: known(k.appliance, KITCHEN_OPTIONS.appliance, "steel"),
+        lower_finish: finish(k.lower_finish, SHUTTER_MATERIALS),
+        upper_finish: finish(k.upper_finish, SHUTTER_MATERIALS),
+        loft_finish: k.loft_finish ? finish(k.loft_finish, SHUTTER_MATERIALS) : null,
+        tall_finish: finish(k.tall_finish, SHUTTER_MATERIALS),
+        counter: finish(k.counter, COUNTER_MATERIALS),
+        splash: finish(k.splash, SPLASH_MATERIALS),
+      }
+    : null;
+  return { ...d, ...(kitchen ? { kitchen } : {}), furniture, feature: stands ? d.feature : { ...d.feature, place: "none" } };
 }
 
 /** Rooms a design can be made for. */
@@ -431,14 +598,16 @@ export function applyDesign(plan: FloorPlan, design: RoomDesign, clear = 2.7): {
   if (!room) return { plan, left: [] };
   const base = removeDesign(plan, room.id);
   const todo = design.furniture.flatMap((f) => Array.from({ length: Math.min(f.count, DESIGN_ITEMS[f.item]?.max ?? 1) }, () => f));
+  const kitchen = room.kind === "kitchen" ? (design.kitchen ?? KITCHEN_DEFAULT) : null;
   const objects = base.objects!.map((o) => {
     if (!pointInPolygon(o, room.polygon)) return o;
+    if (kitchen && KITCHEN_ITEMS.has(o.item)) return { ...o, color: kitchen.lower_finish.color, material: kitchen.lower_finish.material, style: "design:kitchen" };
     const k = todo.findIndex((f) => family(f.item) === family(o.item));
     if (k < 0) return o;
     const [f] = todo.splice(k, 1);
     return { ...o, color: f.color, material: f.material, style: `design:${f.style}`, second: f.second ?? null };
   });
-  const added = arrangeDesign({ ...base, objects }, room, todo, design.ceiling.style === "plain" ? clear : clear - 0.17).map((o, i) => ({ ...o, id: `${mark(room.id)}${i}` }));
+  const added = arrangeDesign({ ...base, objects }, room, todo, design.ceiling.style === "plain" ? clear : clear - 0.17, kitchen).map((o, i) => ({ ...o, id: `${mark(room.id)}${i}` }));
   const got = [...added];
   const left = todo
     .filter((f) => {
@@ -448,6 +617,7 @@ export function applyDesign(plan: FloorPlan, design: RoomDesign, clear = 2.7): {
       return false;
     })
     .map((f) => DESIGN_ITEMS[f.item]?.name ?? f.item);
+  if (kitchen) left.push(...missingUnits(kitchen, [...objects.filter((o) => pointInPolygon(o, room.polygon)), ...added]));
   return { plan: { ...base, objects: [...objects, ...added], designs: [...base.designs!, design] }, left };
 }
 

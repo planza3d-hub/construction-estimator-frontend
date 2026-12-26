@@ -11,7 +11,8 @@ import { palmMural } from "./pictures";
 import { blend, nightAt, pleatedSheet, roundedBox } from "./realism";
 
 /** Colour of the room's lamps; paler than the hidden strips, as the eye sees it. */
-export const LAMP = { warm: "#ffe6cb", neutral: "#fff1e2", cool: "#f6f7ff" } as const;
+/** What the lamps throw into the room, as a camera set for indoor light sees it: whites stay white. */
+export const LAMP = { warm: "#fff1e2", neutral: "#fff8f1", cool: "#f6f8ff" } as const;
 export const TONE = { warm: "#ffd6a0", neutral: "#ffe9cf", cool: "#f3f4ff" } as const;
 
 /** Part of a wall face that looks into the room. `u` runs along it, `n` into the room. */
@@ -679,15 +680,22 @@ export function globeParts(at: Point, low: number, top: number, tone: string): M
 }
 
 export function curtainParts(plan: FloorPlan, room: Room, design: RoomDesign, low: number, heights: Heights): MeshPart[] {
-  const { style, color } = design.curtain;
+  const { color } = design.curtain;
   const parts: MeshPart[] = [];
-  if (style === "none") return parts;
+  if (design.curtain.style === "none") return parts;
   const cloth = libraryMaterial("linen", color);
   const track = libraryMaterial("metal", "#8b8680");
   const faces = room.polygon;
   // curtains keep clear of the television
   const tv = (plan.objects ?? []).filter((x) => x.item === "tv-unit");
+  const worktops = (plan.objects ?? []).filter((x) => x.item === "counter" || x.item === "counter-l");
   for (const { o, u, n, p, door } of curtainOpenings(plan, room)) {
+    // cloth never hangs over a worktop: there the window gets a short blind
+    const above = !door && worktops.some((x) => {
+      const v = { x: x.x - p.x, y: x.y - p.y };
+      return Math.abs(v.x * n.x + v.y * n.y) < 0.6 && Math.abs(v.x * u.x + v.y * u.y) < (x.width + o.width) / 2;
+    });
+    const style = above && design.curtain.style !== "slats" ? "blinds" : design.curtain.style;
     const turn = Math.atan2(n.x, -n.y);
     const at = (along: number, off: number, y: number) => placeMatrix([p.x + u.x * along + n.x * off, y, -(p.y + u.y * along + n.y * off)], [0, turn, 0]);
     // how far the curtain may reach past the window before the next wall
@@ -718,7 +726,7 @@ export function curtainParts(plan: FloorPlan, room: Room, design: RoomDesign, lo
     }
     if (style === "blinds") {
       const top = Math.min((door ? 0 : (o.sill ?? heights.sill)) + (o.height ?? (door ? heights.door : heights.window)) + 0.1, low);
-      const drop = 0.55;
+      const drop = above ? 0.3 : 0.55;
       parts.push({ geometry: roundedBox(o.width + 0.1, drop, 0.006, 0.002), material: cloth, cast: true, matrix: at(0, 0.04, top - drop / 2) });
       parts.push({ geometry: roundedBox(o.width + 0.12, 0.07, 0.07, 0.02), material: libraryMaterial("paint", "#efece6"), cast: true, matrix: at(0, 0.045, top) });
       parts.push({ geometry: roundedBox(o.width + 0.1, 0.02, 0.014, 0.006), material: track, cast: true, matrix: at(0, 0.04, top - drop) });

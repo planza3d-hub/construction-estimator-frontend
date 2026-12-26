@@ -37,7 +37,7 @@ const sheet = (w: number, h: number) => {
 
 const tubes = new Map<string, THREE.BufferGeometry>();
 /** A round bar along points. */
-function tube(points: [number, number, number][], r: number, closed = false): THREE.BufferGeometry {
+export function tube(points: [number, number, number][], r: number, closed = false): THREE.BufferGeometry {
   const key = `${JSON.stringify(points.map((p) => p.map((v) => +v.toFixed(4))))}|${r}|${closed}`;
   let g = tubes.get(key);
   if (!g) {
