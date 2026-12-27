@@ -1,6 +1,6 @@
 "use client";
 import * as React from "react";
-import { Pause, Play } from "lucide-react";
+import { LoaderCircle, Pause, Play } from "lucide-react";
 import { studio } from "@/lib/studio/api";
 import { type Assets, drawScene } from "@/lib/studio/draw";
 import { type Sounds, drawFrame, timing, voicesOf } from "@/lib/studio/film";
@@ -64,7 +64,7 @@ const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60))
 export function Player({ design, assets, brand, sounds, index, onIndex, px, className }: View & { sounds: Sounds; index: number; onIndex: (i: number) => void; px: number; className?: string }) {
   const ref = React.useRef<HTMLCanvasElement>(null), bar = React.useRef<HTMLInputElement>(null), text = React.useRef<HTMLSpanElement>(null);
   const spare = React.useRef<HTMLCanvasElement | null>(null), at = React.useRef(0), sent = React.useRef(index);
-  const [playing, setPlaying] = React.useState(false);
+  const [playing, setPlaying] = React.useState(false), [waiting, setWaiting] = React.useState(false);
   const time = React.useMemo(() => timing(design, sounds), [design, sounds]);
   const [w, h] = SIZE[design.format];
   const live = React.useRef({ design, assets, brand, time, onIndex });
@@ -92,6 +92,13 @@ export function Player({ design, assets, brand, sounds, index, onIndex, px, clas
     if (sent.current !== index || at.current === 0) { sent.current = index; show(time.starts[index] ?? 0); }
   }, [playing, design, index, assets, brand, size, show, time]);
 
+  // the music is made before anybody presses play
+  React.useEffect(() => {
+    const t = window.setTimeout(() => void mix(design.music, voicesOf(design, sounds, time.starts), time.total).catch(() => {}), 600);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [design.music, sounds, time.total]);
+
   React.useEffect(() => {
     if (!playing) return;
     let on = true, frame = 0;
@@ -99,14 +106,18 @@ export function Player({ design, assets, brand, sounds, index, onIndex, px, clas
     const clips = () => live.current.design.scenes.map((s) => (s.clip ? live.current.assets.photos.get(s.clip.media) : null)).filter((v): v is HTMLVideoElement => v instanceof HTMLVideoElement);
     void (async () => {
       const { design: d, time: tt } = live.current;
+      setWaiting(true);
       const sound = await mix(d.music, voicesOf(d, sounds, tt.starts), tt.total).catch(() => null);
+      // a computer without working sound still shows the picture
+      await Promise.race([audio.resume().catch(() => {}), new Promise((r) => setTimeout(r, 1200))]);
       if (!on) return;
-      await audio.resume().catch(() => {});
-      const from = at.current >= tt.total - 0.1 ? 0 : at.current, begin = audio.currentTime + 0.05;
+      setWaiting(false);
+      const heard = audio.state === "running", now = () => (heard ? audio.currentTime : performance.now() / 1000);
+      const from = at.current >= tt.total - 0.1 ? 0 : at.current, begin = now() + 0.05;
       if (sound) { const s = audio.createBufferSource(); s.buffer = sound; s.connect(audio.destination); s.start(begin, from); }
       const step = () => {
         if (!on) return;
-        const { design: d, assets: a, brand: b, time: tm } = live.current, t = Math.max(from, from + audio.currentTime - begin);
+        const { design: d, assets: a, brand: b, time: tm } = live.current, t = Math.max(from, from + now() - begin);
         if (t >= tm.total) { show(0); sent.current = 0; live.current.onIndex(0); setPlaying(false); return; }
         const i = drawFrame(size(), d, a, b, tm, t, spare.current!);
         d.scenes.forEach((s, k) => {
@@ -122,7 +133,7 @@ export function Player({ design, assets, brand, sounds, index, onIndex, px, clas
       };
       step();
     })();
-    return () => { on = false; cancelAnimationFrame(frame); clips().forEach((v) => v.pause()); void audio.close(); };
+    return () => { on = false; setWaiting(false); cancelAnimationFrame(frame); clips().forEach((v) => v.pause()); void audio.close(); };
     // a change of the sound or the length needs a new start
   }, [playing, sounds, design.music, time.total, show, size]);
 
@@ -138,6 +149,7 @@ export function Player({ design, assets, brand, sounds, index, onIndex, px, clas
     <div className={cn("overflow-hidden rounded-xl bg-black", className)}>
       <button type="button" onClick={() => setPlaying(!playing)} aria-label={playing ? "Pause" : "Play"} className="group relative block w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
         <canvas ref={ref} className="block w-full" style={{ aspectRatio: `${w} / ${h}` }} />
+        {waiting && <span role="status" className="absolute inset-x-0 bottom-6 flex justify-center"><span className="flex items-center gap-2 rounded-full bg-black/60 px-3 py-1.5 text-xs font-medium text-white"><LoaderCircle className="size-3.5 animate-spin" /> Preparing the music</span></span>}
         {!playing && <span className="absolute inset-0 flex items-center justify-center"><span className="flex size-16 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur transition group-hover:scale-105"><Play className="ml-1 size-7 fill-current" /></span></span>}
       </button>
       <div className="flex items-center gap-2 px-2 py-1.5 text-white">

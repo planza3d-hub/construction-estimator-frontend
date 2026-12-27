@@ -24,31 +24,39 @@ function noise(ctx: BaseAudioContext, secs: number, fall: number) {
   return b;
 }
 
-function compose(ctx: OfflineAudioContext, out: AudioNode, mood: Exclude<Music, "none">, length: number) {
+type Note = (ctx: BaseAudioContext, to: AudioNode, from: number) => void;
+const PIECE = 2.56, TAIL = 4.6; // whole blocks of 128 samples, so every note sounds as in one piece
+
+/** Every note is a chain of nodes that costs time over the whole length, so the
+ *  notes are rendered in short pieces side by side and then put together. */
+async function compose(ctx: OfflineAudioContext, out: AudioNode, mood: Exclude<Music, "none">, length: number) {
+  const pieces = new Map<number, Note[]>();
+  const later = (at: number, n: Note) => { const k = Math.floor(at / PIECE); pieces.set(k, [...(pieces.get(k) ?? []), n]); };
   const hall = ctx.createConvolver(), wet = ctx.createGain(), dry = ctx.createGain();
   hall.buffer = noise(ctx, mood === "calm" ? 2.8 : 1.6, 3);
   wet.gain.value = mood === "calm" ? 0.32 : 0.18;
   dry.connect(out);
   hall.connect(wet).connect(out);
-  const bus = (g: AudioNode) => { g.connect(dry); g.connect(hall); };
   const tone = (type: OscillatorType, f: number, at: number, long: number, loud: number, o: { attack?: number; cut?: number; pan?: number; fall?: boolean; detune?: number } = {}) => {
     if (at >= length) return;
-    const n = ctx.createOscillator(), g = ctx.createGain(), l = ctx.createBiquadFilter(), p = ctx.createStereoPanner();
-    n.type = type;
-    n.frequency.value = f;
-    n.detune.value = o.detune ?? 0;
-    l.type = "lowpass";
-    l.frequency.value = o.cut ?? 4000;
-    p.pan.value = o.pan ?? 0;
-    const a = o.attack ?? 0.006;
-    g.gain.setValueAtTime(0.0001, at);
-    g.gain.linearRampToValueAtTime(loud, at + a);
-    if (o.fall !== false) g.gain.exponentialRampToValueAtTime(0.0001, at + long);
-    else { g.gain.setValueAtTime(loud, at + Math.max(a, long - 0.7)); g.gain.linearRampToValueAtTime(0.0001, at + long + 0.7); }
-    n.connect(l).connect(g).connect(p);
-    bus(p);
-    n.start(at);
-    n.stop(at + long + 0.8);
+    later(at, (ctx, to, zero) => {
+      at = Math.max(0, at - zero);
+      const n = ctx.createOscillator(), g = ctx.createGain(), l = ctx.createBiquadFilter(), p = ctx.createStereoPanner();
+      n.type = type;
+      n.frequency.value = f;
+      n.detune.value = o.detune ?? 0;
+      l.type = "lowpass";
+      l.frequency.value = o.cut ?? 4000;
+      p.pan.value = o.pan ?? 0;
+      const a = o.attack ?? 0.006;
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.linearRampToValueAtTime(loud, at + a);
+      if (o.fall !== false) g.gain.exponentialRampToValueAtTime(0.0001, at + long);
+      else { g.gain.setValueAtTime(loud, at + Math.max(a, long - 0.7)); g.gain.linearRampToValueAtTime(0.0001, at + long + 0.7); }
+      n.connect(l).connect(g).connect(p).connect(to);
+      n.start(at);
+      n.stop(at + long + 0.8);
+    });
   };
   const hiss = noise(ctx, 0.3, 6);
   const hat = (at: number, loud: number) => {
@@ -64,15 +72,17 @@ function compose(ctx: OfflineAudioContext, out: AudioNode, mood: Exclude<Music, 
   };
   const drum = (at: number, from: number, to: number, long: number, loud: number) => {
     if (at >= length) return;
-    const n = ctx.createOscillator(), g = ctx.createGain();
-    n.frequency.setValueAtTime(from, at);
-    n.frequency.exponentialRampToValueAtTime(to, at + long * 0.35);
-    g.gain.setValueAtTime(loud, at);
-    g.gain.exponentialRampToValueAtTime(0.0001, at + long);
-    n.connect(g);
-    bus(g);
-    n.start(at);
-    n.stop(at + long);
+    later(at, (ctx, into, zero) => {
+      at = Math.max(0, at - zero);
+      const n = ctx.createOscillator(), g = ctx.createGain();
+      n.frequency.setValueAtTime(from, at);
+      n.frequency.exponentialRampToValueAtTime(to, at + long * 0.35);
+      g.gain.setValueAtTime(loud, at);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + long);
+      n.connect(g).connect(into);
+      n.start(at);
+      n.stop(at + long);
+    });
   };
   const r = dice(mood.length * 97);
 
@@ -115,10 +125,31 @@ function compose(ctx: OfflineAudioContext, out: AudioNode, mood: Exclude<Music, 
       }
     }
   }
+  await Promise.all([...pieces].map(async ([k, notes]) => {
+    const c = new OfflineAudioContext(2, Math.ceil((PIECE + TAIL) * RATE), RATE);
+    for (const n of notes) n(c, c.destination, k * PIECE);
+    const s = ctx.createBufferSource();
+    s.buffer = await c.startRendering();
+    s.connect(dry);
+    s.connect(hall);
+    s.start(k * PIECE);
+  }));
 }
 
-/** The whole sound of a video. */
-export async function mix(music: Music, voices: Voice[], length: number): Promise<AudioBuffer> {
+const done = new Map<string, Promise<AudioBuffer>>();
+/** The whole sound of a video; the last ones are kept, so playing again starts at once. */
+export function mix(music: Music, voices: Voice[], length: number): Promise<AudioBuffer> {
+  const key = [music, length.toFixed(3), ...voices.map((v) => `${v.at.toFixed(3)}/${v.sound.length}/${v.sound.getChannelData(0)[v.sound.length >> 1]}`)].join("|");
+  let job = done.get(key);
+  if (!job) {
+    job = render(music, voices, length);
+    done.set(key, job);
+    job.catch(() => done.delete(key));
+    if (done.size > 4) done.delete(done.keys().next().value!);
+  }
+  return job;
+}
+async function render(music: Music, voices: Voice[], length: number): Promise<AudioBuffer> {
   const ctx = new OfflineAudioContext(2, Math.ceil(length * RATE), RATE);
   const end = ctx.createDynamicsCompressor();
   end.threshold.value = -10;
@@ -136,7 +167,7 @@ export async function mix(music: Music, voices: Voice[], length: number): Promis
     out.gain.setValueAtTime(1, Math.max(0, length - 1.4));
     out.gain.linearRampToValueAtTime(0, length);
     g.connect(out).connect(end);
-    compose(ctx, g, music, length);
+    await compose(ctx, g, music, length);
   }
   for (const v of voices) {
     const s = ctx.createBufferSource(), g = ctx.createGain();
