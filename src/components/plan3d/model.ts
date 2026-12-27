@@ -1,7 +1,7 @@
 // Turns a FloorPlan into simple 3D pieces (boxes and floor polygons).
 // Plan coordinates are metres with Y up (CAD); the scene maps plan (x, y) to
 // world (x, ·, -y) so the top view reads exactly like the drawing.
-import type { FloorPlan, Opening, Point, Room, Wall } from "@/lib/types";
+import type { FloorPlan, Opening, Point, ProjectIntake, Room, Wall } from "@/lib/types";
 import type { FloorFinish } from "./textures";
 
 export interface Heights {
@@ -14,6 +14,22 @@ export interface Heights {
 }
 
 export const DEFAULT_HEIGHTS: Heights = { wall: 2.85, door: 2.1, window: 1.2, sill: 0.9, ventilator: 0.45, ventilatorSill: 1.8 };
+
+/** Clear heights from the project's requirements (floor-to-floor minus slab). */
+export function heightsFromIntake(intake?: ProjectIntake | null): Heights {
+  if (!intake) return DEFAULT_HEIGHTS;
+  const ftf = intake.building?.typical_floor_height ?? 3.0;
+  const slab = intake.structure?.slab_thickness ?? 0.125;
+  const o = intake.openings;
+  return {
+    wall: Math.max(2.2, ftf - slab),
+    door: o?.door_height ?? DEFAULT_HEIGHTS.door,
+    window: o?.window_height ?? DEFAULT_HEIGHTS.window,
+    sill: o?.window_sill ?? DEFAULT_HEIGHTS.sill,
+    ventilator: o?.ventilator_height ?? DEFAULT_HEIGHTS.ventilator,
+    ventilatorSill: o?.ventilator_sill ?? DEFAULT_HEIGHTS.ventilatorSill,
+  };
+}
 
 /** An oriented box: centre in plan coords, elevation range, length along `angle`. */
 export interface Box {
@@ -71,7 +87,7 @@ export function centroid(poly: Point[]): Point {
   return { x: cx / (6 * a), y: cy / (6 * a) };
 }
 
-function openingSize(o: Opening, h: Heights): { sill: number; top: number } {
+export function openingSize(o: Opening, h: Heights): { sill: number; top: number } {
   switch (o.kind) {
     case "window":
       return { sill: o.sill ?? h.sill, top: (o.sill ?? h.sill) + (o.height ?? h.window) };

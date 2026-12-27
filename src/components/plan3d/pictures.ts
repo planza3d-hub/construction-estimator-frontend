@@ -335,3 +335,79 @@ export function brickTiles(color: string): THREE.MeshPhysicalMaterial {
   tiles.set(color, m);
   return m;
 }
+
+const roofs = new Map<string, THREE.MeshStandardMaterial>();
+/** Clay roof tiles in rows, 1.6 m to a repeat; the shape brings its own coordinates. */
+export function roofTiles(color: string): THREE.MeshStandardMaterial {
+  let m = roofs.get(color);
+  if (m) return m;
+  const N = 1024;
+  const [rows, cols] = [5, 7];
+  const paint = (tone: boolean) =>
+    canvas(N, N, 31, (g, w, h, rnd) => {
+      const [tw, th] = [w / cols, h / rows];
+      for (let r = 0; r < rows; r++)
+        for (let c = 0; c < cols; c++) {
+          const [x, y] = [c * tw, r * th];
+          const base = tone ? shade(color, 0.86 + rnd() * 0.26) : "#8c8c8c";
+          // a hollow and a roll beside each other
+          const f = g.createLinearGradient(x, 0, x + tw, 0);
+          const at = (p: number, k: number) => f.addColorStop(p, shade(base, k));
+          at(0, 0.55);
+          at(0.16, 0.95);
+          at(0.42, 0.8);
+          at(0.62, 1.12);
+          at(0.8, 1.2);
+          at(1, 0.6);
+          g.fillStyle = f;
+          g.fillRect(x, y, tw + 1, th + 1);
+          // each row lies on the next one and shades it
+          const d = g.createLinearGradient(0, y, 0, y + th);
+          d.addColorStop(0, "rgba(0,0,0,0.55)");
+          d.addColorStop(0.14, "rgba(0,0,0,0.08)");
+          d.addColorStop(0.9, "rgba(255,255,255,0.1)");
+          d.addColorStop(1, "rgba(255,255,255,0.22)");
+          g.fillStyle = d;
+          g.fillRect(x, y, tw + 1, th + 1);
+        }
+    });
+  const map = new THREE.CanvasTexture(paint(true));
+  map.colorSpace = THREE.SRGBColorSpace;
+  const bump = new THREE.CanvasTexture(paint(false));
+  for (const t of [map, bump]) {
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 8;
+  }
+  m = new THREE.MeshStandardMaterial({ map, bumpMap: bump, bumpScale: 3, roughness: 0.82 });
+  m.userData.metres = 1.6;
+  roofs.set(color, m);
+  return m;
+}
+
+const signs = new Map<string, THREE.MeshStandardMaterial>();
+/** Raised letters of a name plate on a clear sheet of `ratio` times its height. */
+export function signText(text: string, color: string, ratio: number): THREE.MeshStandardMaterial {
+  const key = `${text}|${color}|${ratio.toFixed(1)}`;
+  let m = signs.get(key);
+  if (m) return m;
+  const map = new THREE.CanvasTexture(
+    canvas(Math.min(2048, 256 * ratio), 256, 1, (g, w, h) => {
+      let px = h * 0.7;
+      const set = () => (g.font = `600 ${px}px Georgia, "Times New Roman", serif`);
+      set();
+      while (g.measureText(text).width > w * 0.94 && px > 12) {
+        px *= 0.94;
+        set();
+      }
+      g.fillStyle = color;
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillText(text, w / 2, h / 2);
+    }),
+  );
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  m = new THREE.MeshStandardMaterial({ map, transparent: true, roughness: 0.4, metalness: 0.3 });
+  signs.set(key, m);
+  return m;
+}

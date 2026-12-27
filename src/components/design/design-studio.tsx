@@ -61,7 +61,10 @@ export function DesignStudio({ projectId }: { projectId: string }) {
 
   const list = React.useMemo(() => plans.data ?? [], [plans.data]);
   // ?concept=<room> opens that room in 3D with the concept panel
-  const concept = useSearchParams().get("concept");
+  const params = useSearchParams();
+  const concept = params.get("concept");
+  // ?front=1 opens the street side with the front elevation panel, ?front=<look> starts from that look
+  const front = params.get("front");
   const check = useSearchParams().get("check") === "structure";
   const active = list.find((p) => p.id === activeId) ?? (concept ? list.find((p) => p.rooms.some((r) => r.id === concept)) : undefined) ?? list[0];
 
@@ -266,7 +269,7 @@ export function DesignStudio({ projectId }: { projectId: string }) {
         projectId={projectId}
         initialPlan={active}
         studio={{
-          start3d: !!concept,
+          start3d: !!concept || !!front,
           backHref: `/projects/${projectId}`,
           backLabel: projectName,
           header,
@@ -279,7 +282,7 @@ export function DesignStudio({ projectId }: { projectId: string }) {
             setActiveId(p.id);
           },
           render3d: (_plan, commit) => (
-            <Building3D plans={merged} intake={project.data?.intake} title={projectName} structure={structure.data} onReviewStructure={editable ? () => openStructure("review") : undefined} projectId={projectId} concept={concept} onPlanEdit={(id, change) => editPlan(id, change, commit)} />
+            <Building3D plans={merged} intake={project.data?.intake} title={projectName} structure={structure.data} onReviewStructure={editable ? () => openStructure("review") : undefined} projectId={projectId} concept={concept} startFront={front} onPlanEdit={(id, change) => editPlan(id, change, commit)} />
           ),
           actions: (plan) => (
             <>

@@ -3,13 +3,13 @@
 // plinth, slabs, roof + parapet, site objects, sky and sun.
 import * as React from "react";
 import dynamic from "next/dynamic";
-import { Armchair, Box as BoxIcon, Camera, ChevronDown, ChevronUp, Columns3, Eye, Footprints, HardHat, Layers, Lightbulb, LightbulbOff, Maximize, Minimize, Orbit, Palette, Pause, Play, Sun, Wand2 } from "lucide-react";
-import type { FloorPlan, ProjectIntake, StructuralModel } from "@/lib/types";
+import { Armchair, Box as BoxIcon, Building2, Camera, ChevronDown, ChevronUp, Columns3, Eye, Footprints, HardHat, Layers, Lightbulb, LightbulbOff, Maximize, Minimize, Orbit, Palette, Pause, Play, Sun, Wand2 } from "lucide-react";
+import type { FloorPlan, FrontDesign, ProjectIntake, StructuralModel } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Tooltip } from "@/components/ui/tooltip";
-import { heightsFromIntake } from "@/components/plan3d/plan-3d-view";
+import { heightsFromIntake } from "@/components/plan3d/model";
 import type { BuildingSceneProps, ViewPreset } from "./building-scene";
 import { STAGES, type Stage } from "./structure-3d";
 import { WalkNav } from "./walk-nav";
@@ -17,6 +17,9 @@ import { HoverTag, MiniMap, RoomBar, RoomFacts, RoomShort, WalkNotice, WalkPad }
 import { applyDesign } from "@/lib/design/room-design";
 import { DesignPanel, type Draft } from "./design-panel";
 import { sampleHome } from "@/lib/design/sample-home";
+import { storeys } from "@/lib/design/storeys";
+import { applyFront } from "@/lib/design/front-apply";
+import { FrontPanel } from "./front-panel";
 
 const Scene = dynamic(() => import("./building-scene"), {
   ssr: false,
@@ -39,35 +42,6 @@ export const WALL_COLOURS = [
   { name: "Sky", value: "#b9cfdc" },
 ];
 
-export interface Storey {
-  key: string;
-  plan: FloorPlan;
-  /** Floor level (m) of this storey. */
-  z: number;
-  /** Floor-to-floor height. */
-  ftf: number;
-  index: number;
-  label: string;
-}
-
-/** Expand plans (with `levels` repeats) into storeys with elevations. */
-export function storeys(plans: FloorPlan[], intake?: ProjectIntake | null): Storey[] {
-  const plinth = intake?.building?.plinth_height ?? 0.45;
-  const gf = intake?.building?.ground_floor_height ?? intake?.building?.typical_floor_height ?? 3.0;
-  const tf = intake?.building?.typical_floor_height ?? 3.0;
-  const out: Storey[] = [];
-  let z = plinth;
-  plans.forEach((plan) => {
-    const n = Math.max(1, plan.levels || 1);
-    for (let k = 0; k < n; k++) {
-      const ftf = out.length === 0 ? gf : tf;
-      out.push({ key: `${plan.id}#${k}`, plan, z, ftf, index: out.length, label: n > 1 ? `${plan.name} (${k + 1}/${n})` : plan.name });
-      z += ftf;
-    }
-  });
-  return out;
-}
-
 function hasWebGL() {
   try {
     const c = document.createElement("canvas");
@@ -87,6 +61,7 @@ export function Building3D({
   onPlanEdit,
   concept,
   visitor,
+  startFront,
 }: {
   plans: FloorPlan[];
   intake?: ProjectIntake | null;
@@ -101,8 +76,12 @@ export function Building3D({
   concept?: string | null;
   /** The customer looks around: nothing to design, no structure. */
   visitor?: boolean;
+  /** Start before the house with the front elevation panel open; the id of a look puts it on. */
+  startFront?: string | null;
 }) {
   const [designing, setDesigning] = React.useState(!!concept);
+  const [fronting, setFronting] = React.useState(!!startFront && !concept);
+  const [frontDraft, setFrontDraft] = React.useState<FrontDesign | null>(null);
   const [drafts, setDrafts] = React.useState<Draft[]>([]);
   const setDraft = React.useCallback(
     (planId: string, roomId: string, design: Draft["design"] | null) =>
@@ -116,7 +95,8 @@ export function Building3D({
   // a design being tried out is shown in the room, not yet in the plan
   // room height below the slab, for built-in furniture
   const clear = Math.max(2.2, Math.min(intake?.building?.ground_floor_height ?? 3, intake?.building?.typical_floor_height ?? 3) - (intake?.structure?.slab_thickness ?? 0.125));
-  const plans = React.useMemo(() => (drafts.length ? kept.map((p) => drafts.reduce((q, d) => (d.planId === p.id ? applyDesign(q, d.design, clear).plan : q), p)) : kept), [kept, drafts, clear]);
+  const roomed = React.useMemo(() => (drafts.length ? kept.map((p) => drafts.reduce((q, d) => (d.planId === p.id ? applyDesign(q, d.design, clear).plan : q), p)) : kept), [kept, drafts, clear]);
+  const plans = React.useMemo(() => (frontDraft ? applyFront(roomed, frontDraft) : roomed), [roomed, frontDraft]);
   const list = React.useMemo(() => storeys(plans, intake), [plans, intake]);
   const heights = React.useMemo(() => heightsFromIntake(intake), [intake]);
   const [showUpTo, setShowUpTo] = React.useState(list.length);
@@ -124,7 +104,7 @@ export function Building3D({
   const [roof, setRoof] = React.useState(true);
   const [hour, setHour] = React.useState(10.5);
   const [wall, setWall] = React.useState(WALL_COLOURS[0].value);
-  const [preset, setPreset] = React.useState<ViewPreset>(concept ? "walk" : "aerial");
+  const [preset, setPreset] = React.useState<ViewPreset>(concept ? "walk" : startFront ? "front" : "aerial");
   const [orbit, setOrbit] = React.useState(false);
   const [token, setToken] = React.useState(0);
   const [paletteOpen, setPaletteOpen] = React.useState(false);
@@ -225,12 +205,13 @@ export function Building3D({
   const time = `${Math.floor(hour) % 12 || 12}:${hour % 1 ? "30" : "00"} ${hour < 12 ? "AM" : "PM"}`;
 
   // the bars stay over the view, not over the concept panel
-  const beside = cn("pointer-events-none absolute inset-0 [&>*]:pointer-events-auto", walking && designing && "@4xl:right-[23.5rem]");
+  const panel = walking ? designing : fronting;
+  const beside = cn("pointer-events-none absolute inset-0 [&>*]:pointer-events-auto", panel && "@4xl:right-[23.5rem]");
 
   return (
     <div ref={root} className="@container relative size-full overflow-hidden bg-background">
       {/* beside the concept panel, so nothing of the room is hidden */}
-      <div className={cn("absolute inset-0", walking && designing && "@4xl:right-[23.5rem]")}>
+      <div className={cn("absolute inset-0", panel && "@4xl:right-[23.5rem]", !walking && fronting && "max-sm:bottom-[54%]")}>
       <Scene
         storeys={walking ? shown : list.slice(0, upTo)}
         allStoreys={shown}
@@ -282,6 +263,25 @@ export function Building3D({
         </>
       )}
 
+      {!walking && fronting && (
+        <FrontPanel
+          plans={kept}
+          intake={intake}
+          heights={heights}
+          title={title}
+          projectId={projectId}
+          startLook={startFront}
+          draft={frontDraft}
+          setDraft={setFrontDraft}
+          onKeep={onPlanEdit}
+          onClose={() => (setFronting(false), setFrontDraft(null))}
+          face={() => (setPreset("front"), setRoof(true), setShowUpTo(list.length), setToken((t) => t + 1))}
+          hour={hour}
+          setHour={setHour}
+          shot={(scale) => shot.current?.(scale)}
+        />
+      )}
+
       {/* view toolbar */}
       <div className={beside}>
       <div className="absolute left-1/2 top-3 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-1 overflow-x-auto rounded-xl [scrollbar-width:none] border bg-card/90 p-0.5 shadow-lg backdrop-blur">
@@ -289,6 +289,7 @@ export function Building3D({
           {(
             [
               ["aerial", "Aerial"],
+              ["front", "Front"],
               ["street", "Street"],
               ["top", "Top"],
               ["walk", "Walk inside"],
@@ -302,6 +303,7 @@ export function Building3D({
                 setPreset(v);
                 setDrafts([]);
                 setDesigning(false);
+                if (v === "walk") setFronting(false);
                 setToken((t) => t + 1);
               }}
               className={cn("h-7 whitespace-nowrap rounded-md px-2.5 text-xs font-medium transition", preset === v ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}
@@ -312,6 +314,27 @@ export function Building3D({
         </div>
         <div className="mx-0.5 h-5 w-px bg-border" />
         {!walking && !visitor && (
+          <Button
+            variant={fronting ? "soft" : "default"}
+            size="sm"
+            className="h-7 px-2.5 text-xs"
+            aria-pressed={fronting}
+            onClick={() => {
+              setStructView(false);
+              setPlaying(false);
+              setPaletteOpen(false);
+              if (fronting) setFrontDraft(null);
+              else {
+                setPreset("front");
+                setToken((t) => t + 1);
+              }
+              setFronting(!fronting);
+            }}
+          >
+            <Building2 /> Front elevation
+          </Button>
+        )}
+        {!walking && !visitor && !fronting && (
           <Tooltip content={structView ? "Back to the finished building" : "Structure: footings, columns, beams"}>
             <Button
               variant={structView ? "soft" : "ghost"}
@@ -353,7 +376,7 @@ export function Building3D({
             </Button>
           </Tooltip>
         )}
-        {!visitor && (
+        {!visitor && !walking && !plans[0]?.front && (
           <Tooltip content="Exterior colour">
             <Button variant={paletteOpen ? "soft" : "ghost"} size="icon-sm" aria-label="Exterior colour" onClick={() => setPaletteOpen((v) => !v)}>
               <Palette />
@@ -427,11 +450,11 @@ export function Building3D({
         </div>
       )}
       {!walking && !info && (
-        <Button variant="outline" size="sm" className={cn("absolute bottom-3 left-3 h-8 bg-card/90 px-2.5 text-xs shadow-lg backdrop-blur")} onClick={() => setInfo(true)}>
+        <Button variant="outline" size="sm" className={cn("absolute bottom-3 left-3 h-8 bg-card/90 px-2.5 text-xs shadow-lg backdrop-blur", fronting && "hidden")} onClick={() => setInfo(true)}>
           <ChevronUp /> Floors and sun
         </Button>
       )}
-      <div className={cn((walking ? !more : !info) && "hidden", "absolute bottom-3 left-3 w-52 space-y-2 rounded-xl border bg-card/90 p-2.5 text-xs @4xl:w-64 @4xl:space-y-3 @4xl:p-3 short:w-52! short:space-y-2! short:p-2.5! shadow-lg backdrop-blur", walking && designing && "max-sm:hidden")}>
+      <div className={cn((walking ? !more : !info) && "hidden", "absolute bottom-3 left-3 w-52 space-y-2 rounded-xl border bg-card/90 p-2.5 text-xs @4xl:w-64 @4xl:space-y-3 @4xl:p-3 short:w-52! short:space-y-2! short:p-2.5! shadow-lg backdrop-blur", panel && (walking ? "max-sm:hidden" : "hidden"))}>
         {walking ? (
           <div>
             <div className="mb-1.5 flex items-center justify-between font-medium">
@@ -573,7 +596,7 @@ export function Building3D({
           )}
         </div>
       )}
-      <div className={cn("pointer-events-none absolute bottom-3 right-3 items-center gap-1.5 rounded-md bg-card/80 px-2 py-1 text-[11px] text-muted-foreground backdrop-blur", walking ? (designing ? "hidden" : "hidden @6xl:flex") : "hidden sm:flex")}>
+      <div className={cn("pointer-events-none absolute bottom-3 right-3 items-center gap-1.5 rounded-md bg-card/80 px-2 py-1 text-[11px] text-muted-foreground backdrop-blur", walking ? (designing ? "hidden" : "hidden @6xl:flex") : fronting ? "hidden" : "hidden sm:flex")}>
         <Eye className="size-3" />{" "}
         {walking ? "Click to walk · drag to look · scroll or WASD to move" : <><span className="pointer-coarse:hidden">Drag to turn · right-drag to move · scroll to zoom</span><span className="hidden pointer-coarse:inline">One finger turns · two fingers move and zoom</span></>}
       </div>

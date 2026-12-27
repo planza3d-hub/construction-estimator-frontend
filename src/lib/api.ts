@@ -9,6 +9,8 @@ import type {
   StructuralModel,
   EstimateSummary,
   DesignReply,
+  FrontDesign,
+  FrontReply,
   FloorPlan,
   Capabilities,
   Health,
@@ -374,6 +376,28 @@ export const api = {
       images.forEach((b) => fd.append("image", b, "reference.jpg"));
       views.forEach((b) => fd.append("view", b, "room.jpg"));
       return request<DesignReply>("/designs/compare", { method: "POST", form: fd });
+    },
+    /** The street side. `view` = the house as it stands, straight on; `house` = its measures. */
+    front: {
+      read: (ask: { images: Blob[]; view: Blob | null; house: string; wish: string }) => {
+        const fd = form({ room: ask.house, wish: ask.wish || (ask.images.length ? "" : "A beautiful front") });
+        ask.images.forEach((b) => fd.append("image", b, "reference.jpg"));
+        if (ask.view) fd.append("view", ask.view, "house.jpg");
+        return request<FrontReply>("/designs/front/read", { method: "POST", form: fd });
+      },
+      revise: (ask: { wish: string; earlier: string; house: string; design: FrontDesign; images: Blob[]; view: Blob | null }) => {
+        const fd = form({ wish: ask.wish, earlier: ask.earlier, room: ask.house, design: JSON.stringify(ask.design) });
+        ask.images.forEach((b) => fd.append("image", b, "attached.jpg"));
+        if (ask.view) fd.append("view", ask.view, "front.jpg");
+        return request<FrontReply>("/designs/front/revise", { method: "POST", form: fd });
+      },
+      /** Claude looks at the built front, next to the pictures if there are any, and corrects it. */
+      compare: (ask: { images: Blob[]; views: Blob[]; house: string; design: FrontDesign; wish: string }) => {
+        const fd = form({ room: ask.house, design: JSON.stringify(ask.design), wish: ask.wish });
+        ask.images.forEach((b) => fd.append("image", b, "reference.jpg"));
+        ask.views.forEach((b) => fd.append("view", b, "front.jpg"));
+        return request<FrontReply>("/designs/front/compare", { method: "POST", form: fd });
+      },
     },
     keepReference: (projectId: string, picture: Blob, name: string) => {
       const fd = new FormData();

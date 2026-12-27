@@ -8,8 +8,10 @@ import { ArrowLeft, Loader2, Printer } from "lucide-react";
 import type { Estimate, FloorPlan, Project } from "@/lib/types";
 import { formatINR, formatINRCompact, formatIndian, formatQty, toNumber, unitLabel } from "@/lib/format";
 import { sheetSvg } from "@/lib/design/export";
-import { heightsFromIntake } from "@/components/plan3d/plan-3d-view";
-import { storeys as toStoreys } from "@/components/design/building-3d";
+import { heightsFromIntake } from "@/components/plan3d/model";
+import { fitFront } from "@/lib/design/front-fit";
+import { storeys as toStoreys } from "@/lib/design/storeys";
+import { FrontSvg } from "@/components/design/front-drawing";
 import { workHeadOrder, workHeadTitle } from "@/components/estimate/work-heads";
 import { labourTotal, materialPart } from "@/components/estimate/labour";
 import { APP_NAME } from "@/lib/utils";
@@ -67,6 +69,7 @@ export function BoqReport({ project, plans, estimate, autoPrint }: { project: Pr
     document.title = `${project.name} – BOQ R${estimate.revision}`;
   }, [project.name, estimate.revision]);
 
+  const front = React.useMemo(() => (plans[0]?.front ? fitFront(plans[0].front, toStoreys(plans, project.intake), heightsFromIntake(project.intake)) : null), [plans, project.intake]);
   const s = estimate.summary;
   const heads = [...estimate.by_work_head].sort((a, b) => workHeadOrder(a.work_head) - workHeadOrder(b.work_head));
   const maxHead = Math.max(...heads.map((h) => toNumber(h.amount) ?? 0), 1);
@@ -279,6 +282,15 @@ export function BoqReport({ project, plans, estimate, autoPrint }: { project: Pr
           <div className="overflow-hidden rounded-lg border border-zinc-200 [&_svg]:h-auto [&_svg]:w-full" dangerouslySetInnerHTML={{ __html: sheetSvg(p, { project: project.name, client: project.client_name, floor: p.name, sheetNo: `A-${String(i + 1).padStart(2, "0")}` }) }} />
         </section>
       ))}
+
+      {front && (
+        <section className="page">
+          <div className="band" />
+          <h2 className="sec">Drawing A-{String(plans.length + 1).padStart(2, "0")} · Front elevation</h2>
+          <p className="sub">{front.design.summary}</p>
+          <FrontSvg front={front} className="block h-auto w-full rounded-lg border border-zinc-200" />
+        </section>
+      )}
 
       {/* ------------------------------------------------ BOQ */}
       <section className="page">

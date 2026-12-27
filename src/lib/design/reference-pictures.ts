@@ -162,3 +162,16 @@ export async function videoFrames(file: File, want: number, progress?: (part: nu
     v.load();
   }
 }
+
+/** A small copy of a picture for the version list. */
+export async function small(url: string, width: number, type = "image/jpeg"): Promise<{ url: string; blob: Blob }> {
+  const img = new Image();
+  img.src = url;
+  await img.decode();
+  const c = document.createElement("canvas");
+  c.width = Math.min(width, img.width);
+  c.height = Math.round((img.height * c.width) / img.width);
+  c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+  const blob = await new Promise<Blob>((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error("no picture"))), type, 0.85));
+  return { url: c.toDataURL(type, 0.8), blob };
+}

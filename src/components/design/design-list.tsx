@@ -9,7 +9,7 @@ export type Change = (patch: Partial<RoomDesign>) => void;
 
 // ---------------------------------------------------------------- small controls
 
-function Choice({ label, value, options, onChange }: { label: string; value: string; options: Record<string, string>; onChange: (v: string) => void }) {
+export function Choice({ label, value, options, onChange }: { label: string; value: string; options: Record<string, string>; onChange: (v: string) => void }) {
   // a plain select also opens in full screen
   return (
     <select aria-label={label} value={value} onChange={(e) => onChange(e.currentTarget.value)} className="h-7 min-w-0 flex-1 rounded-md border bg-card px-1.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -22,7 +22,7 @@ function Choice({ label, value, options, onChange }: { label: string; value: str
   );
 }
 
-function Colour({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+export function Colour({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
   // the picker reports every step of a drag; the room is rebuilt when it rests
   const [now, setNow] = React.useState(value);
   const [from, setFrom] = React.useState(value);
@@ -59,7 +59,7 @@ function Tick({ label, on, onChange }: { label: string; on: boolean; onChange: (
   );
 }
 
-function Row({ title, children }: { title: string; children: React.ReactNode }) {
+export function Row({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="space-y-1">
       <p className="text-[11px] font-medium text-muted-foreground">{title}</p>

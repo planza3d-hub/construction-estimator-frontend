@@ -5,6 +5,7 @@ const TOOLS = [
   { href: "/planner", photo: "terrace", line: true, title: "Only a plot?", text: "Get floor plans for its size and facing" },
   { href: "/projects?new=1", photo: "villa", line: true, title: "Have a drawing?", text: "See it in 3D and know the cost" },
   { href: "/concepts", photo: "kitchen", line: false, title: "Seen a room you like?", text: "Build it into your own plan" },
+  { href: "/fronts", photo: "frame", line: true, title: "Love a house front?", text: "Put it on your own house, priced" },
   { href: "/marketing/create", photo: "pool", line: false, title: "Looking for buyers?", text: "Posts and videos in your language", needs: "marketing" as const },
 ];
 
@@ -13,7 +14,7 @@ export function Tools({ marketing }: { marketing: boolean }) {
   return (
     <section aria-labelledby="begin">
       <h2 id="begin" className="mb-3 text-lg font-semibold tracking-tight">Begin something</h2>
-      <ul className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+      <ul className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5 max-xl:[&>li:nth-child(5):last-child]:col-span-2">
         {TOOLS.filter((t) => !t.needs || marketing).map((t) => (
           <li key={t.href}>
             <Link href={t.href} className="group relative flex h-44 flex-col justify-end overflow-hidden rounded-2xl bg-[#14181c] p-4 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:h-52 sm:p-5">

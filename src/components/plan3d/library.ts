@@ -143,8 +143,8 @@ export function mirrorRoom(m: THREE.MeshPhysicalMaterial, low: THREE.Vector3, hi
 const cache = new Map<string, THREE.MeshPhysicalMaterial>();
 
 /** Shared material; do not dispose. Unknown names give plain paint. */
-export function libraryMaterial(name: string, color: string, extra: { polish?: boolean } = {}): THREE.MeshPhysicalMaterial {
-  const key = `${name}|${color}|${extra.polish ? 1 : 0}`;
+export function libraryMaterial(name: string, color: string, extra: { polish?: boolean; /** The shape brings its own texture coordinates, in repeats of `userData.metres`. */ own?: boolean } = {}): THREE.MeshPhysicalMaterial {
+  const key = `${name}|${color}|${extra.polish ? 1 : 0}${extra.own ? "o" : ""}`;
   const known = cache.get(key);
   if (known) return known;
   if (name === "tile") return brickTiles(color);
@@ -169,11 +169,11 @@ export function libraryMaterial(name: string, color: string, extra: { polish?: b
     m.bumpMap = extra.polish ? null : (s.bump ?? null);
     m.bumpScale = 0.12;
     m.roughness = extra.polish ? 0.45 : 0.92;
-    m.userData.project = s.metres;
+    m.userData[extra.own ? "metres" : "project"] = s.metres;
     return m;
   }
-  m.userData.project = METRES[name];
-  m.userData.vary = true;
+  m.userData[extra.own ? "metres" : "project"] = METRES[name];
+  m.userData.vary = !extra.own;
   void Promise.all([texture(name, "color"), texture(name, "normal"), texture(name, "rough")]).then(([map, normal, rough]) => {
     if (map) {
       m.map = map;

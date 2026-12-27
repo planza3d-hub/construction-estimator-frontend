@@ -1,5 +1,5 @@
 import type { Do } from "@/lib/auth";
-import { Calculator, FolderKanban, LayoutDashboard, Megaphone, BookOpenText, HardHat, PencilRuler, Settings, Shapes, Wand2 } from "lucide-react";
+import { Calculator, FolderKanban, LayoutDashboard, Megaphone, BookOpenText, HardHat, PencilRuler, Settings, Shapes, Wand2, Building2 } from "lucide-react";
 
 /** `group` starts a new block in the menu. */
 export const NAV: { href: string; label: string; icon: typeof Settings; exact?: boolean; needs?: Do; group?: string }[] = [
@@ -8,6 +8,7 @@ export const NAV: { href: string; label: string; icon: typeof Settings; exact?: 
   { href: "/planner", label: "Plan maker", icon: Shapes, group: "Design" },
   { href: "/design", label: "Design studio", icon: PencilRuler },
   { href: "/concepts", label: "Room concepts", icon: Wand2 },
+  { href: "/fronts", label: "Front elevation", icon: Building2 },
   { href: "/sites", label: "Sites", icon: HardHat, group: "Business" },
   { href: "/marketing", label: "Marketing", icon: Megaphone, needs: "see_marketing" },
   { href: "/rates", label: "Rates", icon: Calculator, needs: "see_cost", group: "Company" },

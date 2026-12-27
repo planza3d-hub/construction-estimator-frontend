@@ -15,7 +15,7 @@ import { toLocal } from "@/lib/design/render2d";
 import { catalogItem } from "@/lib/design/catalog";
 import { designOf } from "@/lib/design/room-design";
 import { LAMP, ceilingPlan, featureOf } from "@/components/plan3d/room-surfaces";
-import type { Storey } from "./building-3d";
+import type { Storey } from "@/lib/design/storeys";
 import { DEFAULT_HEIGHTS, DOOR_OPEN } from "@/components/plan3d/model";
 import { forwardOf, yawOf, type WalkHover, type WalkNav } from "./walk-nav";
 

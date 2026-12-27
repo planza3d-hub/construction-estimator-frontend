@@ -16,7 +16,7 @@ import { GROUP_NAME, type Look, LOOKS, type RoomGroup, applyDesign, canDesign, d
 import { usualPieces } from "@/lib/design/auto-furnish";
 import { changedPiece, sketchOf } from "@/lib/design/arrange-custom";
 import { yawOf } from "./walk-nav";
-import { VIDEO, photo, picture, videoFrames, type ReferencePicture } from "@/lib/design/reference-pictures";
+import { VIDEO, photo, picture, small, videoFrames, type ReferencePicture } from "@/lib/design/reference-pictures";
 import { firstLook, readWish } from "@/lib/design/wish-reader";
 import { Button } from "@/components/ui/button";
 import { CostChange } from "./design-cost";
@@ -84,20 +84,7 @@ const lookColours = (d: Look["design"]) =>
     ? [d.kitchen.lower_finish.color, d.kitchen.upper_finish.color, d.kitchen.counter.color, d.kitchen.splash.color, d.kitchen.metal, d.floor!.color]
     : [d.wall.color, d.feature.color, d.floor!.color, d.furniture[0]?.color ?? d.accent, d.furniture[1]?.second ?? d.accent];
 
-/** A small copy of a picture for the version list. */
-async function small(url: string, width: number, type = "image/jpeg"): Promise<{ url: string; blob: Blob }> {
-  const img = new Image();
-  img.src = url;
-  await img.decode();
-  const c = document.createElement("canvas");
-  c.width = Math.min(width, img.width);
-  c.height = Math.round((img.height * c.width) / img.width);
-  c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
-  const blob = await new Promise<Blob>((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error("no picture"))), type, 0.85));
-  return { url: c.toDataURL(type, 0.8), blob };
-}
-
-function Bubble({ v, last, busy, onIdea, onCompare }: { v: Version; last: boolean; busy: boolean; onIdea: (t: string) => void; onCompare?: () => void }) {
+export function Bubble({ v, last, busy, onIdea, onCompare }: { v: Pick<Version, "asked" | "pictures" | "changes" | "missed" | "ideas">; last: boolean; busy: boolean; onIdea: (t: string) => void; onCompare?: () => void }) {
   return (
     <div className="space-y-2" data-answer>
       {(v.asked || v.pictures.length > 0) && (
@@ -125,7 +112,7 @@ function Bubble({ v, last, busy, onIdea, onCompare }: { v: Version; last: boolea
           </p>
         ))}
         {last && onCompare && (
-          <button type="button" disabled={busy} onClick={onCompare} className="flex items-center gap-1 text-primary hover:underline disabled:opacity-60" title="Claude looks at your room next to your pictures and corrects what differs">
+          <button type="button" disabled={busy} onClick={onCompare} className="flex items-center gap-1 text-primary hover:underline disabled:opacity-60" title="Claude looks at the result next to your pictures and corrects what differs">
             <Sparkles className="size-3.5" /> Bring it closer to my picture
           </button>
         )}
@@ -182,6 +169,7 @@ export function DesignPanel({
   const may = canEdit(user);
   const stands = nav.pose?.room ?? null;
   const [busy, setBusy] = React.useState<{ what: "files" | "ask" | "compare" | "keep"; part?: number } | null>(null);
+  const [queued, setQueued] = React.useState(false);
   // The panel is always about the room you are in: walk into another one and it
   // follows. It waits while you are on the way (not to flash every room passed)
   // and while a request is being worked on.
@@ -369,6 +357,11 @@ export function DesignPanel({
 
   const ask = async (text = wish) => {
     const asked = text.trim();
+    if (busy?.what === "files") {
+      // sent as soon as the pictures are ready
+      setQueued(true);
+      return;
+    }
     if (!room || busy || (!asked && !attached.length)) return;
     if (!may) return;
     const images = attached;
@@ -415,6 +408,16 @@ export function DesignPanel({
       setBusy(null);
     }
   };
+
+  const send = React.useEffectEvent(() => {
+    setQueued(false);
+    void ask();
+  });
+  React.useEffect(() => {
+    if (!queued || busy) return;
+    const t = setTimeout(send, 0);
+    return () => clearTimeout(t);
+  }, [queued, busy]);
 
   const compare = async () => {
     if (!design || !now) return;
@@ -698,8 +701,8 @@ export function DesignPanel({
                 }}
                 className="field-sizing-content max-h-32 min-h-9 min-w-0 flex-1 resize-none bg-transparent px-1 py-1 text-xs outline-none placeholder:text-muted-foreground"
               />
-              <Button type="submit" size="icon-sm" aria-label="Show it in my room" title="Show it in my room" disabled={!!busy || !may || (!wish.trim() && !attached.length)}>
-                {busy?.what === "ask" ? <Loader2 className="animate-spin" /> : <ArrowUp />}
+              <Button type="submit" size="icon-sm" aria-label="Show it in my room" title="Show it in my room" disabled={(!!busy && busy.what !== "files") || !may || queued || (!wish.trim() && !attached.length)}>
+                {busy?.what === "ask" || queued ? <Loader2 className="animate-spin" /> : <ArrowUp />}
               </Button>
             </form>
             {status.data && (

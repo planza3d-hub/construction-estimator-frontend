@@ -15,7 +15,7 @@ export interface WishAnswer {
 }
 
 /** Paint and laminate shades as they are sold here. Longer names first when matching. */
-const COLOURS: Record<string, string> = {
+export const COLOURS: Record<string, string> = {
   "off white": "#f1ede4", ivory: "#efe8d8", cream: "#ece2cf", white: "#f4f3f0", beige: "#d9cab3", sand: "#d3c0a2", taupe: "#a89a8a", greige: "#c2b8aa", cashmere: "#cdbfae", champagne: "#dccbb0",
   "light grey": "#cfcfcc", "dark grey": "#55585b", charcoal: "#3a3c3e", anthracite: "#35383b", graphite: "#45484b", slate: "#5d666e", grey: "#9a9b9a", gray: "#9a9b9a", black: "#232425",
   "sage green": "#94a187", sage: "#94a187", "olive green": "#74764f", olive: "#74764f", "forest green": "#2f4a3b", "bottle green": "#1f4436", "emerald green": "#1f6650", emerald: "#1f6650", "mint green": "#b9d2c0", mint: "#b9d2c0", "pista green": "#b5c49a", pista: "#b5c49a", "dark green": "#2f4a3b", "light green": "#b5c8ac", green: "#6f8a68",
@@ -34,14 +34,14 @@ const OTHER: Record<string, [string, string | null]> = {
   velvet: ["velvet", null], leather: ["leather", null], linen: ["linen", null], boucle: ["boucle", null], herringbone: ["herringbone", "#b58a5c"], planks: ["planks", "#b58a5c"], "wooden floor": ["planks", "#b58a5c"], vitrified: ["vitrified", "#e9e6df"], paint: ["paint", null],
 };
 
-const has = (s: string, w: string) => new RegExp(`(^|[^a-z])${w}($|[^a-z])`).test(s);
+export const has = (s: string, w: string) => new RegExp(`(^|[^a-z])${w}($|[^a-z])`).test(s);
 /** The first listed word in the text; longer names win over the short ones in them. */
-function pick<T>(s: string, list: Record<string, T>): [string, T] | null {
+export function pick<T>(s: string, list: Record<string, T>): [string, T] | null {
   for (const k of Object.keys(list).sort((a, b) => b.length - a.length)) if (has(s, k)) return [k, list[k]];
   return null;
 }
 
-function mix(hex: string, to: number, k: number): string {
+export function mix(hex: string, to: number, k: number): string {
   const n = parseInt(hex.slice(1), 16);
   return `#${[16, 8, 0].map((b) => Math.round(((n >> b) & 255) * (1 - k) + to * k).toString(16).padStart(2, "0")).join("")}`;
 }

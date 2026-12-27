@@ -6,7 +6,7 @@ import * as React from "react";
 import * as THREE from "three";
 import { Html } from "@react-three/drei";
 import type { BeamSpan, StructuralModel } from "@/lib/types";
-import type { Storey } from "./building-3d";
+import type { Storey } from "@/lib/design/storeys";
 import { sizedBox, surfaceMaterial } from "@/components/plan3d/realism";
 
 /** Construction stages shown by the structure view. */

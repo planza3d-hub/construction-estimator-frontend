@@ -7,7 +7,7 @@ import type { FloorPlan, ProjectIntake } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
-import { DEFAULT_HEIGHTS, floorPieces, type Heights } from "./model";
+import { heightsFromIntake, floorPieces } from "./model";
 import { roomKindLabel } from "./labels";
 import { FINISH_LABEL, flooringFor } from "./flooring";
 import type { CameraPreset } from "./scene";
@@ -22,22 +22,6 @@ const Scene = dynamic(() => import("./scene"), {
     </div>
   ),
 });
-
-/** Clear heights from the project's requirements (floor-to-floor minus slab). */
-export function heightsFromIntake(intake?: ProjectIntake | null): Heights {
-  if (!intake) return DEFAULT_HEIGHTS;
-  const ftf = intake.building?.typical_floor_height ?? 3.0;
-  const slab = intake.structure?.slab_thickness ?? 0.125;
-  const o = intake.openings;
-  return {
-    wall: Math.max(2.2, ftf - slab),
-    door: o?.door_height ?? DEFAULT_HEIGHTS.door,
-    window: o?.window_height ?? DEFAULT_HEIGHTS.window,
-    sill: o?.window_sill ?? DEFAULT_HEIGHTS.sill,
-    ventilator: o?.ventilator_height ?? DEFAULT_HEIGHTS.ventilator,
-    ventilatorSill: o?.ventilator_sill ?? DEFAULT_HEIGHTS.ventilatorSill,
-  };
-}
 
 function hasWebGL() {
   try {

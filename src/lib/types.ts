@@ -552,6 +552,9 @@ export interface DesignItem {
   second?: string | null;
 }
 
+/** Answer of the design service about a front. */
+export type FrontReply = Omit<DesignReply, "design"> & { design: FrontDesign };
+
 /** Answer of the design service. */
 export interface DesignReply {
   design: RoomDesign;
@@ -595,6 +598,70 @@ export interface Underlay {
   opacity: number;
 }
 
+export type FrontSide = "bottom" | "right" | "top" | "left";
+
+/** One thing on the front of the house. Metres: x from the left end as seen from the street, z above the ground. */
+export interface FrontElement {
+  name: string;
+  /** See FRONT_KINDS in lib/design/front-words.ts. */
+  kind: string;
+  style: string;
+  x0: number;
+  x1: number;
+  z0: number;
+  z1: number;
+  /** How far it stands out from the wall. */
+  out: number;
+  /** Thickness of a frame, width of a fin or louvre. */
+  size: number;
+  /** Distance from one fin, bar or pattern to the next. */
+  pitch: number;
+  /** How many lamps or columns. */
+  count: number;
+  material: string;
+  color: string;
+  second?: string | null;
+  glow?: boolean;
+  text?: string;
+}
+
+/** A window or door on the front in another size than the plan had. */
+export interface FrontOpening {
+  id: string;
+  width: number;
+  height: number;
+  sill: number;
+  /** Middle along its wall, when it had to move. */
+  position?: number;
+}
+
+/** Design of the street side, kept on the lowest plan. */
+export interface FrontDesign {
+  summary: string;
+  references: string[];
+  side: FrontSide;
+  /** The front it was made for: edges along x and floor levels, so it can follow when the house changes. */
+  made_for: { x: number[]; z: number[] };
+  wall: DesignFinish;
+  /** Ground floor in another finish. */
+  ground?: DesignFinish | null;
+  plinth: DesignFinish;
+  /** Bands at the floors and copings. */
+  trim: string;
+  windows: { frame: string; bars: string; surround: string; surround_color: string; shade: string };
+  door: { style: string; material: string; color: string };
+  railing: { style: string; color: string };
+  parapet: { style: string; color: string };
+  gate: { style: string; material: string; color: string };
+  compound: DesignFinish;
+  elements: FrontElement[];
+  openings?: FrontOpening[];
+  /** Sizes the plan had before, to go back to. */
+  before?: FrontOpening[];
+  /** What it takes to build, measured on the fitted front; the BOQ prices it. */
+  measured?: { code: string; quantity: number }[];
+}
+
 export interface FloorPlan {
   id: string;
   name: string;
@@ -611,6 +678,8 @@ export interface FloorPlan {
   annotations?: Annotation[];
   /** Interior design per room. Absent on older plans. */
   designs?: RoomDesign[];
+  /** Front elevation; only on the lowest plan. */
+  front?: FrontDesign | null;
   /** Where north is: degrees clockwise from "up" on the drawing. */
   north?: number | null;
   /** Set by the server; lets it refuse a save that would overwrite someone else's work. */
