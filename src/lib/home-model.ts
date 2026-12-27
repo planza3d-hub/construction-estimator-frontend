@@ -70,6 +70,8 @@ export interface HomeShape {
   base: { x0: number; y0: number; x1: number; y1: number };
   mid: Point;
   height: number;
+  /** How thick the ground is drawn. */
+  ground: number;
 }
 
 /** null while nothing is drawn yet. */
@@ -85,7 +87,7 @@ export function homeShape(plans: FloorPlan[]): HomeShape | null {
   // a bare house gets a strip of ground around it
   const rim = (drawn[0].objects ?? []).some((o) => o.item === "compound-wall") ? 0.4 : Math.max(1.2, Math.min(x1 - x0, y1 - y0) * 0.14);
   const base = { x0: x0 - rim, y0: y0 - rim, x1: x1 + rim, y1: y1 + rim };
-  return { floors, base, mid: { x: (base.x0 + base.x1) / 2, y: (base.y0 + base.y1) / 2 }, height: floors.length * STOREY };
+  return { floors, base, mid: { x: (base.x0 + base.x1) / 2, y: (base.y0 + base.y1) / 2 }, height: floors.length * STOREY, ground: Math.min(0.7, Math.max(x1 - x0, y1 - y0) * 0.05) };
 }
 
 export interface View {
@@ -103,8 +105,8 @@ export function fitView(s: HomeShape, w: number, h: number, angle: number, any =
   let deep = 0;
   if (any) {
     const r = Math.hypot(base.x1 - base.x0, base.y1 - base.y0) / 2;
-    half = r * Math.SQRT2 * COS * 0.94;
-    deep = r * Math.SQRT2 * 0.5 * 0.94;
+    half = r * Math.SQRT2 * COS;
+    deep = r * Math.SQRT2 * 0.5;
   } else {
     for (const [x, y] of [[base.x0, base.y0], [base.x1, base.y0], [base.x1, base.y1], [base.x0, base.y1]]) {
       const [a, b] = turn(x - mid.x, y - mid.y, angle);
@@ -112,10 +114,11 @@ export function fitView(s: HomeShape, w: number, h: number, angle: number, any =
       deep = Math.max(deep, Math.abs((a - b) / 2));
     }
   }
-  const tall = deep * 2 + s.height + 0.6;
-  const scale = Math.min(w / (half * 2), h / tall);
+  const tall = deep * 2 + s.height + s.ground;
+  // a small margin, so that no edge touches the frame
+  const scale = Math.min((w - 4) / (half * 2), (h - 4) / tall);
   // the walls rise above the back corner only in part: centre what is seen
-  return { angle, scale, x: w / 2, y: h / 2 + (s.height * scale) / 2 - 0.3 * scale };
+  return { angle, scale, x: w / 2, y: h / 2 + ((s.height - s.ground) * scale) / 2 };
 }
 
 function turn(dx: number, dy: number, a: number): [number, number] {
@@ -184,7 +187,7 @@ export function drawFloor(ctx: CanvasRenderingContext2D, s: HomeShape, n: number
 
   if (n === 0) {
     const { x0, y0, x1, y1 } = s.base;
-    solid([{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }], -0.7, -0.05, paint.lawn);
+    solid([{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }], -s.ground, -0.05, paint.lawn);
   }
 
   // floors of the rooms on their slab
