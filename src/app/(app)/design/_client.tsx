@@ -1,8 +1,7 @@
 "use client";
 import * as React from "react";
 import Link from "next/link";
-import { ArrowRight, Box, Calculator, FileDown, Layers, PencilRuler, Plus, Search, Shapes } from "lucide-react";
-import { formatINRCompact, toNumber } from "@/lib/format";
+import { ArrowRight, Box, Calculator, FileDown, PencilRuler, Plus, Search, Shapes } from "lucide-react";
 import { CATALOG, CATALOG_BY_ID } from "@/lib/design/catalog";
 import { ItemThumb } from "@/lib/design/render2d";
 import { useProjects } from "@/hooks/queries";
@@ -11,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/states";
+import { ProjectCard } from "@/components/projects/project-card";
 import { StartDialog } from "@/components/projects/start-dialog";
 
 const STEPS = [
@@ -26,6 +26,7 @@ export default function DesignHome() {
   const projects = useProjects();
   const [open, setOpen] = React.useState(false);
   const [q, setQ] = React.useState("");
+  const [shown, setShown] = React.useState(8);
   const list = React.useMemo(() => {
     const all = projects.data ?? [];
     const term = q.trim().toLowerCase();
@@ -72,7 +73,7 @@ export default function DesignHome() {
       </section>
 
       {/* how it works */}
-      <ol className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <ol className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {STEPS.map((s, i) => (
           <li key={s.title} className="relative rounded-2xl border bg-card p-4 shadow-sm">
             <span className="absolute right-4 top-4 text-xs font-semibold text-muted-foreground">0{i + 1}</span>
@@ -102,7 +103,7 @@ export default function DesignHome() {
         ) : projects.isPending ? (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {Array.from({ length: 6 }).map((_, i) => (
-              <Skeleton key={i} className="h-40 rounded-2xl" />
+              <Skeleton key={i} className="h-72 rounded-2xl" />
             ))}
           </div>
         ) : (
@@ -115,32 +116,14 @@ export default function DesignHome() {
               <Plus className="size-6" />
               <span className="text-sm font-medium">Start a new design</span>
             </button>
-            {list.map((p) => (
-              <Link
-                key={p.id}
-                href={`/design/${p.id}`}
-                className="group relative flex min-h-40 flex-col overflow-hidden rounded-2xl border bg-card p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-lg"
-              >
-                <div className="flex items-start gap-3">
-                  <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary-soft-foreground transition group-hover:bg-brand group-hover:text-brand-foreground">
-                    <Layers className="size-5" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="truncate font-semibold">{p.name}</p>
-                    <p className="truncate text-xs text-muted-foreground">{[p.client_name, p.city].filter(Boolean).join(" · ") || "No client yet"}</p>
-                  </div>
-                </div>
-                <div className="mt-auto flex items-end justify-between pt-6">
-                  <div className="text-xs text-muted-foreground">
-                    {p.floors ? `${p.floors} ${p.floors === 1 ? "storey" : "storeys"}` : "Draft"}
-                    {p.latest_total && <span className="ml-2 font-medium text-foreground">{formatINRCompact(toNumber(p.latest_total) ?? 0)}</span>}
-                  </div>
-                  <span className="flex items-center gap-1 text-xs font-medium text-primary">
-                    Open studio <ArrowRight className="size-3.5 transition group-hover:translate-x-0.5" />
-                  </span>
-                </div>
-              </Link>
+            {(q.trim() ? list : list.slice(0, shown)).map((p) => (
+              <ProjectCard key={p.id} project={p} typeLabel="No client yet" to="design" />
             ))}
+          </div>
+        )}
+        {!q.trim() && list.length > shown && (
+          <div className="mt-6 text-center">
+            <Button variant="outline" onClick={() => setShown(shown + 12)}>Show more designs</Button>
           </div>
         )}
       </section>

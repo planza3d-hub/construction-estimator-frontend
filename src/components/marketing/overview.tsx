@@ -58,7 +58,7 @@ export function OverviewPage() {
   return (
     <div className="space-y-5">
       <Segmented aria-label="Period" value={days} onChange={setDays} options={PERIODS} />
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard label="Spent on ads" icon={<IndianRupee />} loading={!v} value={v && money(v.spend, cur)} sub={v && <Change now={v.spend} before={v.spend_before} />} />
         <StatCard label="Leads" icon={<Users />} loading={!v} value={v && formatIndian(v.leads)} sub={v && <Change now={v.leads} before={v.leads_before} lessIsGood={false} />} />
         <StatCard label="Cost of one ad lead" icon={<Target />} loading={!v} value={cost === null ? "—" : money(cost, cur)} sub={v && <Change now={cost} before={costBefore} lessIsGood />} />
@@ -222,8 +222,8 @@ function Sources({ v }: { v: Overview }) {
               <TD>
                 <div className="flex items-center gap-2" title={`${s.leads} leads, ${s.good} of them good`}>
                   <div className="relative h-2.5 min-w-16 flex-1">
-                    <div className="absolute inset-y-0 left-0 rounded-r bg-[var(--series-1)] opacity-35" style={{ width: `${(s.leads / max) * 100}%` }} />
-                    <div className="absolute inset-y-0 left-0 rounded-r bg-[var(--series-1)]" style={{ width: `${(s.good / max) * 100}%` }} />
+                    <div className="absolute inset-y-0 left-0 rounded-r bg-[var(--way-3)] opacity-35" style={{ width: `${(s.leads / max) * 100}%` }} />
+                    <div className="absolute inset-y-0 left-0 rounded-r bg-[var(--way-3)]" style={{ width: `${(s.good / max) * 100}%` }} />
                   </div>
                   <span className="tabular w-7 text-right">{s.leads}</span>
                 </div>
@@ -237,8 +237,8 @@ function Sources({ v }: { v: Overview }) {
         </TBody>
       </Table>
       <p className="flex flex-wrap gap-4 px-4 py-3 text-xs text-muted-foreground">
-        <span className="inline-flex items-center gap-1.5"><span className="h-2 w-4 rounded-r bg-[var(--series-1)]" /> Good leads</span>
-        <span className="inline-flex items-center gap-1.5"><span className="h-2 w-4 rounded-r bg-[var(--series-1)] opacity-35" /> All leads</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-2 w-4 rounded-r bg-[var(--way-3)]" /> Good leads</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-2 w-4 rounded-r bg-[var(--way-3)] opacity-35" /> All leads</span>
       </p>
     </TableContainer>
   );

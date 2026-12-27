@@ -10,6 +10,7 @@ import { formatDateTime, formatINRCompact } from "@/lib/format";
 import { useEstimate, useEstimates, useGenerateEstimate, usePlans, useProject } from "@/hooks/queries";
 import { safeFilename, useExportEstimate } from "@/hooks/use-export";
 import { useBoqFlow } from "@/components/design/boq-flow";
+import { ProjectModel } from "@/components/common/home-model";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -105,10 +106,11 @@ export function EstimateWorkspace({ projectId }: { projectId: string }) {
     return boq.busy ? (
       <GeneratingCard />
     ) : (
-      <Card>
+      <Card className="overflow-hidden rounded-2xl">
         <EmptyState
           icon={<Calculator />}
-          title="No estimate yet"
+          picture={<ProjectModel id={projectId} className="absolute inset-x-6 bottom-6 top-8" />}
+          title="What will it cost?"
           description="The material count and the cost are measured from the floor plans. Recommended values are used for everything you did not set."
           action={
             <>

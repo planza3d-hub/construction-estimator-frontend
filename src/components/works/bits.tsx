@@ -11,6 +11,7 @@ import { useDo, useFile, useSite } from "@/lib/works/hooks";
 import type { Site, Stage } from "@/lib/works/types";
 import { today } from "@/lib/works/words";
 import { PageContainer } from "@/components/layout/page";
+import { ProjectModel } from "@/components/common/home-model";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -39,15 +40,16 @@ export function SitePage({ title, description, actions, children }: { title: str
           <Skeleton className="h-72 rounded-xl" />
         </div>
       ) : !site.data.started ? (
-        <Card>
+        <Card className="overflow-hidden rounded-2xl">
           <EmptyState
             icon={<HardHat />}
+            picture={<ProjectModel id={id} className="absolute inset-x-6 bottom-6 top-8" />}
             title="Has the customer said yes?"
             description="Start the site to follow the work: stages and photos, payments, extra work, contractors, quality checks and a page for the customer."
             action={
               mayStart ? (
                 <form
-                  className="flex flex-wrap items-end justify-center gap-2 text-left"
+                  className="flex flex-wrap items-end gap-2 text-left"
                   onSubmit={(e) => {
                     e.preventDefault();
                     start.mutate(undefined);

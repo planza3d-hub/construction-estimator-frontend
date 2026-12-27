@@ -39,7 +39,7 @@ export function DayChart({ data, title, total, format, height = 150 }: {
                 ) : null;
               }}
             />
-            <Bar dataKey="value" fill="var(--series-1)" maxBarSize={24} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+            <Bar dataKey="value" fill="var(--way-3)" maxBarSize={24} radius={[4, 4, 0, 0]} isAnimationActive={false} />
           </BarChart>
         </ResponsiveContainer>
       </div>

@@ -10,7 +10,7 @@ import { works } from "./api";
 
 const key = (...k: string[]) => ["works", ...k];
 
-export const useSites = () => useQuery({ queryKey: key("sites"), queryFn: works.sites });
+export const useSites = ({ live = false }: { live?: boolean } = {}) => useQuery({ queryKey: key("sites"), queryFn: works.sites, refetchInterval: live ? 30_000 : false });
 export const useSite = (id: string) => useQuery({ queryKey: key("site", id), queryFn: () => works.site(id), enabled: !!id });
 export const usePhotos = (id: string) => useQuery({ queryKey: key("photos", id), queryFn: () => works.photos(id) });
 export const useDocuments = (id: string, enabled: boolean) => useQuery({ queryKey: key("documents", id), queryFn: () => works.documents(id), enabled });

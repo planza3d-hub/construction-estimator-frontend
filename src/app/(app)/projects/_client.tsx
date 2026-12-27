@@ -1,13 +1,15 @@
 "use client";
 import * as React from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { FolderPlus, LayoutGrid, List, Plus, Search, SearchX } from "lucide-react";
+import { FolderPlus, LayoutGrid, List, Plus, Search, SearchX, X } from "lucide-react";
 import type { ProjectStatus, ProjectSummary } from "@/lib/types";
 import { PROJECT_STATUSES } from "@/lib/types";
 import { toNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useOptionLabel, useProjects } from "@/hooks/queries";
 import { canEdit, useAuth } from "@/lib/auth";
+import { isStep, stepOf, STEPS } from "@/lib/stages";
+import { useSites } from "@/lib/works/hooks";
 import { PageContainer } from "@/components/layout/page";
 import { PageHeader } from "@/components/common/page-header";
 import { statusLabel } from "@/components/common/status-badge";
@@ -23,7 +25,7 @@ import { StartDialog } from "@/components/projects/start-dialog";
 import { ProjectsTable, type ProjectSortKey } from "@/components/projects/projects-table";
 import { ProjectCard } from "@/components/projects/project-card";
 
-const VIEW_KEY = "ce.projects.view";
+const VIEW_KEY = "ce.projects.look";
 
 function sortVal(p: ProjectSummary, k: ProjectSortKey): string | number {
   switch (k) {
@@ -53,11 +55,16 @@ export default function ProjectsPage() {
   const [viewState, setView] = React.useState<"table" | "grid" | null>(null);
   const storedView = React.useSyncExternalStore(
     () => () => {},
-    () => (window.localStorage.getItem(VIEW_KEY) === "grid" ? "grid" : "table"),
-    () => "table" as const,
+    () => (window.localStorage.getItem(VIEW_KEY) === "table" ? "table" : "grid"),
+    () => "grid" as const,
   );
   const view = viewState ?? storedView;
   const { sort, onSort } = useSort<ProjectSortKey>({ key: "updated_at", dir: "desc" });
+  // chosen on the dashboard
+  const wanted = params.get("step");
+  const step = isStep(wanted) ? wanted : null;
+  const sites = useSites();
+  const [shown, setShown] = React.useState(12);
   const createOpen = params.get("new") === "1";
   const setCreateOpen = (o: boolean) => router.replace(o ? `${pathname}?new=1` : pathname, { scroll: false });
 
@@ -77,8 +84,10 @@ export default function ProjectsPage() {
 
   const rows = React.useMemo(() => {
     const q = query.trim().toLowerCase();
+    const bySite = new Map((sites.data ?? []).map((s) => [s.project_id, s]));
     const list = all.filter(
       (p) =>
+        (!step || stepOf(p, bySite) === step) &&
         (status === "all" || p.status === status) &&
         (!city || p.city === city) &&
         (!q ||
@@ -95,15 +104,15 @@ export default function ProjectsPage() {
       });
     }
     return list;
-  }, [all, query, status, city, sort]);
+  }, [all, query, status, city, sort, step, sites.data]);
 
-  const filtered = query || status !== "all" || city;
+  const filtered = query || status !== "all" || city || step;
 
   return (
     <PageContainer>
       <PageHeader
         title="Projects"
-        description="Every building you're estimating, with its latest revision."
+        description="Every building you work on. Point at one to lift its floors apart."
         actions={
           canEdit(user) && (
             <Button onClick={() => setCreateOpen(true)}>
@@ -168,6 +177,14 @@ export default function ProjectsPage() {
         </div>
       </div>
 
+      {step && (
+        <p className="-mt-2">
+          <button type="button" onClick={() => router.replace(pathname, { scroll: false })} className="inline-flex h-8 items-center gap-1.5 rounded-full bg-foreground pl-3 pr-2 text-xs font-medium text-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
+            {STEPS.find((s) => s.step === step)?.label} <X className="size-3.5" aria-label="Show all steps" />
+          </button>
+        </p>
+      )}
+
       {projects.isPending ? (
         view === "table" ? (
           <Card>
@@ -176,7 +193,7 @@ export default function ProjectsPage() {
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {Array.from({ length: 6 }).map((_, i) => (
-              <Skeleton key={i} className="h-52 rounded-xl" />
+              <Skeleton key={i} className="h-72 rounded-2xl" />
             ))}
           </div>
         )
@@ -213,6 +230,7 @@ export default function ProjectsPage() {
                     setQuery("");
                     setStatus("all");
                     setCity(null);
+                    if (step) router.replace(pathname, { scroll: false });
                   }}
                 >
                   Clear filters
@@ -227,9 +245,14 @@ export default function ProjectsPage() {
         </Card>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {rows.map((p) => (
+          {rows.slice(0, shown).map((p) => (
             <ProjectCard key={p.id} project={p} typeLabel={label("property_subtype", p.subtype)} />
           ))}
+          {rows.length > shown && (
+            <div className="text-center sm:col-span-full">
+              <Button variant="outline" onClick={() => setShown(shown + 12)}>Show more ({rows.length - shown})</Button>
+            </div>
+          )}
         </div>
       )}
 

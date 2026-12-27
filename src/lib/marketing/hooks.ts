@@ -25,7 +25,7 @@ export const mk = {
 
 // Leads, calls and messages change by themselves, so open pages look again.
 const LIVE = 15_000;
-export const useOverview = (days: number) => useQuery({ queryKey: mk.overview(days), queryFn: () => marketing.overview(days), refetchInterval: 60_000 });
+export const useOverview = (days: number, enabled = true) => useQuery({ queryKey: mk.overview(days), queryFn: () => marketing.overview(days), refetchInterval: 60_000, enabled });
 export const useCampaigns = (days: number) => useQuery({ queryKey: mk.campaigns(days), queryFn: () => marketing.campaigns(days) });
 export const useLeads = () => useQuery({ queryKey: mk.leads, queryFn: marketing.leads, refetchInterval: LIVE });
 export const useLead = (id: string | null) =>

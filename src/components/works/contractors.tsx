@@ -65,7 +65,7 @@ function Orders({ id, edit, onOpen, onNew }: { id: string; edit: boolean; onOpen
         ) : (
           <div className="space-y-6">
             {cost && (
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
                 <StatCard label="Ordered" value={formatINR(list.reduce((n, o) => n + num(o.value), 0))} sub={`${list.length} work order${list.length === 1 ? "" : "s"}`} />
                 <StatCard label="Measured so far" value={formatINR(list.reduce((n, o) => n + num(o.measured), 0))} sub="value of the work done" />
                 <StatCard label="Bills to pay" value={formatINR(list.reduce((n, o) => n + num(o.to_pay), 0))} sub={`${formatINR(list.reduce((n, o) => n + num(o.paid), 0))} paid`} />

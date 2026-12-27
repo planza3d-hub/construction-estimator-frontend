@@ -12,14 +12,28 @@ export function EmptyState({
   action,
   className,
   compact,
+  picture,
 }: {
   icon: React.ReactNode;
   title: string;
+  /** Large picture beside the words, e.g. the model of the building. */
+  picture?: React.ReactNode;
   description?: React.ReactNode;
   action?: React.ReactNode;
   className?: string;
   compact?: boolean;
 }) {
+  if (picture)
+    return (
+      <div className={cn("grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]", className)}>
+        <div className="order-last flex flex-col justify-center gap-3 p-6 sm:p-10 lg:order-first">
+          <h2 className="text-balance text-2xl font-semibold tracking-tight">{title}</h2>
+          {description && <p className="max-w-md text-[15px] text-muted-foreground">{description}</p>}
+          {action && <div className="mt-3 flex flex-wrap gap-2">{action}</div>}
+        </div>
+        <div className="model-stage relative h-56 sm:h-72 lg:h-96">{picture}</div>
+      </div>
+    );
   return (
     <div
       className={cn(

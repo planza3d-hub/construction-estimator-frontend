@@ -60,8 +60,9 @@ export function optionList(data: IntakeOptions | undefined, key: OptionKey): Opt
 
 // ---------------------------------------------------------------- projects
 
-export function useProjects() {
-  return useQuery({ queryKey: qk.projects.list(), queryFn: api.projects.list });
+/** `live`: keeps itself up to date while the page is open. */
+export function useProjects({ live = false }: { live?: boolean } = {}) {
+  return useQuery({ queryKey: qk.projects.list(), queryFn: api.projects.list, refetchInterval: live ? 30_000 : false, refetchOnWindowFocus: live ? "always" : false });
 }
 
 export function useProject(id: string) {

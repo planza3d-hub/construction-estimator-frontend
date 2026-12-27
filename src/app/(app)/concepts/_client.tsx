@@ -45,7 +45,7 @@ export default function ConceptsPage() {
         <h1 className="text-2xl font-semibold tracking-tight">Room concepts</h1>
         <p className="max-w-2xl text-sm text-muted-foreground">See a design you like inside your own home, change it in your own words, and know what it costs.</p>
       </header>
-      <ol className="grid gap-3 md:grid-cols-3">
+      <ol className="-mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 [scrollbar-width:none] max-md:[&>li]:w-[80%] max-md:[&>li]:shrink-0 max-md:[&>li]:snap-start md:mx-0 md:grid md:grid-cols-3 md:px-0">
         {STEPS.map((s) => (
           <li key={s.title} className="flex gap-3 rounded-xl border bg-card p-4">
             <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary-soft-foreground">
@@ -93,7 +93,7 @@ function Rooms({ projectId }: { projectId: string }) {
   if (plans.isError) return <ErrorState error={plans.error} onRetry={() => plans.refetch()} title="Couldn't load the floor plans" />;
   if (plans.isPending)
     return (
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
         {Array.from({ length: 4 }, (_, i) => (
           <Skeleton key={i} className="h-52 rounded-xl" />
         ))}
@@ -110,7 +110,7 @@ function Rooms({ projectId }: { projectId: string }) {
       </div>
     );
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+    <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
       {rooms.map(({ plan, room }) => {
         const d = designOf(plan, room.id);
         const k = d?.kitchen;

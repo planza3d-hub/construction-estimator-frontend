@@ -99,10 +99,10 @@ export function ProjectHeader({ project }: { project: Project }) {
         <ChevronRight className="size-3" />
         <span className="truncate text-foreground">{project.name}</span>
       </nav>
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+      <div className="relative flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div className="min-w-0 space-y-2">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="truncate text-2xl font-semibold tracking-tight">{project.name}</h1>
+          <div className="flex flex-wrap items-center gap-2.5 pr-11 lg:pr-0">
+            <h1 className="min-w-0 break-words lg:truncate text-2xl font-semibold tracking-tight">{project.name}</h1>
             {editable ? (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -176,7 +176,7 @@ export function ProjectHeader({ project }: { project: Project }) {
           {editable && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" aria-label="More actions">
+                <Button variant="ghost" size="icon" aria-label="More actions" className="absolute right-0 top-0 lg:static">
                   <MoreHorizontal />
                 </Button>
               </DropdownMenuTrigger>

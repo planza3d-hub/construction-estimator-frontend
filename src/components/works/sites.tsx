@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { EmptyState } from "@/components/ui/states";
+import { ProjectModel } from "@/components/common/home-model";
 import { FileImage, Load } from "./bits";
 
 export function SitesPage() {
@@ -40,9 +41,9 @@ function SiteCard({ s }: { s: SiteRow }) {
     s.defects > 0 && { icon: Wrench, text: `${s.defects} defect${s.defects === 1 ? "" : "s"} not closed`, href: "quality" },
   ].filter((n) => !!n);
   return (
-    <li className="flex flex-col overflow-hidden rounded-xl border bg-card shadow-xs">
+    <li className="flex flex-col overflow-hidden rounded-2xl border bg-card transition duration-300 hover:shadow-xl">
       <Link href={`${base}/progress`} className="group block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
-        {s.cover ? <FileImage id={s.cover} alt={`Newest photo of ${s.name}`} className="aspect-[2/1] w-full" /> : <span className="flex aspect-[2/1] items-center justify-center bg-muted text-muted-foreground"><HardHat className="size-7 opacity-40" /></span>}
+        {s.cover ? <FileImage id={s.cover} alt={`Newest photo of ${s.name}`} className="aspect-[2/1] w-full" /> : <span className="model-stage relative block aspect-[2/1]"><ProjectModel id={s.project_id} name={s.name} className="absolute inset-x-6 bottom-3 top-6" /></span>}
         <span className="block space-y-3 p-5 pb-4">
           <span className="flex items-start justify-between gap-3">
             <span className="min-w-0"><span className="block truncate font-semibold group-hover:underline">{s.name}</span><span className="block truncate text-xs text-muted-foreground">{[s.customer, s.stage ? `now: ${s.stage}` : "all stages finished"].filter(Boolean).join(" · ")}</span></span>

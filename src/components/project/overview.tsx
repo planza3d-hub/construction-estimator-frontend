@@ -10,6 +10,7 @@ import type { FloorPlan, Project } from "@/lib/types";
 import { polygonArea } from "@/lib/geometry";
 import { canEdit, may, useAuth } from "@/lib/auth";
 import { useOptionLabel, usePlans } from "@/hooks/queries";
+import { HomeModel } from "@/components/common/home-model";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState, ErrorState } from "@/components/ui/states";
@@ -156,6 +157,12 @@ export function ProjectOverview({ project }: { project: Project }) {
       </div>
 
       <div className="space-y-6">
+        {!!plans.data?.some((p) => p.walls.length > 0) && (
+          <Link href={`/design/${project.id}`} className="group block overflow-hidden rounded-2xl border bg-card transition hover:shadow-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <span className="model-stage relative block h-56"><HomeModel plans={plans.data} label={`Model of ${project.name}`} className="absolute inset-x-6 bottom-4 top-10" /></span>
+            <span className="flex items-center justify-between px-5 py-3 text-sm font-semibold">Walk through it in 3D <ArrowRight className="size-4 transition group-hover:translate-x-1" /></span>
+          </Link>
+        )}
         {cost && <Card className="overflow-hidden">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">

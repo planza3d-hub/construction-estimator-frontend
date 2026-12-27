@@ -1,0 +1,35 @@
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
+
+const TOOLS = [
+  { href: "/planner", photo: "terrace", line: true, title: "Only a plot?", text: "Get floor plans for its size and facing" },
+  { href: "/projects?new=1", photo: "villa", line: true, title: "Have a drawing?", text: "See it in 3D and know the cost" },
+  { href: "/concepts", photo: "kitchen", line: false, title: "Seen a room you like?", text: "Build it into your own plan" },
+  { href: "/marketing/create", photo: "pool", line: false, title: "Looking for buyers?", text: "Posts and videos in your language", needs: "marketing" as const },
+];
+
+/** Ways to begin. Where a photo has a line drawing, it turns from one into the other. */
+export function Tools({ marketing }: { marketing: boolean }) {
+  return (
+    <section aria-labelledby="begin">
+      <h2 id="begin" className="mb-3 text-lg font-semibold tracking-tight">Begin something</h2>
+      <ul className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        {TOOLS.filter((t) => !t.needs || marketing).map((t) => (
+          <li key={t.href}>
+            <Link href={t.href} className="group relative flex h-44 flex-col justify-end overflow-hidden rounded-2xl bg-[#14181c] p-4 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:h-52 sm:p-5">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={`/welcome/4k/${t.photo}-960.webp`} alt="" loading="lazy" className="absolute inset-0 size-full object-cover transition duration-700 ease-out group-hover:scale-105" />
+              {t.line && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={`/welcome/4k/${t.photo}-line-960.webp`} alt="" loading="lazy" className="tool-line absolute inset-0 size-full object-cover transition-[clip-path,transform] duration-700 ease-out group-hover:scale-105" />
+              )}
+              <span className="absolute inset-0 bg-gradient-to-t from-[#0c1013] via-[#0c1013]/70 to-transparent" aria-hidden />
+              <span className="relative font-display text-base font-semibold leading-tight tracking-tight sm:text-xl">{t.title}</span>
+              <span className="relative mt-1 flex items-end justify-between gap-2 text-xs text-white/85 sm:text-[13px]">{t.text}<ArrowRight className="size-4 shrink-0 text-brand transition group-hover:translate-x-1" /></span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

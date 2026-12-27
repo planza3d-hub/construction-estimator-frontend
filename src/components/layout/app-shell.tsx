@@ -76,7 +76,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </main>
       </div>
       <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-        <SheetContent side="left" className="w-72 max-w-[80vw] p-4">
+        <SheetContent side="left" className="side-menu w-72 max-w-[80vw] border-0 p-4">
           <SheetTitle className="mb-6 flex items-center gap-2.5">
             <LogoMark /> {APP_NAME}
           </SheetTitle>
@@ -91,11 +91,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 export function ShellSkeleton() {
   return (
     <div className="flex min-h-screen" aria-busy>
-      <div className="hidden w-60 border-r bg-sidebar p-4 lg:block">
-        <Skeleton className="h-8 w-36" />
+      <div className="side-menu hidden w-60 p-4 lg:block">
+        <Skeleton className="h-8 w-36 bg-white/10" />
         <div className="mt-8 space-y-2">
           {Array.from({ length: 5 }).map((_, i) => (
-            <Skeleton key={i} className="h-8 w-full" />
+            <Skeleton key={i} className="h-8 w-full bg-white/10" />
           ))}
         </div>
       </div>

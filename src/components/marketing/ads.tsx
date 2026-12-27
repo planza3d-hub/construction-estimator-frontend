@@ -28,7 +28,7 @@ function Trend({ values }: { values: number[] }) {
   return (
     <span className="flex h-6 w-24 items-end gap-0.5" role="img" aria-label={`Leads in the last 14 days: ${values.join(", ")}`} title={`Last 14 days: ${values.join(", ")}`}>
       {values.map((v, i) => (
-        <span key={i} className={cn("flex-1 rounded-t-[2px]", v ? "bg-[var(--series-1)]" : "bg-[var(--chart-grid)]")} style={{ height: v ? `${Math.max(18, (v / max) * 100)}%` : 2 }} />
+        <span key={i} className={cn("flex-1 rounded-t-[2px]", v ? "bg-[var(--way-3)]" : "bg-[var(--chart-grid)]")} style={{ height: v ? `${Math.max(18, (v / max) * 100)}%` : 2 }} />
       ))}
     </span>
   );

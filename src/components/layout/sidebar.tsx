@@ -29,18 +29,18 @@ export function SidebarNav({ collapsed, onNavigate }: { collapsed?: boolean; onN
             className={cn(
               "group flex h-9 items-center gap-3 rounded-lg px-2.5 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               active
-                ? "bg-card text-foreground shadow-sm ring-1 ring-border"
-                : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                ? "bg-brand font-semibold text-brand-foreground"
+                : "text-white/70 hover:bg-white/10 hover:text-white",
               collapsed && "justify-center px-0",
             )}
           >
-            <Icon className={cn("size-4 shrink-0", active && "text-primary")} />
+            <Icon className="size-4 shrink-0 transition-transform group-hover:scale-110" />
             {!collapsed && <span className="truncate">{item.label}</span>}
           </Link>
         );
         return (
           <React.Fragment key={item.href}>
-            {heading && (collapsed ? <hr className="mx-2 my-2" /> : <p className="mb-1 mt-4 px-2.5 text-[11px] font-medium text-muted-foreground/80">{heading}</p>)}
+            {heading && (collapsed ? <hr className="mx-2 my-2 border-white/10" /> : <p className="mb-1 mt-4 px-2.5 text-[11px] font-medium text-white/60">{heading}</p>)}
             {collapsed ? (
               <Tooltip content={item.label} side="right">
                 {link}
@@ -64,7 +64,7 @@ export function NewProject({ collapsed, onNavigate }: { collapsed?: boolean; onN
       onClick={onNavigate}
       aria-label={collapsed ? "New project" : undefined}
       className={cn(
-        "mb-4 flex h-9 items-center gap-2 rounded-lg border border-dashed border-primary/40 bg-primary-soft/50 px-2.5 text-[13px] font-medium text-primary-soft-foreground transition hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "mb-4 flex h-9 items-center gap-2 rounded-lg border border-dashed border-brand/60 bg-brand/10 px-2.5 text-[13px] font-medium text-brand transition hover:bg-brand/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         collapsed && "justify-center px-0",
       )}
     >
@@ -79,7 +79,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
   return (
     <aside
       className={cn(
-        "sticky top-0 hidden h-screen shrink-0 flex-col border-r bg-sidebar transition-[width] duration-200 lg:flex",
+        "side-menu sticky top-0 hidden h-screen shrink-0 flex-col transition-[width] duration-200 lg:flex",
         collapsed ? "w-[64px]" : "w-60",
       )}
     >
@@ -88,7 +88,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
         {!collapsed && (
           <div className="min-w-0 leading-tight">
             <p className="truncate text-sm font-semibold tracking-tight">{APP_NAME}</p>
-            <p className="text-[11px] text-muted-foreground">Plan, 3D and cost</p>
+            <p className="text-[11px] text-white/60">Plan, 3D and cost</p>
           </div>
         )}
       </div>
@@ -102,7 +102,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
           onClick={onToggle}
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           className={cn(
-            "flex h-8 w-full items-center gap-2 rounded-lg px-2.5 text-xs text-muted-foreground transition hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            "flex h-8 w-full items-center gap-2 rounded-lg px-2.5 text-xs text-white/60 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
             collapsed && "justify-center px-0",
           )}
         >
