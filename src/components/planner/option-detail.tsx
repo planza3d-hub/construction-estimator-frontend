@@ -222,7 +222,7 @@ export function OptionDetail({
           ) : (
             floor && (
               <>
-                <div className="h-[min(44rem,72vh)] bg-[#fbfbf9] p-2">
+                <div className="h-[min(44rem,72vh,120vw)] bg-[#fbfbf9] p-2">
                   <PlanDrawing plan={floor} plot={plot} house={choice.house} unit={unit} furniture={furniture} zones={zones} picked={room?.id} onRoom={(r) => setPicked(r.id === picked ? null : r.id)} />
                 </div>
                 <div className={cn("p-3", room && "sticky bottom-0 z-10")}>

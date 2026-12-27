@@ -170,17 +170,92 @@ export const DEFAULT_BRIEF: Brief = {
   wishes: [],
 };
 
+// ---------------------------------------------------------------- how big, and what fits in it
+
+/** Filled in from the plot and the wanted area, until the client says otherwise. */
+export const AUTO = ["built_up", "bedrooms", "bathrooms", "balconies", "study", "family", "store", "sitout", "pooja", "utility", "parking"] as const;
+export type Auto = (typeof AUTO)[number];
+
+/** Ground inside the setbacks, m². */
+export const groundFor = (b: Pick<Brief, "plot_width" | "plot_depth">, s: Setbacks): number => Math.max(0, b.plot_width - s.left - s.right) * Math.max(0, b.plot_depth - s.front - s.back);
+
+/** Share of the plot a comfortable house covers: small plots are used up, large ones keep a garden. */
+const COVER: [number, number][] = [[800, 0.78], [1500, 0.68], [2400, 0.55], [4000, 0.48], [6500, 0.4]];
+function coverFor(sqft: number): number {
+  const i = COVER.findIndex(([a]) => sqft <= a);
+  if (i === 0) return COVER[0][1];
+  if (i < 0) return COVER[COVER.length - 1][1];
+  const [[a, x], [b, y]] = [COVER[i - 1], COVER[i]];
+  return x + ((y - x) * (sqft - a)) / (b - a);
+}
+
+export interface HomeSize {
+  label: string;
+  /** All floors, m². */
+  area: number;
+}
+/** Sizes that suit this very plot. */
+export function homeSizes(b: Brief, s: Setbacks): { most: number; sizes: HomeSize[] } {
+  const ground = groundFor(b, s);
+  const plot = b.plot_width * b.plot_depth;
+  // whole steps of 50 sq ft
+  const step = (m2: number) => Math.max(50, Math.floor(m2ToSqft(m2 * b.floors) / 50) * 50) / m2ToSqft(1);
+  const usual = Math.min(ground * 0.95, plot * coverFor(m2ToSqft(plot)));
+  const large = Math.min(ground * 0.97, usual * 1.35);
+  const sizes = [{ label: "Compact", area: step(usual * 0.7) }, { label: "Comfortable", area: step(usual) }];
+  if (large > usual * 1.08) sizes.push({ label: "Large", area: step(large) });
+  return { most: ground * b.floors, sizes };
+}
+
+/** The rooms that usually go into a home of this size. */
+export function roomsFor(b: Brief): Partial<Brief> {
+  if (b.built_up === null) return {};
+  const a = m2ToSqft(b.built_up) / (b.home_per_floor ? b.floors : 1);
+  const usual = [700, 1150, 2200, 3400, 5600, 7500].filter((x) => a >= x).length + 1;
+  const bedrooms = Math.min(usual, b.floors === 1 || b.home_per_floor ? 4 : b.floors === 2 ? 6 : 8);
+  return {
+    bedrooms,
+    bathrooms: bedrooms + (a >= 2400 ? 1 : 0),
+    balconies: b.floors === 1 ? 0 : a >= 3500 ? 3 : a >= 2000 ? 2 : 1,
+    study: a >= 2400,
+    family: b.floors > 1 && a >= 2600,
+    store: a >= 3000,
+    sitout: a >= 2200,
+    pooja: a >= 900,
+    utility: a >= 900,
+    // a car takes 150 sq ft of the ground floor
+    parking: m2ToSqft(b.built_up / b.floors) < 600 ? "bikes" : m2ToSqft(b.built_up) >= 4500 && b.plot_width >= 13 ? "two_cars" : "car",
+  };
+}
+
+/** The brief as shown and sent: everything not set by the client follows the plot. */
+export function fillBrief(b: Brief, own: readonly Auto[], s: Setbacks | undefined): Brief {
+  let out = b;
+  if (!own.includes("built_up")) out = { ...out, built_up: s ? homeSizes(out, s).sizes[1].area : null };
+  const rooms = Object.entries(roomsFor(out)).filter(([k]) => !own.includes(k as Auto));
+  out = { ...out, ...Object.fromEntries(rooms) };
+  // own bedrooms: the bathrooms go along until they are chosen too
+  if (own.includes("bedrooms") && !own.includes("bathrooms")) out = { ...out, bathrooms: out.bedrooms + (out.bathrooms > (roomsFor(out).bedrooms ?? 0) ? 1 : 0) };
+  return out.floors === 1 ? { ...out, family: false } : out;
+}
+
+/** What the client (or Claude for the client) set by hand in `b`, on top of `own`. */
+export function ownIn(b: Brief, own: readonly Auto[], s: Setbacks | undefined): Auto[] {
+  const auto = fillBrief(b, own, s);
+  return AUTO.filter((k) => own.includes(k) || auto[k] !== b[k]);
+}
+
 const KEY = "ce.planner";
-export function loadBrief(): { brief: Brief; unit: Unit } {
+export function loadBrief(): { brief: Brief; unit: Unit; own: Auto[] } {
   try {
-    const kept = JSON.parse(window.localStorage.getItem(KEY) ?? "") as { brief?: Partial<Brief>; unit?: Unit };
-    return { brief: { ...DEFAULT_BRIEF, ...kept.brief, wishes: [] }, unit: kept.unit === "m" ? "m" : "ft" };
+    const kept = JSON.parse(window.localStorage.getItem(KEY) ?? "") as { brief?: Partial<Brief>; unit?: Unit; own?: Auto[] };
+    return { brief: { ...DEFAULT_BRIEF, ...kept.brief, wishes: [] }, unit: kept.unit === "m" ? "m" : "ft", own: AUTO.filter((k) => kept.own?.includes(k)) };
   } catch {
-    return { brief: DEFAULT_BRIEF, unit: "ft" };
+    return { brief: DEFAULT_BRIEF, unit: "ft", own: [] };
   }
 }
-export function keepBrief(brief: Brief, unit: Unit): void {
-  window.localStorage.setItem(KEY, JSON.stringify({ brief, unit }));
+export function keepBrief(brief: Brief, unit: Unit, own: Auto[]): void {
+  window.localStorage.setItem(KEY, JSON.stringify({ brief, unit, own }));
 }
 
 /** What a side of the plot looks towards, for a road on the `facing` side. */
@@ -189,7 +264,7 @@ export const sideDir = (facing: Dir, side: Side): Dir => DIRS[(DIRS.indexOf(faci
 /** What is wrong with the figures, before the server is asked. */
 export function briefProblem(b: Brief): string | null {
   if (!(b.plot_width >= 4.5 && b.plot_width <= 60) || !(b.plot_depth >= 6 && b.plot_depth <= 90)) return "Give a plot between 15 and 195 ft wide and between 20 and 295 ft deep.";
-  if (b.built_up !== null && !(b.built_up >= 20)) return "Give the area to build, or choose “As the rooms need”.";
+  if (b.built_up !== null && !(b.built_up >= 20)) return "Give the area to build, or choose one of the sizes.";
   return null;
 }
 
@@ -197,7 +272,7 @@ export const floorsText = (n: number): string => (n === 1 ? "Ground floor only" 
 
 /** "3 BHK · 2 floors · car" */
 export function briefText(b: Brief, u: Unit): string {
-  return [plotText(b.plot_width, b.plot_depth, u), `${b.bedrooms} BHK${b.home_per_floor ? " on every floor" : ""}`, b.floors === 1 ? "1 floor" : `${b.floors} floors`, b.vastu ? "vastu" : ""].filter(Boolean).join(" · ");
+  return [plotText(b.plot_width, b.plot_depth, u), b.built_up !== null ? `${areaText(b.built_up, u)} home` : "", `${b.bedrooms} BHK${b.home_per_floor ? " on every floor" : ""}`, b.floors === 1 ? "1 floor" : `${b.floors} floors`, b.vastu ? "vastu" : ""].filter(Boolean).join(" · ");
 }
 
 // ---------------------------------------------------------------- wishes about one room

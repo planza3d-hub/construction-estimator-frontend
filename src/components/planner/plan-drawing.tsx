@@ -9,7 +9,7 @@ import { openingLines } from "@/lib/design/export";
 import { objectBody, objectPrims, objectTransform, Prims } from "@/lib/design/render2d";
 import { feetInches } from "@/lib/design/units";
 import { CompassFace } from "@/components/common/compass";
-import { sideDir, SIDES, short, type Setbacks, type Side, type Unit } from "@/lib/planner";
+import { areaText, sideDir, SIDES, short, type Setbacks, type Side, type Unit } from "@/lib/planner";
 
 // Drawings are ink on paper in light and dark mode alike.
 const INK = "#24282d";
@@ -99,7 +99,7 @@ function Frame({ plot, unit, children, over }: { plot: Plot; unit: Unit; childre
 
 // ---------------------------------------------------------------- the empty plot
 
-export function SiteSketch({ plot, setbacks, unit, floors }: { plot: Plot; setbacks: Setbacks; unit: Unit; floors: number }) {
+export function SiteSketch({ plot, setbacks, unit, floors, home = null }: { plot: Plot; setbacks: Setbacks; unit: Unit; floors: number; home?: number | null }) {
   const { width: w, depth: d } = plot;
   const k = Math.max(w * 1.15, d) / 12;
   const bw = w - setbacks.left - setbacks.right;
@@ -112,6 +112,9 @@ export function SiteSketch({ plot, setbacks, unit, floors }: { plot: Plot; setba
     right: [w - setbacks.right / 2, mid.y],
   };
   const fits = bw > 2 && bd > 2;
+  // the house in the middle of the ground it may use, as large as one floor will be
+  const share = home && fits ? Math.sqrt(Math.min(1, home / floors / (bw * bd))) : 0;
+  const [hw, hd] = [bw * share, bd * share];
   return (
     <Frame
       plot={plot}
@@ -121,10 +124,10 @@ export function SiteSketch({ plot, setbacks, unit, floors }: { plot: Plot; setba
           {fits && (
             <>
               <text x={mid.x} y={-mid.y - 0.25 * k} fontSize={0.62 * k} fontWeight={700} dominantBaseline="central">
-                {short(bw, unit)} × {short(bd, unit)} {unit}
+                {home ? `${areaText(home, unit)} home` : `${short(bw, unit)} × ${short(bd, unit)} ${unit}`}
               </text>
               <text x={mid.x} y={-mid.y + 0.5 * k} fontSize={0.4 * k} fill="#5d646b" dominantBaseline="central">
-                space for the house{floors > 1 ? `, ${floors} floors` : ""}
+                {home ? (floors > 1 ? `about ${areaText(home / floors, unit)} on each floor` : "on one floor") : `space for the house${floors > 1 ? `, ${floors} floors` : ""}`}
               </text>
             </>
           )}
@@ -144,6 +147,7 @@ export function SiteSketch({ plot, setbacks, unit, floors }: { plot: Plot; setba
       }
     >
       {fits && <rect x={setbacks.left} y={setbacks.front} width={bw} height={bd} fill="#fff" stroke={INK} strokeWidth={0.07 * k} strokeDasharray={`${0.35 * k} ${0.2 * k}`} style={{ transition: "all 300ms ease" }} />}
+      {share > 0 && <rect x={mid.x - hw / 2} y={mid.y - hd / 2} width={hw} height={hd} rx={0.15 * k} fill="#fff3cf" stroke="#e2b93b" strokeWidth={0.08 * k} style={{ transition: "all 300ms ease" }} />}
     </Frame>
   );
 }

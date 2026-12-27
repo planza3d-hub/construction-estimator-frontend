@@ -21,7 +21,7 @@ import { BriefForm } from "@/components/planner/brief-form";
 import { OptionCard, OptionDetail } from "@/components/planner/option-detail";
 import { SiteSketch } from "@/components/planner/plan-drawing";
 import {
-  areaText, briefProblem, briefText, DEFAULT_BRIEF, intakeFor, keepBrief, loadBrief, plotText, roomChange, wishText, withWish,
+  areaText, briefProblem, fillBrief, ownIn, type Auto, briefText, DEFAULT_BRIEF, intakeFor, keepBrief, loadBrief, plotText, roomChange, wishText, withWish,
   type Advice, type Brief, type Choice, type Saved, type Suggestion, type Unit, type WishRoom,
 } from "@/lib/planner";
 
@@ -29,6 +29,7 @@ import {
 interface Round {
   seed: number;
   brief: Brief;
+  own: Auto[];
   result: Suggestion;
   picked: string;
   /** What Claude made of the client's words. */
@@ -39,6 +40,7 @@ interface Round {
 }
 interface Ask {
   brief: Brief;
+  own?: Auto[];
   from?: Saved;
   /** The seed an advice was tested with: the same one gives the same plans. */
   seed?: number;
@@ -57,8 +59,10 @@ const same = (a: Brief, b: Brief) => JSON.stringify({ ...a, wishes: [] }) === JS
 
 export default function PlanMaker() {
   const { user } = useAuth();
-  const [start] = React.useState(() => (typeof window === "undefined" ? { brief: DEFAULT_BRIEF, unit: "ft" as Unit } : loadBrief()));
-  const [brief, setBrief] = React.useState<Brief>(kept.rounds[kept.at]?.brief ?? start.brief);
+  const [start] = React.useState(() => (typeof window === "undefined" ? { brief: DEFAULT_BRIEF, unit: "ft" as Unit, own: [] as Auto[] } : loadBrief()));
+  const [typed, setTyped] = React.useState<Brief>(kept.rounds[kept.at]?.brief ?? start.brief);
+  // what the client chose; the rest follows from the plot and the wanted area
+  const [own, setOwn] = React.useState<Auto[]>(kept.rounds[kept.at]?.own ?? start.own);
   const [unit, setUnit] = React.useState<Unit>(start.unit);
   const [words, setWords] = React.useState("");
   const [rounds, setRounds] = React.useState(kept.rounds);
@@ -70,11 +74,17 @@ export default function PlanMaker() {
   const [using, setUsing] = React.useState<Choice | null>(null);
   const top = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => void (kept = { rounds, at }), [rounds, at]);
-  React.useEffect(() => keepBrief(brief, unit), [brief, unit]);
 
-  const place = { state_code: brief.state_code, city: brief.city, plot_width: brief.plot_width, plot_depth: brief.plot_depth, floors: brief.floors, facing: brief.facing };
-  const problem = briefProblem(brief);
+  const place = { state_code: typed.state_code, city: typed.city, plot_width: typed.plot_width, plot_depth: typed.plot_depth, floors: typed.floors, facing: typed.facing };
+  const problem = briefProblem({ ...typed, built_up: null });
   const rules = useQuery({ queryKey: qk.planner.rules(place), queryFn: () => api.planner.rules(place), enabled: !problem, staleTime: Infinity, placeholderData: keepPreviousData });
+  const ruled = typed.setbacks ?? rules.data?.setbacks;
+  const brief = React.useMemo(() => fillBrief(typed, own, ruled), [typed, own, ruled]);
+  const take = (b: Brief, by: Auto[]) => {
+    setTyped(b);
+    setOwn(by);
+  };
+  React.useEffect(() => keepBrief(brief, unit, own), [brief, unit, own]);
   const status = useQuery({ queryKey: qk.planner.status, queryFn: api.planner.status, staleTime: 60_000 });
 
   const round = rounds[at] as Round | undefined;
@@ -92,13 +102,13 @@ export default function PlanMaker() {
       }
       const result = await api.planner.suggest(b, seed, ask.from);
       if (ask.others && !result.choices.length) throw new Error("No other plans turned up this time. Try once more, or change a wish.");
-      return { seed, brief: b, result, picked: result.choices[0]?.id ?? "", understood, notPossible, done: ask.room && result.choices[0] ? roomChange(ask.room, result.choices[0], unit) : undefined };
+      return { seed, brief: b, own: ownIn(b, ask.own ?? own, result.setbacks), result, picked: result.choices[0]?.id ?? "", understood, notPossible, done: ask.room && result.choices[0] ? roomChange(ask.room, result.choices[0], unit) : undefined };
     },
     onSuccess: (r) => {
       const list = [...rounds.slice(0, at + 1), r].slice(-12);
       setRounds(list);
       setAt(list.length - 1);
-      setBrief(r.brief);
+      take(r.brief, r.own);
       setWords("");
       top.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     },
@@ -111,12 +121,12 @@ export default function PlanMaker() {
   const mayMake = canEdit(user);
   const go = (n: number) => {
     setAt(n);
-    setBrief(rounds[n].brief);
+    take(rounds[n].brief, rounds[n].own);
   };
   const setPicked = (id: string) => setRounds((l) => l.map((r, i) => (i === at ? { ...r, picked: id } : r)));
   // a change keeps to the option being looked at
   const revise = (b: Brief, w?: string) => make.mutate({ brief: b, words: w, from: choice?.saved });
-  const setbacks = brief.setbacks ?? rules.data?.setbacks ?? round?.result.setbacks ?? { front: 0, back: 0, left: 0, right: 0 };
+  const setbacks = ruled ?? round?.result.setbacks ?? { front: 0, back: 0, left: 0, right: 0 };
   const plot = { width: brief.plot_width, depth: brief.plot_depth, facing: brief.facing };
 
   return (
@@ -142,7 +152,7 @@ export default function PlanMaker() {
           }}
         >
           <div className="min-h-0 flex-1 lg:overflow-y-auto">
-            <BriefForm brief={brief} set={(c) => setBrief((b) => ({ ...b, ...c }))} unit={unit} setUnit={setUnit} usual={rules.data} words={words} setWords={setWords} wordsReady={!!status.data?.words} vastuNote={status.data?.vastu_note} />
+            <BriefForm brief={brief} set={(c, by) => take({ ...brief, ...c }, by ?? own)} own={own} setbacks={ruled} unit={unit} setUnit={setUnit} usual={rules.data} words={words} setWords={setWords} wordsReady={!!status.data?.words} vastuNote={status.data?.vastu_note} />
           </div>
           <div className="sticky bottom-0 border-t bg-card p-4">
             {problem && <p className="mb-2 text-xs font-medium text-danger" role="alert">{problem}</p>}
@@ -158,7 +168,7 @@ export default function PlanMaker() {
           {!round ? (
             <div className="relative overflow-hidden rounded-2xl border bg-[#fbfbf9] shadow-sm">
               <div className="h-[min(46rem,max(24rem,calc(100dvh-12rem)))] p-3">
-                <SiteSketch plot={plot} setbacks={setbacks} unit={unit} floors={brief.floors} />
+                <SiteSketch plot={plot} setbacks={setbacks} unit={unit} floors={brief.floors} home={brief.built_up} />
               </div>
               {make.isPending ? (
                 <Working words={!!words.trim()} />
@@ -227,7 +237,7 @@ export default function PlanMaker() {
                   <ul className="space-y-0.5">{round.notPossible.map((t) => <li key={t}>{t}</li>)}</ul>
                 </Callout>
               )}
-              <AdviceList none={round.result.choices.length === 0} list={round.result.advice} busy={make.isPending} apply={(c) => make.mutate({ brief: { ...round.brief, ...c }, seed: round.seed })} />
+              <AdviceList none={round.result.choices.length === 0} list={round.result.advice} busy={make.isPending} apply={(c) => make.mutate({ brief: { ...round.brief, ...c }, own: round.own, seed: round.seed })} />
 
               <div className="relative">
                 <div className={cn("space-y-4 transition-opacity", make.isPending && "pointer-events-none opacity-40")} aria-busy={make.isPending}>
@@ -260,7 +270,7 @@ export default function PlanMaker() {
                   )}
                   {!choice && (
                     <div className="h-[min(38rem,70vh)] overflow-hidden rounded-2xl border bg-[#fbfbf9] p-3">
-                      <SiteSketch plot={plot} setbacks={setbacks} unit={unit} floors={brief.floors} />
+                      <SiteSketch plot={plot} setbacks={setbacks} unit={unit} floors={brief.floors} home={brief.built_up} />
                     </div>
                   )}
                 </div>

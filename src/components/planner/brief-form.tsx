@@ -10,7 +10,7 @@ import { Combobox } from "@/components/ui/combobox";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
-import { areaText, FT, fromUnit, PLOTS, sideDir, SIDES, sidesForArea, short, toUnit, type Brief, type Dining, type Parking, type Setbacks, type Unit, type Usual } from "@/lib/planner";
+import { areaText, type Auto, AUTO, FT, homeSizes, fromUnit, PLOTS, sideDir, SIDES, sidesForArea, short, toUnit, type Brief, type Dining, type Parking, type Setbacks, type Unit, type Usual } from "@/lib/planner";
 
 /** A figure that may be half typed: the form hears only about good ones. */
 function Figure({ id, value, onChange, unit, label, min = 0, className }: { id?: string; value: number; onChange: (v: number) => void; unit: string; label: string; min?: number; className?: string }) {
@@ -114,6 +114,8 @@ const EXTRAS: { key: Flag; label: string; title: string; upper?: boolean }[] = [
 
 export function BriefForm({
   brief,
+  own,
+  setbacks: ruled,
   set,
   unit,
   setUnit,
@@ -124,7 +126,10 @@ export function BriefForm({
   vastuNote,
 }: {
   brief: Brief;
-  set: (change: Partial<Brief>) => void;
+  /** Set by the client; the others follow the plot and the wanted area. */
+  own: Auto[];
+  setbacks?: Setbacks;
+  set: (change: Partial<Brief>, own?: Auto[]) => void;
   unit: Unit;
   setUnit: (u: Unit) => void;
   usual?: Usual;
@@ -140,8 +145,12 @@ export function BriefForm({
   const [openSpace, setOpenSpace] = React.useState(false);
   const plotArea = brief.plot_width * brief.plot_depth;
   const asFeet: [number, number] = [toUnit(brief.plot_width, "ft"), toUnit(brief.plot_depth, "ft")];
-  const setbacks: Setbacks | undefined = brief.setbacks ?? usual?.setbacks;
+  const setbacks = ruled;
   const fits = setbacks ? Math.max(0, brief.plot_width - setbacks.left - setbacks.right) * Math.max(0, brief.plot_depth - setbacks.front - setbacks.back) * brief.floors : null;
+  const home = setbacks ? homeSizes(brief, setbacks) : null;
+  // a value the client sets stays, whatever changes later
+  const choose = (change: Partial<Brief>) => set(change, AUTO.filter((k) => own.includes(k) || k in change));
+  const ownRooms = own.some((k) => k !== "built_up");
   const areaUnit = unit === "ft" ? "sq ft" : "m²";
   const areaFig = (m2: number) => Math.round(unit === "ft" ? m2ToSqft(m2) : m2);
   const fromArea = (v: number) => (unit === "ft" ? sqftToM2(v) : v);
@@ -207,6 +216,45 @@ export function BriefForm({
             </p>
           </>
         )}
+
+        <div className="-mx-2 rounded-xl border bg-muted/40 p-3" role="group" aria-label="Size of the home">
+          <p className="text-sm font-semibold">How big should the home be?</p>
+          <p className="mb-2.5 text-xs text-muted-foreground">Built-up area of all floors together. The plans are made for it.</p>
+          <div>
+            <p className="mb-1.5 text-[13px] font-medium">Floors</p>
+            <div className="grid grid-cols-4 gap-1.5">
+              {[1, 2, 3, 4].map((n) => (
+                <Pick key={n} on={brief.floors === n} onClick={() => set({ floors: n, ...(n === 1 ? { home_per_floor: false, lift: false, family: false } : {}) })}>
+                  {n === 1 ? "Ground" : `G + ${n - 1}`}
+                </Pick>
+              ))}
+            </div>
+            {brief.floors > 1 && (
+              <div className="mt-2 grid grid-cols-2 gap-1.5">
+                <Pick on={!brief.home_per_floor} onClick={() => set({ home_per_floor: false })}>One family home</Pick>
+                <Pick on={brief.home_per_floor} onClick={() => set({ home_per_floor: true })} title="A complete home on every floor, for example to rent out">A home per floor</Pick>
+              </div>
+            )}
+          </div>
+          <div className={cn("mt-3 grid gap-1.5", home?.sizes.length === 3 ? "grid-cols-3" : "grid-cols-2")}>
+            {home?.sizes.map((z) => (
+              <Pick key={z.label} on={brief.built_up !== null && Math.abs(brief.built_up - z.area) < 0.5} onClick={() => (z.label === "Comfortable" ? set({}, own.filter((k) => k !== "built_up")) : choose({ built_up: z.area }))} className="flex-col gap-0 px-1 py-2">
+                <span className="text-xs">{z.label}</span>
+                <span className="tabular text-sm font-semibold text-foreground">{areaFig(z.area).toLocaleString("en-IN")}</span>
+              </Pick>
+            ))}
+          </div>
+          <Field label="Or your own figure" htmlFor={`${id}-built`} className="mt-3">
+            <Figure id={`${id}-built`} label="Built-up area of all floors" unit={areaUnit} min={1} value={areaFig(brief.built_up ?? 0)} onChange={(v) => choose({ built_up: fromArea(v) })} />
+          </Field>
+          {fits !== null && brief.built_up !== null && (
+            <p className={cn("mt-2 text-xs", brief.built_up > fits * 1.01 ? "font-medium text-warning-soft-foreground" : "text-muted-foreground")}>
+              {brief.built_up > fits * 1.01
+                ? `Inside the setbacks up to ${areaText(fits, unit)} fits with ${brief.floors === 1 ? "one floor" : `${brief.floors} floors`}. ${brief.floors < 4 ? "Add a floor for more." : ""}`
+                : `${brief.floors > 1 ? `About ${areaText(brief.built_up / brief.floors, unit)} on each floor, ` : ""}${Math.round((brief.built_up / brief.floors / plotArea) * 100)}% of the plot covered. Up to ${areaText(fits, unit)} is possible here.`}
+            </p>
+          )}
+        </div>
 
         <div>
           <p className="text-[13px] font-medium">The plot faces</p>
@@ -278,22 +326,14 @@ export function BriefForm({
       </Step>
 
       <Step n={2} title="Your house">
-        <div>
-          <p className="mb-2 text-[13px] font-medium">Floors</p>
-          <div className="grid grid-cols-4 gap-1.5">
-            {[1, 2, 3, 4].map((n) => (
-              <Pick key={n} on={brief.floors === n} onClick={() => set({ floors: n, ...(n === 1 ? { home_per_floor: false, lift: false, family: false } : {}) })}>
-                {n === 1 ? "Ground" : `G + ${n - 1}`}
-              </Pick>
-            ))}
-          </div>
-          {brief.floors > 1 && (
-            <div className="mt-2 grid grid-cols-2 gap-1.5">
-              <Pick on={!brief.home_per_floor} onClick={() => set({ home_per_floor: false })}>One family home</Pick>
-              <Pick on={brief.home_per_floor} onClick={() => set({ home_per_floor: true })} title="A complete home on every floor, for example to rent out">A home per floor</Pick>
-            </div>
+        <p className="-mt-1 text-xs text-muted-foreground">
+          {ownRooms ? "Your own choice of rooms." : brief.built_up !== null ? `Filled in for a home of ${areaText(brief.built_up, unit)}. Change what you like.` : "Change what you like."}
+          {ownRooms && (
+            <button type="button" onClick={() => set({}, own.filter((k) => k === "built_up"))} className="ml-1.5 inline-flex items-center gap-1 font-medium text-foreground underline-offset-2 hover:underline">
+              <RotateCcw className="size-3" /> Suggest rooms for this size
+            </button>
           )}
-        </div>
+        </p>
         <div className="divide-y rounded-xl border px-3">
           <Stepper
             label="Bedrooms"
@@ -301,11 +341,10 @@ export function BriefForm({
             value={brief.bedrooms}
             min={1}
             max={8}
-            // bathrooms follow until the client chooses another number
-            onChange={(v) => set({ bedrooms: v, ...(brief.bathrooms === brief.bedrooms ? { bathrooms: v } : {}) })}
+            onChange={(v) => choose({ bedrooms: v })}
           />
-          <Stepper label="Bathrooms" hint="attached ones included" value={brief.bathrooms} min={1} max={10} onChange={(v) => set({ bathrooms: v })} />
-          <Stepper label="Balconies" value={brief.balconies} min={0} max={6} onChange={(v) => set({ balconies: v })} />
+          <Stepper label="Bathrooms" hint="attached ones included" value={brief.bathrooms} min={1} max={10} onChange={(v) => choose({ bathrooms: v })} />
+          <Stepper label="Balconies" value={brief.balconies} min={0} max={6} onChange={(v) => choose({ balconies: v })} />
         </div>
         {brief.floors > 1 && !brief.home_per_floor && (
           <Pick on={brief.ground_bedroom} onClick={() => set({ ground_bedroom: !brief.ground_bedroom })} className="w-full justify-start text-left">
@@ -316,29 +355,12 @@ export function BriefForm({
           <p className="mb-2 text-[13px] font-medium">Parking</p>
           <div className="grid grid-cols-4 gap-1.5">
             {PARKING.map((p) => (
-              <Pick key={p.value} on={brief.parking === p.value} onClick={() => set({ parking: p.value })} className="flex-col gap-1 px-1 py-2 text-xs">
+              <Pick key={p.value} on={brief.parking === p.value} onClick={() => choose({ parking: p.value })} className="flex-col gap-1 px-1 py-2 text-xs">
                 {p.icon}
                 {p.label}
               </Pick>
             ))}
           </div>
-        </div>
-        <div>
-          <p className="mb-2 text-[13px] font-medium">How much do you want to build?</p>
-          <div className="grid grid-cols-2 gap-1.5">
-            <Pick on={brief.built_up === null} onClick={() => set({ built_up: null })}>As the rooms need</Pick>
-            <Pick on={brief.built_up !== null} onClick={() => set({ built_up: brief.built_up ?? sqftToM2(Math.round(m2ToSqft((fits ?? plotArea) * 0.8) / 50) * 50) })}>My own area</Pick>
-          </div>
-          {brief.built_up !== null && (
-            <div className="mt-2">
-              <Figure label="Built-up area of all floors" unit={areaUnit} min={1} value={areaFig(brief.built_up)} onChange={(v) => set({ built_up: fromArea(v) })} />
-            </div>
-          )}
-          {fits !== null && (
-            <p className={cn("mt-1.5 text-xs", brief.built_up !== null && brief.built_up > fits * 1.01 ? "font-medium text-warning-soft-foreground" : "text-muted-foreground")}>
-              All floors together. Up to about {areaText(fits, unit)} fits inside the setbacks.
-            </p>
-          )}
         </div>
       </Step>
 
@@ -370,7 +392,7 @@ export function BriefForm({
       <Step n={4} title="Anything else?">
         <div className="flex flex-wrap gap-1.5">
           {EXTRAS.filter((x) => !x.upper || brief.floors > 1).map((x) => (
-            <Pick key={x.key} on={brief[x.key]} title={x.title} onClick={() => set({ [x.key]: !brief[x.key] })}>
+            <Pick key={x.key} on={brief[x.key]} title={x.title} onClick={() => choose({ [x.key]: !brief[x.key] })}>
               <Tick on={brief[x.key]} /> {x.label}
             </Pick>
           ))}
