@@ -7,8 +7,9 @@ import { toast } from "sonner";
 import { Calculator, FileDown, FileSpreadsheet, GitCompareArrows, PencilRuler, Sparkles } from "lucide-react";
 import { canEdit, useAuth } from "@/lib/auth";
 import { formatDateTime, formatINRCompact } from "@/lib/format";
-import { useEstimate, useEstimates, useGenerateEstimate, useProject } from "@/hooks/queries";
+import { useEstimate, useEstimates, useGenerateEstimate, usePlans, useProject } from "@/hooks/queries";
 import { safeFilename, useExportEstimate } from "@/hooks/use-export";
+import { useBoqFlow } from "@/components/design/boq-flow";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -36,6 +37,8 @@ export function EstimateWorkspace({ projectId }: { projectId: string }) {
   }, [refetchProject]);
   const generate = useGenerateEstimate(projectId);
   const showProblem = useEstimateProblem(projectId);
+  const plans = usePlans(projectId);
+  const boq = useBoqFlow(projectId, project.data, plans.data ?? []);
   const { exportXlsx, exporting } = useExportEstimate();
   const [label, setLabel] = React.useState("");
   const [labelOpen, setLabelOpen] = React.useState(false);
@@ -54,7 +57,7 @@ export function EstimateWorkspace({ projectId }: { projectId: string }) {
     generate.mutate(label.trim() || undefined, {
       onSuccess: (est) => {
         setLabel("");
-        toast.success(`Revision ${est.revision} generated`);
+        toast.success(`Cost ready – revision ${est.revision}`);
         select(est.id);
       },
       onError: (e) => showProblem(e),
@@ -64,8 +67,8 @@ export function EstimateWorkspace({ projectId }: { projectId: string }) {
   const generateButton = editable && (
     <Popover open={labelOpen} onOpenChange={setLabelOpen}>
       <PopoverTrigger asChild>
-        <Button loading={generate.isPending}>
-          {!generate.isPending && <Sparkles />} {summaries.length ? "New revision" : "Generate estimate"}
+        <Button variant="outline" loading={generate.isPending}>
+          {!generate.isPending && <Sparkles />} Calculate again
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80">
@@ -77,7 +80,7 @@ export function EstimateWorkspace({ projectId }: { projectId: string }) {
           }}
         >
           <div className="space-y-1.5">
-            <Label htmlFor="rev-label">Revision label</Label>
+            <Label htmlFor="rev-label">Name for the new figure</Label>
             <Input
               id="rev-label"
               value={label}
@@ -85,10 +88,10 @@ export function EstimateWorkspace({ projectId }: { projectId: string }) {
               placeholder="e.g. After client changes"
               autoFocus
             />
-            <p className="text-xs text-muted-foreground">Optional. Uses the saved requirements and plans.</p>
+            <p className="text-xs text-muted-foreground">Optional. The earlier figures are kept.</p>
           </div>
           <Button type="submit" className="w-full">
-            <Sparkles /> Generate
+            <Sparkles /> Calculate
           </Button>
         </form>
       </PopoverContent>
@@ -99,23 +102,28 @@ export function EstimateWorkspace({ projectId }: { projectId: string }) {
   if (list.isError) return <ErrorState error={list.error} onRetry={() => list.refetch()} />;
 
   if (summaries.length === 0) {
-    return generate.isPending ? (
+    return boq.busy ? (
       <GeneratingCard />
     ) : (
       <Card>
         <EmptyState
           icon={<Calculator />}
           title="No estimate yet"
-          description="Complete the requirements and draw or import at least one floor plan, then generate a full material count and cost estimate."
+          description="The material count and the cost are measured from the floor plans. Recommended values are used for everything you did not set."
           action={
             <>
               <Button asChild variant="outline">
                 <Link href={`/projects/${projectId}/requirements`}>Review requirements</Link>
               </Button>
-              {generateButton}
+              {editable && (
+                <Button onClick={boq.start} loading={boq.busy}>
+                  {!boq.busy && <Calculator />} Calculate the cost
+                </Button>
+              )}
             </>
           }
         />
+        {boq.dialog}
       </Card>
     );
   }
@@ -141,19 +149,13 @@ export function EstimateWorkspace({ projectId }: { projectId: string }) {
           )}
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button asChild variant="outline" disabled={summaries.length < 2}>
-            <Link
-              href={
-                summaries.length >= 2
-                  ? `/projects/${projectId}/estimate/compare?a=${summaries[1].id}&b=${summaries[0].id}`
-                  : "#"
-              }
-              aria-disabled={summaries.length < 2}
-              className={summaries.length < 2 ? "pointer-events-none opacity-50" : undefined}
-            >
-              <GitCompareArrows /> Compare
-            </Link>
-          </Button>
+          {summaries.length >= 2 && (
+            <Button asChild variant="outline">
+              <Link href={`/projects/${projectId}/estimate/compare?a=${summaries[1].id}&b=${summaries[0].id}`}>
+                <GitCompareArrows /> Compare
+              </Link>
+            </Button>
+          )}
           <Button
             variant="outline"
             loading={exporting}
@@ -170,15 +172,14 @@ export function EstimateWorkspace({ projectId }: { projectId: string }) {
               <PencilRuler /> Edit design
             </Link>
           </Button>
+          {generateButton}
           <Button
-            variant="outline"
             disabled={!selected}
             onClick={() => selected && window.open(`/report/${projectId}/${selected.id}?print=1`, "_blank", "noopener")}
             title="Open the presentation report and save it as PDF"
           >
-            <FileDown /> PDF report
+            <FileDown /> Quotation as PDF
           </Button>
-          {generateButton}
         </div>
       </div>
 
@@ -190,8 +191,8 @@ export function EstimateWorkspace({ projectId }: { projectId: string }) {
           title="The project was changed after this BOQ was calculated"
           action={
             editable && (
-              <Button size="sm" onClick={onGenerate}>
-                <Calculator /> Calculate again
+              <Button size="sm" onClick={boq.start} loading={boq.busy}>
+                {!boq.busy && <Calculator />} Calculate again
               </Button>
             )
           }
@@ -207,6 +208,7 @@ export function EstimateWorkspace({ projectId }: { projectId: string }) {
       ) : (
         <EstimateView estimate={estimate.data} />
       )}
+      {boq.dialog}
     </div>
   );
 }

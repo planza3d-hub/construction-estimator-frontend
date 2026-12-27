@@ -229,8 +229,13 @@ export function planBBox(plan: Pick<FloorPlan, "walls" | "rooms" | "columns" | "
   for (const r of plan.rooms) pts.push(...r.polygon);
   for (const c of plan.columns) pts.push(...columnPolygon(c));
   for (const o of plan.objects ?? []) {
-    const r = Math.hypot(o.width, o.depth) / 2;
-    pts.push({ x: o.x - r, y: o.y - r }, { x: o.x + r, y: o.y + r });
+    // the turned outline: a long compound wall must not count as wide as it is long
+    const t = (o.rotation * Math.PI) / 180;
+    const c = Math.abs(Math.cos(t));
+    const n = Math.abs(Math.sin(t));
+    const hx = (o.width * c + o.depth * n) / 2;
+    const hy = (o.width * n + o.depth * c) / 2;
+    pts.push({ x: o.x - hx, y: o.y - hy }, { x: o.x + hx, y: o.y + hy });
   }
   for (const a of plan.annotations ?? []) {
     pts.push(a.a);

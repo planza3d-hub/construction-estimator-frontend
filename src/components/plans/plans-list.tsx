@@ -26,6 +26,9 @@ import { Field } from "@/components/ui/field";
 import { Input, InputWithUnit } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/states";
+import { canEdit, may, useAuth } from "@/lib/auth";
+import { waitingDrawing } from "@/lib/new-project";
+import { useBoqFlow } from "@/components/design/boq-flow";
 import { AddPlanDialog } from "./add-plan-dialog";
 import { PlanThumbnail } from "./plan-thumbnail";
 
@@ -67,7 +70,12 @@ export function PlansList({ projectId }: { projectId: string }) {
   const projectQ = useProject(projectId);
   const reorder = useReorder(projectId);
   const qc = useQueryClient();
-  const [addOpen, setAddOpen] = React.useState(false);
+  const { user } = useAuth();
+  const editable = canEdit(user);
+  // a drawing chosen in the start window
+  const [given] = React.useState(() => waitingDrawing(projectId));
+  const [addOpen, setAddOpen] = React.useState(!!given);
+  const boq = useBoqFlow(projectId, projectQ.data, plansQ.data ?? []);
   const [editing, setEditing] = React.useState<FloorPlan | null>(null);
   const [deleting, setDeleting] = React.useState<FloorPlan | null>(null);
   const [dragId, setDragId] = React.useState<string | null>(null);
@@ -116,12 +124,16 @@ export function PlansList({ projectId }: { projectId: string }) {
       <div>
         <h2 className="text-base font-semibold tracking-tight">Floor plans</h2>
         <p className="text-[13px] text-muted-foreground">
-          Ordered bottom → top. Each plan can stand for several identical storeys. Drag to reorder.
+          From the lowest floor up. One plan can stand for several equal floors.
         </p>
       </div>
-      <Button onClick={() => setAddOpen(true)}>
-        <Plus /> Add plan
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        {editable && (
+          <Button variant="outline" onClick={() => setAddOpen(true)}>
+            <Plus /> Add plan
+          </Button>
+        )}
+      </div>
     </div>
   );
 
@@ -134,7 +146,7 @@ export function PlansList({ projectId }: { projectId: string }) {
           <EmptyState
             icon={<Layers />}
             title="No floor plans yet"
-            description="Import a DXF from your CAD tool, trace over a scanned drawing, or draw a plan from scratch. Quantities are measured from these plans."
+            description="Bring a CAD or PDF drawing, draw over a picture, or start on an empty sheet. Everything is measured from these plans."
             action={
               <Button onClick={() => setAddOpen(true)}>
                 <Plus /> Add first plan
@@ -203,7 +215,7 @@ export function PlansList({ projectId }: { projectId: string }) {
                   <span className="tabular flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-muted-foreground" title="Position from bottom">
                     {i + 1}
                   </span>
-                  <Link href={`/projects/${projectId}/plans/${plan.id}`} className="shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" tabIndex={-1}>
+                  <Link href={`/projects/${projectId}/plans/${plan.id}`} className="shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" tabIndex={-1} aria-label={`Open ${plan.name}`}>
                     <PlanThumbnail plan={plan} className="h-16 w-24" />
                   </Link>
                   <div className="min-w-0 flex-1">
@@ -270,7 +282,8 @@ export function PlansList({ projectId }: { projectId: string }) {
         </>
       )}
 
-      <AddPlanDialog projectId={projectId} open={addOpen} onOpenChange={setAddOpen} defaultName={defaultName} />
+      <AddPlanDialog projectId={projectId} open={addOpen} onOpenChange={setAddOpen} defaultName={defaultName} given={given} onCost={may(user, "see_cost") ? boq.start : undefined} />
+      {boq.dialog}
       <EditPlanDialog projectId={projectId} plan={editing} onClose={() => setEditing(null)} />
       <ConfirmDialog
         open={!!deleting}

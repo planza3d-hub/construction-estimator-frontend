@@ -1,12 +1,7 @@
 "use client";
 import * as React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
 import { ArrowRight, Box, Calculator, FileDown, Layers, PencilRuler, Plus, Search, Shapes } from "lucide-react";
-import { api, errorMessage } from "@/lib/api";
-import { qk } from "@/lib/query-keys";
 import { formatINRCompact, toNumber } from "@/lib/format";
 import { CATALOG, CATALOG_BY_ID } from "@/lib/design/catalog";
 import { ItemThumb } from "@/lib/design/render2d";
@@ -14,10 +9,9 @@ import { useProjects } from "@/hooks/queries";
 import { PageContainer } from "@/components/layout/page";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Field } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/states";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { StartDialog } from "@/components/projects/start-dialog";
 
 const STEPS = [
   { icon: PencilRuler, title: "Design in 2D", text: "Walls, doors, windows, rooms and 70+ library items – gates, cars, gardens, furniture." },
@@ -150,56 +144,7 @@ export default function DesignHome() {
           </div>
         )}
       </section>
-      <NewDesignDialog open={open} onOpenChange={setOpen} />
+      <StartDialog open={open} onOpenChange={setOpen} begin="draw" />
     </PageContainer>
-  );
-}
-
-function NewDesignDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
-  const router = useRouter();
-  const qc = useQueryClient();
-  const [name, setName] = React.useState("");
-  const [client, setClient] = React.useState("");
-  const create = useMutation({
-    mutationFn: () => api.projects.create({ name: name.trim(), client_name: client.trim() || undefined }),
-    onSuccess: (p) => {
-      qc.setQueryData(qk.projects.detail(p.id), p);
-      qc.invalidateQueries({ queryKey: qk.projects.list() });
-      router.push(`/design/${p.id}`);
-    },
-    onError: (e) => toast.error("Couldn't create the design", { description: errorMessage(e) }),
-  });
-  const valid = name.trim().length >= 2;
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <form
-          className="grid gap-5"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (valid) create.mutate();
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle>New design</DialogTitle>
-            <DialogDescription>Just a name to start. You&apos;ll land on an empty ground floor, ready to draw.</DialogDescription>
-          </DialogHeader>
-          <Field label="Design name" htmlFor="nd-name">
-            <Input id="nd-name" autoFocus value={name} onChange={(e) => setName(e.currentTarget.value)} placeholder="e.g. Sharma Residence – G+2" />
-          </Field>
-          <Field label="Client" htmlFor="nd-client" optional>
-            <Input id="nd-client" value={client} onChange={(e) => setClient(e.currentTarget.value)} placeholder="e.g. Mr. R. Sharma" />
-          </Field>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={!valid} loading={create.isPending}>
-              Open the studio {!create.isPending && <ArrowRight />}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
   );
 }

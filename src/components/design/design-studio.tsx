@@ -23,6 +23,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/states";
 import { Building3D } from "./building-3d";
 import { ExportMenu } from "./export-menu";
+import { canEdit, useAuth } from "@/lib/auth";
 import { useBoqFlow } from "./boq-flow";
 import { StructureReviewDialog, structureReviewed, useStructure } from "./structure-review";
 
@@ -61,6 +62,7 @@ export function DesignStudio({ projectId }: { projectId: string }) {
   const list = React.useMemo(() => plans.data ?? [], [plans.data]);
   // ?concept=<room> opens that room in 3D with the concept panel
   const concept = useSearchParams().get("concept");
+  const check = useSearchParams().get("check") === "structure";
   const active = list.find((p) => p.id === activeId) ?? (concept ? list.find((p) => p.rooms.some((r) => r.id === concept)) : undefined) ?? list[0];
 
   // A brand-new design starts with an empty ground floor.
@@ -91,11 +93,12 @@ export function DesignStudio({ projectId }: { projectId: string }) {
     }
   }, [live, list, projectId, qc]);
 
+  const editable = canEdit(useAuth().user);
   const boq = useBoqFlow(projectId, project.data, merged, flush);
 
-  // Structural review: asked before the first 3D view and before the BOQ.
-  const [struct, setStruct] = React.useState<{ open: boolean; mode: "review" | "boq" | "3d" }>({ open: false, mode: "review" });
-  const asked3d = React.useRef(!!concept);
+  // The structure starts from recommended sizes, so 3D and cost never wait for it.
+  // The engineer checks it with the button above, or from the project (?check=structure).
+  const [struct, setStruct] = React.useState<{ open: boolean; mode: "review" | "boq" | "3d" }>({ open: check, mode: "review" });
   const [editorVersion, setEditorVersion] = React.useState(0);
   const structure = useStructure(project.data?.intake, merged);
   const reviewed = structureReviewed(project.data);
@@ -105,18 +108,11 @@ export function DesignStudio({ projectId }: { projectId: string }) {
   };
   const calculate = () => {
     if (merged.every((p) => p.walls.length === 0)) {
-      toast.info("Draw the walls first", { description: "The structure and the BOQ are measured from walls, doors, windows and rooms." });
+      toast.info("Draw the walls first", { description: "The cost is measured from walls, doors, windows and rooms." });
       return;
     }
-    if (!reviewed) void openStructure("boq");
-    else boq.start();
+    boq.start();
   };
-  const enter3d = React.useCallback(() => {
-    if (reviewed || asked3d.current || merged.every((p) => p.walls.length === 0)) return;
-    asked3d.current = true;
-    setStruct({ open: true, mode: "3d" });
-  }, [reviewed, merged]);
-
   /** Changes one floor: the open one in the editor (undo works), another on the server. */
   const editPlan = async (id: string, change: (p: FloorPlan) => FloorPlan, commit: (recipe: (p: FloorPlan) => FloorPlan) => void) => {
     if (id === active?.id) {
@@ -213,11 +209,7 @@ export function DesignStudio({ projectId }: { projectId: string }) {
 
   const header = (
     <div className="flex min-w-0 flex-1 items-center gap-1.5">
-      <span className="hidden max-w-40 min-w-16 truncate text-sm font-semibold min-[1500px]:inline" title={projectName}>
-        {projectName}
-      </span>
-      <span className="hidden text-muted-foreground min-[1500px]:inline">/</span>
-      <div className="flex min-w-40 items-center gap-0.5 overflow-x-auto rounded-lg bg-muted p-0.5" role="tablist" aria-label="Floors">
+      <div className="flex min-w-40 items-center gap-0.5 overflow-x-auto rounded-lg bg-muted p-0.5 [scrollbar-width:none]" role="tablist" aria-label="Floors">
         {merged.map((p) => {
           const on = p.id === active.id;
           return on ? (
@@ -275,8 +267,8 @@ export function DesignStudio({ projectId }: { projectId: string }) {
         initialPlan={active}
         studio={{
           start3d: !!concept,
-          backHref: "/design",
-          backLabel: "Designs",
+          backHref: `/projects/${projectId}`,
+          backLabel: projectName,
           header,
           onPlanChange: setLive,
           onNorth: setNorth,
@@ -287,21 +279,18 @@ export function DesignStudio({ projectId }: { projectId: string }) {
             setActiveId(p.id);
           },
           render3d: (_plan, commit) => (
-            <>
-              <Building3D plans={merged} intake={project.data?.intake} title={projectName} structure={structure.data} onReviewStructure={() => openStructure("review")} projectId={projectId} concept={concept} onPlanEdit={(id, change) => editPlan(id, change, commit)} />
-              <OnMount run={enter3d} />
-            </>
+            <Building3D plans={merged} intake={project.data?.intake} title={projectName} structure={structure.data} onReviewStructure={editable ? () => openStructure("review") : undefined} projectId={projectId} concept={concept} onPlanEdit={(id, change) => editPlan(id, change, commit)} />
           ),
           actions: (plan) => (
             <>
-              <Button size="sm" variant={reviewed ? "outline" : "soft"} onClick={() => openStructure("review")} title="Structural design: columns, beams, footings">
-                <Columns3 /> <span className="sr-only min-[1800px]:not-sr-only">Structure</span>
+              {editable && <Button size="sm" variant={reviewed ? "outline" : "soft"} onClick={() => openStructure("review")} title="Structural design: columns, beams, footings">
+                <Columns3 /> <span className="sr-only min-[1500px]:not-sr-only">Structure</span>
                 {!reviewed && <span className="size-1.5 rounded-full bg-warning" aria-label="Not reviewed yet" />}
-              </Button>
+              </Button>}
               <ExportMenu plan={plan} allPlans={merged} project={projectName} client={project.data?.client_name} />
-              <Button size="sm" onClick={calculate} loading={boq.busy}>
-                {!boq.busy && <Calculator />} <span className="hidden sm:inline">Calculate BOQ</span>
-              </Button>
+              {editable && <Button size="sm" onClick={calculate} loading={boq.busy}>
+                {!boq.busy && <Calculator />} <span className="hidden sm:inline">Calculate the cost</span>
+              </Button>}
             </>
           ),
         }}
@@ -364,12 +353,4 @@ function RenameFloor({ name, onClose, onRename }: { name: string; onClose: () =>
       </DialogContent>
     </Dialog>
   );
-}
-
-/** Runs `run` once when mounted (used to notice the switch to 3D). */
-function OnMount({ run }: { run: () => void }) {
-  React.useEffect(() => {
-    run();
-  }, [run]);
-  return null;
 }

@@ -2,7 +2,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useQueries } from "@tanstack/react-query";
-import { ArrowRight, CalendarClock, FolderKanban, IndianRupee, Plus, Ruler, Sparkles } from "lucide-react";
+import { ArrowRight, CalendarClock, FolderKanban, IndianRupee, Plus, Ruler, Shapes } from "lucide-react";
 import { api } from "@/lib/api";
 import { qk } from "@/lib/query-keys";
 import { formatINR, formatINRCompact, formatIndian, toNumber } from "@/lib/format";
@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { EmptyState, ErrorState } from "@/components/ui/states";
 import { TableSkeleton } from "@/components/ui/skeleton";
+import { Attention } from "@/components/project/attention";
 import { ProjectsTable } from "@/components/projects/projects-table";
 
 function greeting(): string {
@@ -86,20 +87,27 @@ export default function DashboardPage() {
           className="pointer-events-none absolute inset-0 opacity-[0.35] [background-image:linear-gradient(to_right,var(--border)_1px,transparent_1px),linear-gradient(to_bottom,var(--border)_1px,transparent_1px)] [background-size:32px_32px] [mask-image:radial-gradient(ellipse_at_top_right,black,transparent_70%)]"
           aria-hidden
         />
-        <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="relative flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <p className="text-sm text-muted-foreground">{greeting()}{user?.name ? `, ${user.name.split(" ")[0]}` : ""}</p>
-            <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">Estimate faster, buy smarter.</h1>
+            <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">From floor plan to finished home.</h1>
             <p className="mt-1 max-w-xl text-sm text-muted-foreground">
-              From plan to purchase list: quantities, material counts and costs grounded in IS codes and your rates.
+              Bring a drawing or only the plot size. See the home in 3D, know the cost, then follow the site.
             </p>
           </div>
           {canEdit(user) && (
-            <Button asChild size="lg" className="shrink-0">
-              <Link href="/projects?new=1">
-                <Sparkles /> New estimate
-              </Link>
-            </Button>
+            <div className="flex shrink-0 flex-wrap gap-2">
+              <Button asChild size="lg" variant="outline">
+                <Link href="/planner">
+                  <Shapes /> Make a floor plan
+                </Link>
+              </Button>
+              <Button asChild size="lg">
+                <Link href="/projects?new=1">
+                  <Plus /> New project
+                </Link>
+              </Button>
+            </div>
           )}
         </div>
       </div>
@@ -141,6 +149,8 @@ export default function DashboardPage() {
             /></>}
           </div>
 
+          <Attention />
+
           <Card className="overflow-hidden">
             <CardHeader className="flex-row items-center justify-between">
               <div className="space-y-1">
@@ -159,12 +169,12 @@ export default function DashboardPage() {
               <EmptyState
                 icon={<FolderKanban />}
                 title="Your workspace is empty"
-                description="Create a project, describe the building, add a floor plan and get a full material count with costs."
+                description="Start with a drawing, a plot size or an empty sheet."
                 action={
                   canEdit(user) && (
                     <Button asChild>
                       <Link href="/projects?new=1">
-                        <Plus /> Create first project
+                        <Plus /> Start the first project
                       </Link>
                     </Button>
                   )

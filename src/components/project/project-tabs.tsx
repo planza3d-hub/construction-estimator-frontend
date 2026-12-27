@@ -7,6 +7,9 @@ import { may, useAuth } from "@/lib/auth";
 import { useSite } from "@/lib/works/hooks";
 import { cn } from "@/lib/utils";
 
+/** Pages that need a started site; before that they all offer to start it. */
+const AFTER_ORDER = /\/(payments|changes|contractors|quality|customer)$/;
+
 export function ProjectTabs({ projectId }: { projectId: string }) {
   const pathname = usePathname();
   const { user } = useAuth();
@@ -39,7 +42,7 @@ export function ProjectTabs({ projectId }: { projectId: string }) {
   return (
     <nav ref={nav} aria-label="Project sections" className="relative [scrollbar-width:none] -mb-px flex gap-1 overflow-x-auto">
       {tabs.map((t) => {
-        const active = "exact" in t ? pathname === t.href : pathname.startsWith(t.href);
+        const active = "exact" in t ? pathname === t.href : pathname.startsWith(t.href) || (t.label === "Site" && AFTER_ORDER.test(pathname));
         return (
           <Link
             key={t.href}

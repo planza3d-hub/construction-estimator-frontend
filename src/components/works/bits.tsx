@@ -6,6 +6,7 @@ import { Camera, HardHat, ImageOff, Loader2 } from "lucide-react";
 import { useAuth, may } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { works } from "@/lib/works/api";
+import { useUpdateProject } from "@/hooks/queries";
 import { useDo, useFile, useSite } from "@/lib/works/hooks";
 import type { Site, Stage } from "@/lib/works/types";
 import { today } from "@/lib/works/words";
@@ -24,7 +25,9 @@ export function SitePage({ title, description, actions, children }: { title: str
   const { user } = useAuth();
   const site = useSite(id);
   const [on, setOn] = React.useState(today);
-  const start = useDo(() => works.start(id, on || null), { done: "The site is open" });
+  const update = useUpdateProject(id);
+  // the customer said yes: the project counts as approved
+  const start = useDo(() => works.start(id, on || null), { done: "The site is open", then: () => may(user, "projects") && update.mutate({ status: "approved" }) });
   const mayStart = may(user, "site") || may(user, "customer") || may(user, "payments") || may(user, "orders");
   return (
     <PageContainer>

@@ -1,6 +1,6 @@
 "use client";
 import * as React from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ArrowUp, ChevronLeft, ChevronRight, PanelLeftClose, PanelLeftOpen, RefreshCw, Sparkles, Wand2, X } from "lucide-react";
@@ -8,6 +8,9 @@ import { api, errorMessage } from "@/lib/api";
 import { qk } from "@/lib/query-keys";
 import { canEdit, useAuth } from "@/lib/auth";
 import { DIR_WORD } from "@/lib/compass";
+import { freeName } from "@/lib/new-project";
+import { useEnquiry } from "@/lib/marketing/hooks";
+import { useProjects } from "@/hooks/queries";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
@@ -364,8 +367,12 @@ function ChangeBox({ busy, letter, onSend }: { busy: boolean; letter: string; on
 function UseDialog({ choice, brief, unit, onClose }: { choice: Choice; brief: Brief; unit: Unit; onClose: () => void }) {
   const router = useRouter();
   const qc = useQueryClient();
-  const [name, setName] = React.useState(`${plotText(brief.plot_width, brief.plot_depth, unit)} ${DIR_WORD[brief.facing].toLowerCase()}-facing home`);
-  const [client, setClient] = React.useState("");
+  const projects = useProjects();
+  const [typed, setName] = React.useState<string | null>(null);
+  const name = typed ?? freeName(`${plotText(brief.plot_width, brief.plot_depth, unit)} ${DIR_WORD[brief.facing].toLowerCase()}-facing home`, projects.data);
+  const { lead, link } = useEnquiry(useSearchParams().get("lead"));
+  const [ownClient, setClient] = React.useState<string | null>(null);
+  const client = ownClient ?? lead?.name ?? "";
   const create = useMutation({
     mutationFn: async () => {
       const defaults = await qc.fetchQuery({ queryKey: qk.defaults("independent_house"), queryFn: () => api.reference.defaults("independent_house"), staleTime: Infinity });
@@ -382,6 +389,7 @@ function UseDialog({ choice, brief, unit, onClose }: { choice: Choice; brief: Br
     onSuccess: (p) => {
       qc.setQueryData(qk.projects.detail(p.id), p);
       qc.invalidateQueries({ queryKey: qk.projects.list() });
+      void link(p.id);
       router.push(`/design/${p.id}`);
     },
     onError: (e) => toast.error("Couldn't open the plan in the studio", { description: errorMessage(e) }),

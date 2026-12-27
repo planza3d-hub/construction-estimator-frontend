@@ -8,7 +8,7 @@ import { z } from "zod";
 import { ArrowRight, Eye, EyeOff, Lock, Mail } from "lucide-react";
 import { ApiError, errorMessage, tokenStore } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { APP_NAME } from "@/lib/utils";
+import { APP_NAME, COPY_LABEL } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/field";
@@ -65,6 +65,7 @@ export function LoginForm() {
         <ThemeToggle />
       </div>
       <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-12">
+        {COPY_LABEL && <Callout tone="warning" title={COPY_LABEL} className="mb-6">This is not your real workspace. Your usual sign-in does not work here.</Callout>}
         <h1 className="text-4xl font-semibold tracking-tight">Welcome back</h1>
         <p className="mt-2 text-sm text-muted-foreground">Sign in to your designs and estimates.</p>
         <form className="mt-8 grid gap-5" onSubmit={form.handleSubmit(onSubmit)} noValidate>

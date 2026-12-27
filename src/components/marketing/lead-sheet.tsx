@@ -299,7 +299,7 @@ function Details({ lead, edit }: { lead: LeadDetail; edit: boolean }) {
           <Select id="ld-owner" value={v.owner} onChange={(o) => setV({ ...v, owner: o })} allowNone noneLabel="Nobody yet" disabled={!edit} options={owners.map((o) => ({ value: o, label: o }))} />
         </Field>
         <Field label="Speaks" htmlFor="ld-lang"><Select id="ld-lang" value={v.language} onChange={(l) => setV({ ...v, language: l ?? "Hindi" })} disabled={!edit} options={languageOptions} /></Field>
-        <Field label="Project" hint={v.project_id ? <Link className="inline-flex items-center gap-1 underline underline-offset-2" href={`/projects/${v.project_id}`}>Open the project</Link> : <Link className="inline-flex items-center gap-1 underline underline-offset-2" href="/projects?new=1"><FilePlus2 className="size-3" /> Start an estimate for them</Link>}>
+        <Field label="Project" hint={v.project_id ? <Link className="inline-flex items-center gap-1 underline underline-offset-2" href={`/projects/${v.project_id}`}>Open the project</Link> : <Link className="inline-flex items-center gap-1 underline underline-offset-2" href={`/projects?new=1&lead=${lead.id}`}><FilePlus2 className="size-3" /> Start a project for them</Link>}>
           <Combobox items={(projects.data ?? []).map((p) => ({ value: p.id, label: p.client_name ? `${p.name} · ${p.client_name}` : p.name }))} value={v.project_id} onChange={(p) => setV({ ...v, project_id: p })} placeholder="Link a project" searchPlaceholder="Search projects…" disabled={!edit} />
         </Field>
       </div>

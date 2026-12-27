@@ -1,5 +1,6 @@
 import * as React from "react";
-import { AlertTriangle, RotateCw, WifiOff } from "lucide-react";
+import Link from "next/link";
+import { AlertTriangle, RotateCw, WifiOff, Lock } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ApiError, errorMessage } from "@/lib/api";
 import { Button } from "./button";
@@ -56,6 +57,22 @@ export function ErrorState({
   compact?: boolean;
 }) {
   const network = error instanceof ApiError && error.isNetwork;
+  // trying again does not help here
+  if (error instanceof ApiError && error.status === 403)
+    return (
+      <EmptyState
+        compact={compact}
+        className={className}
+        icon={<Lock />}
+        title="This is not part of your role"
+        description="An administrator can change your role under Settings."
+        action={
+          <Button asChild variant="outline" size="sm">
+            <Link href="/dashboard">Back to the dashboard</Link>
+          </Button>
+        }
+      />
+    );
   return (
     <EmptyState
       compact={compact}

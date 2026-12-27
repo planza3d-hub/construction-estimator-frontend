@@ -173,7 +173,8 @@ export function WallLengths({ walls, view, unit }: { walls: Wall[]; view: View; 
         const a = toScreen(view, w.start);
         const b = toScreen(view, w.end);
         const L = Math.hypot(b.x - a.x, b.y - a.y);
-        if (L < 46) return null;
+        // zoomed out, the inner lengths would only cover the room names
+        if (L < 46 || (view.scale < 26 && w.kind !== "external")) return null;
         let ang = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
         if (ang > 90) ang -= 180;
         if (ang < -90) ang += 180;

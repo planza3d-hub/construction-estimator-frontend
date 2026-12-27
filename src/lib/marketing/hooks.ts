@@ -30,6 +30,18 @@ export const useCampaigns = (days: number) => useQuery({ queryKey: mk.campaigns(
 export const useLeads = () => useQuery({ queryKey: mk.leads, queryFn: marketing.leads, refetchInterval: LIVE });
 export const useLead = (id: string | null) =>
   useQuery({ queryKey: mk.lead(id ?? ""), queryFn: () => marketing.lead(id!), enabled: !!id, refetchInterval: (s) => (s.state.data?.calls.some((c) => c.status === "queued" || c.status === "dialing") ? 2_500 : 6_000) });
+/** The enquiry a new project is started for, and the link from it to the project. */
+export function useEnquiry(id: string | null) {
+  const q = useQueryClient();
+  const lead = useQuery({ queryKey: mk.lead(id ?? ""), queryFn: () => marketing.lead(id!), enabled: !!id }).data;
+  const link = async (project_id: string) => {
+    if (!id) return;
+    // the project is there already: a missing link must not look like a failure
+    await marketing.changeLead(id, { project_id }).catch(() => undefined);
+    await q.invalidateQueries({ queryKey: mk.all });
+  };
+  return { lead, link };
+}
 export const useCalls = () => useQuery({ queryKey: mk.calls, queryFn: marketing.calls, refetchInterval: LIVE });
 export const useChats = () => useQuery({ queryKey: mk.chats, queryFn: marketing.chats, refetchInterval: 8_000 });
 export const useBroadcasts = () => useQuery({ queryKey: mk.broadcasts, queryFn: marketing.broadcasts, refetchInterval: LIVE });

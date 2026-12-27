@@ -575,7 +575,7 @@ export function Building3D({
       )}
       <div className={cn("pointer-events-none absolute bottom-3 right-3 items-center gap-1.5 rounded-md bg-card/80 px-2 py-1 text-[11px] text-muted-foreground backdrop-blur", walking ? (designing ? "hidden" : "hidden @6xl:flex") : "hidden sm:flex")}>
         <Eye className="size-3" />{" "}
-        {walking ? "Click to walk · drag to look · scroll or WASD to move" : "Drag to orbit · right-drag to pan · scroll to zoom"}
+        {walking ? "Click to walk · drag to look · scroll or WASD to move" : <><span className="pointer-coarse:hidden">Drag to turn · right-drag to move · scroll to zoom</span><span className="hidden pointer-coarse:inline">One finger turns · two fingers move and zoom</span></>}
       </div>
     </div>
   );

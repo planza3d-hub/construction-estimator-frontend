@@ -6,6 +6,8 @@ export function cn(...inputs: ClassValue[]): string {
 }
 
 /** The product name: in the app, on sign-in, reports and the public page. */
+/** Set on a copy that is not the real workspace, for example "Test copy". */
+export const COPY_LABEL = process.env.NEXT_PUBLIC_COPY_LABEL || "";
 export const APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || "Planza3D";
 
 /** Random short id for client-created entities (walls, openings, …). */

@@ -8,7 +8,7 @@ import { fieldLabel } from "@/lib/intake";
 import type { Estimate } from "@/lib/types";
 
 /** Notes shown before "Show all". */
-const FIRST = 4;
+const FIRST = 2;
 
 export function EstimateIssues({ estimate }: { estimate: Estimate }) {
   const [all, setAll] = React.useState(false);

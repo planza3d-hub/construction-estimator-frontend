@@ -168,6 +168,21 @@ function viewScore(p: Point, yaw: number, plan: FloorPlan, sight: [Point, Point]
   for (const o of plan.objects ?? []) {
     const d = Math.hypot(o.x - p.x, o.y - p.y);
     if (d > 8) continue;
+    // a fridge or a wardrobe beside the lens must not fill the picture, even when its middle is outside it
+    if (d < 2.6 && (o.elevation ?? 0) < 0.9 && (o.height ?? catalogItem(o.item)?.h ?? 0.5) > 1.2 && o.item !== "shower") {
+      const l = toLocal(o, p);
+      const near = Math.hypot(Math.max(0, Math.abs(l.x) - o.width / 2), Math.max(0, Math.abs(l.y) - o.depth / 2));
+      if (near < 1.7) {
+        const t = (o.rotation * Math.PI) / 180;
+        const offs = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => {
+          const [cx, cy] = [(i * o.width) / 2, (j * o.depth) / 2];
+          return angleDiff(yawOf({ x: o.x + cx * Math.cos(t) - cy * Math.sin(t) - p.x, y: o.y + cx * Math.sin(t) + cy * Math.cos(t) - p.y }), yaw);
+        });
+        const [lo, hi] = [Math.min(...offs), Math.max(...offs)];
+        const seen = hi - lo > Math.PI ? 0 : Math.max(0, Math.min(hi, VIEW * 0.6) - Math.max(lo, -VIEW * 0.6));
+        score -= (seen / VIEW) * 12 * (2 - near);
+      }
+    }
     const off = Math.abs(angleDiff(yawOf({ x: o.x - p.x, y: o.y - p.y }), yaw));
     if (off > VIEW / 2 || !clear(o)) continue;
     const it = catalogItem(o.item);

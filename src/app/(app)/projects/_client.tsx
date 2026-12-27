@@ -19,7 +19,7 @@ import { Segmented } from "@/components/ui/segmented";
 import { useSort } from "@/components/ui/table";
 import { TableSkeleton, Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/states";
-import { CreateProjectDialog } from "@/components/projects/create-project-dialog";
+import { StartDialog } from "@/components/projects/start-dialog";
 import { ProjectsTable, type ProjectSortKey } from "@/components/projects/projects-table";
 import { ProjectCard } from "@/components/projects/project-card";
 
@@ -189,11 +189,11 @@ export default function ProjectsPage() {
           <EmptyState
             icon={<FolderPlus />}
             title="No projects yet"
-            description="Create your first project to capture requirements, draw plans and generate a material-level estimate."
+            description="Start with a drawing, a plot size or an empty sheet. The 3D home, the materials and the cost follow from it."
             action={
               canEdit(user) && (
                 <Button onClick={() => setCreateOpen(true)}>
-                  <Plus /> Create project
+                  <Plus /> Start a project
                 </Button>
               )
             }
@@ -233,7 +233,7 @@ export default function ProjectsPage() {
         </div>
       )}
 
-      <CreateProjectDialog open={createOpen} onOpenChange={setCreateOpen} />
+      <StartDialog key={params.get("lead")} leadId={params.get("lead")} open={createOpen} onOpenChange={setCreateOpen} />
     </PageContainer>
   );
 }

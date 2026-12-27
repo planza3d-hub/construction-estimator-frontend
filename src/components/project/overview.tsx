@@ -8,7 +8,7 @@ import { formatArea, formatINR, formatINRCompact, formatIndian, formatRelative }
 import { fieldLabel, stepForField } from "@/lib/intake";
 import type { FloorPlan, Project } from "@/lib/types";
 import { polygonArea } from "@/lib/geometry";
-import { may, useAuth } from "@/lib/auth";
+import { canEdit, may, useAuth } from "@/lib/auth";
 import { useOptionLabel, usePlans } from "@/hooks/queries";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -45,7 +45,9 @@ export function ProjectOverview({ project }: { project: Project }) {
     staleTime: 60_000,
   });
 
-  const cost = may(useAuth().user, "see_cost");
+  const { user } = useAuth();
+  const cost = may(user, "see_cost");
+  const editable = canEdit(user);
   const latest = project.latest_estimate;
   const services = intake
     ? Object.entries(intake.services)
@@ -62,10 +64,10 @@ export function ProjectOverview({ project }: { project: Project }) {
               <CardTitle className="flex items-center gap-2">
                 <ClipboardList className="size-4 text-primary" /> Requirements
               </CardTitle>
-              <CardDescription>Key answers from the intake wizard</CardDescription>
+              <CardDescription>Used for the cost. Change what differs.</CardDescription>
             </div>
             <Button asChild variant="outline" size="sm">
-              <Link href={`${base}/requirements`}>{intake ? "Edit" : "Start"}</Link>
+              <Link href={`${base}/requirements`}>{!editable ? "View" : intake ? "Edit" : "Start"}</Link>
             </Button>
           </CardHeader>
           <CardContent>
@@ -118,7 +120,7 @@ export function ProjectOverview({ project }: { project: Project }) {
               <CardDescription>Ordered bottom to top</CardDescription>
             </div>
             <Button asChild variant="outline" size="sm">
-              <Link href={`${base}/plans`}>Manage</Link>
+              <Link href={`${base}/plans`}>{editable ? "Manage" : "View"}</Link>
             </Button>
           </CardHeader>
           <CardContent>
@@ -186,7 +188,7 @@ export function ProjectOverview({ project }: { project: Project }) {
                 compact
                 icon={<Calculator />}
                 title="No estimate yet"
-                description="Use “Generate estimate” above once requirements and plans are ready."
+                description="It is measured from the plan and priced with your rates."
               />
             )}
           </CardContent>

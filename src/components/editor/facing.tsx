@@ -4,15 +4,15 @@
 import * as React from "react";
 import type { FloorPlan, Room } from "@/lib/types";
 import { DIR_COLOR, DIR_WORD, dirAt, facingOf, northFor, sidesOf, type Dir, type Dir8 } from "@/lib/compass";
-import { bboxOf, polygonCentroid } from "@/lib/geometry";
+import { bboxOf, planBBox, polygonCentroid } from "@/lib/geometry";
 import { cn } from "@/lib/utils";
 import { Compass, FacingButtons } from "@/components/common/compass";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { toScreen, type View } from "./use-viewport";
 
-/** NORTH, EAST, SOUTH and WEST beside the building, always inside the view. */
+/** NORTH, EAST, SOUTH and WEST beside the drawing, always inside the view. */
 export function SideNames({ plan, view, width, height }: { plan: FloorPlan; view: View; width: number; height: number }) {
-  const box = React.useMemo(() => bboxOf([...plan.walls.flatMap((w) => [w.start, w.end]), ...plan.rooms.flatMap((r) => r.polygon)]), [plan.walls, plan.rooms]);
+  const box = React.useMemo(() => planBBox(plan), [plan]);
   if (plan.north == null || !box) return null;
   const a = toScreen(view, { x: box.minX, y: box.maxY });
   const b = toScreen(view, { x: box.maxX, y: box.minY });

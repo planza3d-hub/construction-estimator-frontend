@@ -4,12 +4,12 @@ import { usePathname, useRouter } from "next/navigation";
 import { Menu } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { tokenStore } from "@/lib/api";
-import { APP_NAME } from "@/lib/utils";
+import { APP_NAME, COPY_LABEL } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LogoMark } from "@/components/common/logo";
-import { Sidebar, SidebarNav } from "./sidebar";
+import { NewProject, Sidebar, SidebarNav } from "./sidebar";
 import { ThemeToggle } from "./theme-toggle";
 import { UserMenu } from "./user-menu";
 import { CommandSearch } from "./command-search";
@@ -31,7 +31,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     () => false,
   );
   const [collapsedState, setCollapsed] = React.useState<boolean | null>(null);
-  const collapsed = collapsedState ?? initialCollapsed;
+  // the studio needs the width: there the menu starts folded
+  const studio = /^\/design\/./.test(pathname);
+  const [studioMenu, setStudioMenu] = React.useState(false);
+  const collapsed = studio ? !studioMenu : (collapsedState ?? initialCollapsed);
   const [mobileOpen, setMobileOpen] = React.useState(false);
 
   React.useEffect(() => {
@@ -39,6 +42,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [ready, hasToken, router, pathname]);
 
   const toggle = () => {
+    if (studio) return setStudioMenu((o) => !o);
     const next = !collapsed;
     setCollapsed(next);
     window.localStorage.setItem(COLLAPSE_KEY, next ? "1" : "0");
@@ -63,6 +67,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="flex flex-1 items-center">
             <CommandSearch />
           </div>
+          {COPY_LABEL && <span className="hidden rounded-full bg-warning-soft px-2.5 py-1 text-[11px] font-semibold text-warning-soft-foreground sm:inline">{COPY_LABEL}</span>}
           <ThemeToggle />
           <UserMenu />
         </header>
@@ -75,6 +80,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <SheetTitle className="mb-6 flex items-center gap-2.5">
             <LogoMark /> {APP_NAME}
           </SheetTitle>
+          <NewProject onNavigate={() => setMobileOpen(false)} />
           <SidebarNav onNavigate={() => setMobileOpen(false)} />
         </SheetContent>
       </Sheet>

@@ -3,7 +3,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { FileImage, FileUp, PencilRuler, RotateCw } from "lucide-react";
+import { Calculator, FileImage, FileUp, PencilRuler, RotateCw } from "lucide-react";
 import type { FloorPlan, ImportedFloor, ImportPlanResponse, ImportUnit } from "@/lib/types";
 import { IMPORT_UNITS, PDF_SCALES } from "@/lib/types";
 import { api, errorMessage } from "@/lib/api";
@@ -20,6 +20,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DrawingsFound, ImportReportView } from "./import-report";
 import { Plan3DView } from "@/components/plan3d/plan-3d-view";
 import { useProject } from "@/hooks/queries";
+import { clearDrawing } from "@/lib/new-project";
+import { isPicture } from "@/components/projects/start-dialog";
 
 type Mode = "dxf" | "image" | "blank";
 
@@ -37,15 +39,21 @@ export function AddPlanDialog({
   open,
   onOpenChange,
   defaultName,
+  given,
+  onCost,
 }: {
   projectId: string;
   open: boolean;
   onOpenChange: (o: boolean) => void;
   defaultName: string;
+  /** A drawing chosen in the start window: it is read at once. */
+  given?: File | null;
+  /** Calculates the cost from what was read. */
+  onCost?: () => void;
 }) {
   const router = useRouter();
   const qc = useQueryClient();
-  const [mode, setMode] = React.useState<Mode>("dxf");
+  const [mode, setMode] = React.useState<Mode>(given && isPicture(given) ? "image" : "dxf");
   const [name, setName] = React.useState(defaultName);
   const [levels, setLevels] = React.useState("1");
   const [unit, setUnit] = React.useState<ImportUnit | null>(null);
@@ -122,13 +130,6 @@ export function AddPlanDialog({
       if (!unit && res.report.detected_unit && (IMPORT_UNITS as string[]).includes(res.report.detected_unit)) {
         setUnit(res.report.detected_unit as ImportUnit);
       }
-      const rooms = created.reduce((n, f) => n + f.report.rooms, 0);
-      toast.success(created.length > 1 ? `${created.length} floors imported` : args.replaceIds ? "Plan re-imported" : "Drawing imported", {
-        description:
-          created.length > 1
-            ? `${created.map((f) => f.plan.name).join(" · ")} — ${rooms} rooms`
-            : `${res.report.walls} walls · ${res.report.openings} openings · ${res.report.rooms} rooms`,
-      });
     },
     onError: (e) => toast.error("Import failed", { description: errorMessage(e) }),
   });
@@ -139,8 +140,7 @@ export function AddPlanDialog({
     mutationFn: (file: File) => api.plans.uploadUnderlay(projectId, { file, name: name.trim(), levels: levelsNum }),
     onSuccess: (plan) => {
       addToCache(plan);
-      toast.success("Underlay uploaded", { description: "Calibrate the scale (K), then trace walls over it." });
-      onOpenChange(false);
+            onOpenChange(false);
       reset();
       router.push(`/projects/${projectId}/plans/${plan.id}`);
     },
@@ -158,6 +158,19 @@ export function AddPlanDialog({
     onError: (e) => toast.error("Couldn't create plan", { description: errorMessage(e) }),
   });
 
+  const begun = React.useRef(false);
+  const readGiven = React.useEffectEvent((file: File) => {
+    if (isPicture(file)) return underlay.mutate(file);
+    setDxfFile(file);
+    importDxf.mutate({ file, unit: null, scale: null });
+  });
+  React.useEffect(() => {
+    if (!given || begun.current) return;
+    begun.current = true;
+    clearDrawing();
+    readGiven(given);
+  }, [given]);
+
   const busy = importDxf.isPending || underlay.isPending || blank.isPending;
 
   return (
@@ -171,11 +184,11 @@ export function AddPlanDialog({
     >
       <DialogContent className="max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Add floor plan</DialogTitle>
-          <DialogDescription>Import a CAD drawing, trace over a scanned plan, or draw from scratch.</DialogDescription>
+          <DialogTitle>{imported ? `${floors.length === 1 ? "The plan is" : `${floors.length} floors are`} in the project` : importDxf.isPending ? "Reading the drawing…" : "Add floor plan"}</DialogTitle>
+          <DialogDescription>{imported ? "Look if the size and the rooms are right. Everything can be changed in the studio." : "CAD and PDF drawings are read for you. A picture is laid under the sheet to draw over."}</DialogDescription>
         </DialogHeader>
 
-        <div className="grid gap-4 sm:grid-cols-[1fr_160px]">
+        {!imported && <div className="grid gap-4 sm:grid-cols-[1fr_160px]">
           <Field label="Plan name" htmlFor="plan-name-new" error={nameOk ? null : "Name is required"}>
             <Input id="plan-name-new" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Typical floor" disabled={!!imported} />
           </Field>
@@ -191,10 +204,10 @@ export function AddPlanDialog({
               disabled={!!imported}
             />
           </Field>
-        </div>
+        </div>}
 
         <Tabs value={mode} onValueChange={(v) => setMode(v as Mode)}>
-          <TabsList className="grid w-full grid-cols-3">
+          <TabsList className={imported ? "hidden" : "grid w-full grid-cols-3"}>
             <TabsTrigger value="dxf" disabled={busy}>
               <FileUp /> {dwgEnabled ? "Import CAD" : "Import DXF"}
             </TabsTrigger>
@@ -206,7 +219,7 @@ export function AddPlanDialog({
             </TabsTrigger>
           </TabsList>
 
-          <TabsContent value="dxf" className="mt-4 space-y-4">
+          <TabsContent value="dxf" className={imported ? "space-y-4" : "mt-4 space-y-4"}>
             {!imported ? (
               <>
                 <Dropzone
@@ -336,17 +349,28 @@ export function AddPlanDialog({
                 reset();
               }}
             >
-              Done
+              Close
             </Button>
+            {onCost && (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  onOpenChange(false);
+                  reset();
+                  onCost();
+                }}
+              >
+                <Calculator /> Calculate the cost
+              </Button>
+            )}
             <Button
               onClick={() => {
-                const id = (shown ?? imported).plan.id;
                 onOpenChange(false);
                 reset();
-                router.push(`/projects/${projectId}/plans/${id}`);
+                router.push(`/design/${projectId}`);
               }}
             >
-              Open in editor
+              <PencilRuler /> Open in the studio
             </Button>
           </DialogFooter>
         )}

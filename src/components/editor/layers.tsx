@@ -177,15 +177,28 @@ export function RoomLabels({ rooms, view }: { rooms: Room[]; view: View }) {
         // Hide labels for rooms smaller than ~70×40 px on screen.
         if (area * view.scale * view.scale < 2800) return null;
         const c = toScreen(view, polygonCentroid(r.polygon));
+        // what fits between the walls: name on one line or two, both units or one
+        const xs = r.polygon.map((p) => p.x);
+        const room = (Math.max(...xs) - Math.min(...xs)) * view.scale - 4;
+        const name = r.name || "Room";
+        const wide = (t: string) => t.length * 6.1;
+        const mid = name.indexOf(" ", Math.max(0, Math.floor(name.length / 2) - 3));
+        const lines = wide(name) <= room || mid < 0 ? [name] : [name.slice(0, mid), name.slice(mid + 1)];
+        if (lines.some((l) => wide(l) > room + 10)) return null;
+        const both = `${formatIndian(area, 2)} m² · ${formatIndian(m2ToSqft(area), 0)} sqft`;
+        const size = both.length * 5.3 <= room ? both : `${formatIndian(area, 1)} m²`;
+        // small rooms have space for the name only; the size is in the properties
+        const sized = area * view.scale * view.scale > 6000;
         return (
-          <g key={r.id} transform={`translate(${c.x},${c.y})`}>
-            <text textAnchor="middle" y={-2} className="fill-foreground text-[11px] font-medium" {...HALO}>
-              {r.name || "Room"}
-            </text>
-            {/* small rooms have space for the name only; the size is in the properties */}
-            {area * view.scale * view.scale > 6000 && (
-              <text textAnchor="middle" y={12} className="fill-muted-foreground text-[10px] tabular" {...HALO}>
-                {formatIndian(area, 2)} m² · {formatIndian(m2ToSqft(area), 0)} sqft
+          <g key={r.id} transform={`translate(${c.x},${c.y - (lines.length - 1) * 6})`}>
+            {lines.map((l, i) => (
+              <text key={i} textAnchor="middle" y={-2 + i * 13} className="fill-foreground text-[11px] font-medium" {...HALO}>
+                {l}
+              </text>
+            ))}
+            {sized && (
+              <text textAnchor="middle" y={12 + (lines.length - 1) * 13} className="fill-muted-foreground text-[10px] tabular" {...HALO}>
+                {size}
               </text>
             )}
           </g>

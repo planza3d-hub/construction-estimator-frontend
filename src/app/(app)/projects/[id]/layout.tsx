@@ -54,9 +54,8 @@ export default function ProjectLayout({ children }: { children: React.ReactNode 
           ) : (
             <ProjectHeader project={project.data} />
           )}
-          <div className="mt-5">
-            <ProjectTabs projectId={id} />
-          </div>
+          {/* no sections for a project that could not be opened */}
+          <div className={project.isError ? "pb-6" : "mt-5"}>{!project.isError && <ProjectTabs projectId={id} />}</div>
         </div>
       </div>
       {project.isError ? null : children}

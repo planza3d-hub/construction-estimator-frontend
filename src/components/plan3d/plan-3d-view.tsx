@@ -216,7 +216,8 @@ export function Plan3DView({
             </div>
           )}
           <div className="pointer-events-none absolute bottom-3 right-3 rounded-md bg-card/80 px-2 py-1 text-[11px] text-muted-foreground backdrop-blur">
-            Drag to orbit · right-drag to pan · scroll to zoom
+            <span className="pointer-coarse:hidden">Drag to turn · right-drag to move · scroll to zoom</span>
+            <span className="hidden pointer-coarse:inline">One finger turns · two fingers move and zoom</span>
           </div>
         </>
       )}

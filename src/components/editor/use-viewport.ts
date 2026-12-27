@@ -20,7 +20,7 @@ export const MAX_SCALE = 2000;
 export const toScreen = (v: View, p: Point): Point => ({ x: p.x * v.scale + v.tx, y: -p.y * v.scale + v.ty });
 export const toWorld = (v: View, s: Point): Point => ({ x: (s.x - v.tx) / v.scale, y: -(s.y - v.ty) / v.scale });
 
-export function fitView(bbox: BBox | null, width: number, height: number, padding = 84): View {
+export function fitView(bbox: BBox | null, width: number, height: number, padding = Math.min(84, Math.max(58, Math.min(width, height) * 0.12))): View {
   if (!bbox || width <= 0 || height <= 0) {
     // Default: origin near bottom-left, 50 px/m.
     return { scale: BASE_SCALE, tx: 80, ty: Math.max(height - 80, 200) };
@@ -52,7 +52,7 @@ export interface ViewportApi {
 }
 
 /**
- * Tracks the container size, keeps the view, fits once on first measure and
+ * Tracks the container size, keeps the plan fitted until the person touches it, and
  * zooms on wheel (non-passive listener so the page doesn't scroll).
  */
 export function useViewport(
@@ -61,12 +61,12 @@ export function useViewport(
 ): ViewportApi {
   const [view, setView] = React.useState<View>({ scale: BASE_SCALE, tx: 80, ty: 400 });
   const [size, setSize] = React.useState({ width: 0, height: 0 });
-  const fitted = React.useRef(false);
+  // panels open and close while the page is loading; only a view someone chose is kept
+  const touched = React.useRef(false);
 
   const onResize = React.useEffectEvent((width: number, height: number) => {
     setSize({ width, height });
-    if (!fitted.current && width > 0 && height > 0) {
-      fitted.current = true;
+    if (!touched.current && width > 0 && height > 0) {
       setView(fitView(getBounds(), width, height));
     }
   });
@@ -79,7 +79,12 @@ export function useViewport(
       if (r) onResize(r.width, r.height);
     });
     ro.observe(el);
-    return () => ro.disconnect();
+    const touch = () => (touched.current = true);
+    el.addEventListener("pointerdown", touch, true);
+    return () => {
+      ro.disconnect();
+      el.removeEventListener("pointerdown", touch, true);
+    };
   }, [containerRef]);
 
   React.useEffect(() => {
@@ -92,6 +97,7 @@ export function useViewport(
         return;
       }
       e.preventDefault();
+      touched.current = true;
       const rect = el.getBoundingClientRect();
       const anchor = { x: e.clientX - rect.left, y: e.clientY - rect.top };
       if (e.ctrlKey || Math.abs(e.deltaY) >= Math.abs(e.deltaX)) {
@@ -111,6 +117,7 @@ export function useViewport(
 
   const zoomTo = React.useCallback(
     (bbox: BBox, padding = 32) => {
+      touched.current = true;
       // tiny boxes (a single column, a point) still get a sensible frame of at least 1.5 m
       const cx = (bbox.minX + bbox.maxX) / 2;
       const cy = (bbox.minY + bbox.maxY) / 2;
@@ -122,7 +129,10 @@ export function useViewport(
   );
 
   const zoomBy = React.useCallback(
-    (factor: number) => setView((v) => zoomAt(v, factor, { x: size.width / 2, y: size.height / 2 })),
+    (factor: number) => {
+      touched.current = true;
+      setView((v) => zoomAt(v, factor, { x: size.width / 2, y: size.height / 2 }));
+    },
     [size.width, size.height],
   );
 

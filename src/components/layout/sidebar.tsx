@@ -1,4 +1,5 @@
 "use client";
+import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react";
@@ -13,12 +14,14 @@ export function SidebarNav({ collapsed, onNavigate }: { collapsed?: boolean; onN
   const { user } = useAuth();
   return (
     <nav className="flex flex-col gap-0.5" aria-label="Main">
-      {NAV.filter((n) => !n.needs || may(user, n.needs)).map((item) => {
+      {NAV.map((item, i) => ({ ...item, group: item.group ?? NAV.slice(0, i).findLast((n) => n.group)?.group }))
+        .filter((n) => !n.needs || may(user, n.needs))
+        .map((item, i, shown) => {
+        const heading = item.group && item.group !== shown[i - 1]?.group ? item.group : null;
         const active = isActive(pathname, item.href, item.exact);
         const Icon = item.icon;
         const link = (
           <Link
-            key={item.href}
             href={item.href}
             onClick={onNavigate}
             aria-current={active ? "page" : undefined}
@@ -35,20 +38,44 @@ export function SidebarNav({ collapsed, onNavigate }: { collapsed?: boolean; onN
             {!collapsed && <span className="truncate">{item.label}</span>}
           </Link>
         );
-        return collapsed ? (
-          <Tooltip key={item.href} content={item.label} side="right">
-            {link}
-          </Tooltip>
-        ) : (
-          link
+        return (
+          <React.Fragment key={item.href}>
+            {heading && (collapsed ? <hr className="mx-2 my-2" /> : <p className="mb-1 mt-4 px-2.5 text-[11px] font-medium text-muted-foreground/80">{heading}</p>)}
+            {collapsed ? (
+              <Tooltip content={item.label} side="right">
+                {link}
+              </Tooltip>
+            ) : (
+              link
+            )}
+          </React.Fragment>
         );
       })}
     </nav>
   );
 }
 
-export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
+export function NewProject({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
   const { user } = useAuth();
+  if (!may(user, "projects")) return null;
+  const link = (
+    <Link
+      href="/projects?new=1"
+      onClick={onNavigate}
+      aria-label={collapsed ? "New project" : undefined}
+      className={cn(
+        "mb-4 flex h-9 items-center gap-2 rounded-lg border border-dashed border-primary/40 bg-primary-soft/50 px-2.5 text-[13px] font-medium text-primary-soft-foreground transition hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        collapsed && "justify-center px-0",
+      )}
+    >
+      <Plus className="size-4" />
+      {!collapsed && "New project"}
+    </Link>
+  );
+  return collapsed ? <Tooltip content="New project" side="right">{link}</Tooltip> : link;
+}
+
+export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
   return (
     <aside
       className={cn(
@@ -65,20 +92,8 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
           </div>
         )}
       </div>
-      <div className={cn("px-3 pt-2", collapsed && "px-2")}>
-        {may(user, "projects") && <Tooltip content="New project" side="right">
-          <Link
-            href="/projects?new=1"
-            aria-label={collapsed ? "New estimate" : undefined}
-            className={cn(
-              "mb-4 flex h-9 items-center gap-2 rounded-lg border border-dashed border-primary/40 bg-primary-soft/50 px-2.5 text-[13px] font-medium text-primary-soft-foreground transition hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              collapsed && "justify-center px-0",
-            )}
-          >
-            <Plus className="size-4" />
-            {!collapsed && "New estimate"}
-          </Link>
-        </Tooltip>}
+      <div className={cn("min-h-0 overflow-y-auto px-3 pt-2 [scrollbar-width:thin]", collapsed && "px-2")}>
+        <NewProject collapsed={collapsed} />
         <SidebarNav collapsed={collapsed} />
       </div>
       <div className={cn("mt-auto p-3", collapsed && "px-2")}>

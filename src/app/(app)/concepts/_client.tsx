@@ -66,7 +66,7 @@ export default function ConceptsPage() {
         <div className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
           <p>A concept needs a floor plan to stand in.</p>
           <Button asChild className="mt-3">
-            <Link href="/design">Draw or upload a floor plan</Link>
+            <Link href="/projects?new=1">Start with a floor plan</Link>
           </Button>
         </div>
       ) : (

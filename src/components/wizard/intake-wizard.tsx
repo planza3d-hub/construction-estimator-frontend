@@ -36,7 +36,7 @@ import { ServicesStep } from "./steps/services";
 import { CostStep } from "./steps/cost";
 import { ReviewStep } from "./steps/review";
 
-const AUTOSAVE_MS = 2500;
+const AUTOSAVE_MS = 1200;
 const LAST = WIZARD_STEPS.length - 1;
 
 /** Count leaf errors in an RHF error tree. */
@@ -112,8 +112,7 @@ export function IntakeWizard({ project }: { project: Project }) {
     retry: false,
   });
   const [savedIssues, setSavedIssues] = React.useState<Issue[] | null>(null);
-  const issues = React.useMemo(() => savedIssues ?? initialCheck.data ?? [], [savedIssues, initialCheck.data]);
-  const issueMap = React.useMemo(() => issuesByField(issues), [issues]);
+  const told = React.useMemo(() => savedIssues ?? initialCheck.data ?? [], [savedIssues, initialCheck.data]);
 
   // ---------------------------------------------------------------- save / autosave
   const save = useSaveIntake(project.id);
@@ -123,20 +122,28 @@ export function IntakeWizard({ project }: { project: Project }) {
   const [failedJson, setFailedJson] = React.useState<string | null>(null);
   const [savedAt, setSavedAt] = React.useState<string | null>(project.intake ? project.updated_at : null);
   const dirty = json !== savedJson;
+  // what was just answered is no longer a mistake, even before it is saved
+  const issues = React.useMemo(() => {
+    if (json === savedJson) return told;
+    const [now, then] = [JSON.parse(json), JSON.parse(savedJson)];
+    const at = (o: unknown, path: string) => JSON.stringify(path.split(".").reduce<unknown>((v, k) => (v as Record<string, unknown> | null | undefined)?.[k], o));
+    return told.filter((i) => !i.field || at(now, i.field) === at(then, i.field));
+  }, [told, json, savedJson]);
+  const issueMap = React.useMemo(() => issuesByField(issues), [issues]);
 
   const doSave = React.useCallback(
     async (mode: "auto" | "manual") => {
-      if (readOnly) return;
+      if (readOnly) return false;
       const payload = getValues();
       const snapshot = JSON.stringify(payload);
       if (mode === "manual") {
         const ok = await trigger();
         if (!ok) {
           toast.error("Fix the highlighted fields before saving");
-          return;
+          return false;
         }
       } else if (!intakeSchema.safeParse(payload).success) {
-        return; // keep the draft locally until it is valid enough to send
+        return false; // keep the draft locally until it is valid enough to send
       }
       try {
         const res = await save.mutateAsync(payload);
@@ -149,12 +156,14 @@ export function IntakeWizard({ project }: { project: Project }) {
           if (errs > 0) toast.warning(`Saved with ${errs} issue${errs > 1 ? "s" : ""} to resolve`);
           else toast.success("Requirements saved");
         }
+        return true;
       } catch (e) {
         setFailedJson(snapshot);
         if (e instanceof ApiError && e.issues.length > 0) setSavedIssues(e.issues);
         if (mode === "manual" || !(e instanceof ApiError && e.isNetwork)) {
           toast.error("Couldn't save requirements", { description: errorMessage(e) });
         }
+        return false;
       }
     },
     [getValues, readOnly, save, trigger],
@@ -228,7 +237,7 @@ export function IntakeWizard({ project }: { project: Project }) {
             <div>
               <h2 className="text-lg font-semibold tracking-tight">Requirements</h2>
               <p className="text-[13px] text-muted-foreground">
-                Everything the estimate needs beyond the drawings. Changes save automatically.
+                Recommended values are filled in. Change only what differs; it is saved by itself.
               </p>
             </div>
             <div className="flex items-center gap-3">
@@ -267,7 +276,7 @@ export function IntakeWizard({ project }: { project: Project }) {
               {issues.length > 0 && (
                 <Card className="hidden p-3 lg:block">
                   <div className="mb-1 flex items-center justify-between px-1">
-                    <p className="text-xs font-semibold">Server checks</p>
+                    <p className="text-xs font-semibold">Checks</p>
                     <span className="text-[11px] text-muted-foreground">
                       {errorCount > 0 ? `${errorCount} to fix` : "No blockers"}
                     </span>
@@ -326,8 +335,8 @@ export function IntakeWizard({ project }: { project: Project }) {
                   </Button>
                 ) : (
                   !readOnly && (
-                    <Button size="sm" onClick={() => void doSave("manual")} loading={save.isPending}>
-                      <Save /> Save requirements
+                    <Button size="sm" loading={save.isPending} onClick={() => void doSave("manual").then((ok) => ok && router.push(`/projects/${project.id}`))}>
+                      Done <ArrowRight />
                     </Button>
                   )
                 )}

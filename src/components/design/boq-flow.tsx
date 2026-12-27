@@ -1,18 +1,18 @@
 "use client";
-// Design → BOQ in one step. If the project already has requirements we only
-// sync the storey count from the design; otherwise we ask three questions
-// (state, city, building type) and fill everything else with recommended
-// defaults. Then the estimate is generated and opened.
+// Plan → BOQ in one step, from the studio and from the project pages. What the
+// project knows already is used; only a missing place or building type is asked.
+// Everything else starts from recommended values. Then the estimate opens.
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Calculator, Sparkles } from "lucide-react";
-import type { FloorPlan, Project, ProjectIntake } from "@/lib/types";
+import type { FloorPlan, Project, ProjectIntake, ProjectSummary } from "@/lib/types";
 import { api, errorMessage } from "@/lib/api";
 import { normalizeIntake } from "@/lib/intake";
+import { useEstimateProblem } from "@/hooks/use-estimate-problem";
 import { qk } from "@/lib/query-keys";
-import { useGenerateEstimate, useIntakeOptions, useLocations } from "@/hooks/queries";
+import { useGenerateEstimate, useIntakeOptions, useLocations, useProjects } from "@/hooks/queries";
 import { Button } from "@/components/ui/button";
 import { Combobox } from "@/components/ui/combobox";
 import { Field } from "@/components/ui/field";
@@ -31,25 +31,29 @@ function hasRequirements(p: Project | undefined): p is Project & { intake: Proje
   return !!p?.intake?.location?.state_code && !!p.intake.location.city && !!p.intake.property?.subtype;
 }
 
-export function useBoqFlow(projectId: string, project: Project | undefined, plans: FloorPlan[], flush: () => Promise<void>) {
+export function useBoqFlow(projectId: string, project: Project | undefined, plans: FloorPlan[], flush?: () => Promise<void>) {
   const router = useRouter();
   const qc = useQueryClient();
   const generate = useGenerateEstimate(projectId);
+  const projects = useProjects();
+  const showProblem = useEstimateProblem(projectId);
   const [asking, setAsking] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
 
   const run = async (intake: ProjectIntake) => {
     setBusy(true);
     try {
-      await flush();
-      const synced = { ...intake, building: { ...intake.building, floors_above_ground: floorsAboveGround(plans, intake.building.basements) } };
+      await flush?.();
+      // the studio shows every floor there is; a project may still wait for some of its plans
+      const drawn = floorsAboveGround(plans, intake.building.basements);
+      const synced = { ...intake, building: { ...intake.building, floors_above_ground: drawn && !flush ? Math.max(drawn, intake.building.floors_above_ground) : drawn } };
       const res = await api.projects.saveIntake(projectId, synced);
       qc.setQueryData(qk.projects.detail(projectId), res.project);
-      const est = await generate.mutateAsync(`Design ${new Date().toLocaleDateString("en-IN")}`);
-      toast.success(`BOQ ready – revision ${est.revision}`, { description: "Opening the bill of quantities." });
-      router.push(`/projects/${projectId}/estimate`);
+      const est = await generate.mutateAsync(undefined);
+      toast.success(`Cost ready – revision ${est.revision}`);
+      router.push(`/projects/${projectId}/estimate?rev=${est.id}`);
     } catch (e) {
-      toast.error("Couldn't calculate the BOQ", { description: errorMessage(e) });
+      showProblem(e);
     } finally {
       setBusy(false);
     }
@@ -64,7 +68,8 @@ export function useBoqFlow(projectId: string, project: Project | undefined, plan
     else setAsking(true);
   };
 
-  const dialog = <QuickSetupDialog open={asking} onOpenChange={setAsking} busy={busy} storeys={storeyCount(plans)} onSubmit={(i) => run(i).then(() => setAsking(false))} />;
+  const last = projects.data?.find((p) => p.id !== projectId && p.city && p.state_code);
+  const dialog = asking && <QuickSetupDialog open={asking} onOpenChange={setAsking} busy={busy} storeys={storeyCount(plans)} known={project?.intake ?? null} last={last} onSubmit={(i) => run(i).then(() => setAsking(false))} />;
   return { start, run, busy: busy || generate.isPending, dialog };
 }
 
@@ -73,19 +78,25 @@ function QuickSetupDialog({
   onOpenChange,
   busy,
   storeys,
+  known,
+  last,
   onSubmit,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   busy: boolean;
   storeys: number;
+  /** Requirements saved already: they are kept. */
+  known: ProjectIntake | null;
+  /** The newest project with a place: most work is in one town. */
+  last?: ProjectSummary;
   onSubmit: (intake: ProjectIntake) => Promise<void>;
 }) {
   const locations = useLocations();
   const options = useIntakeOptions();
-  const [state, setState] = React.useState<string | null>(null);
-  const [city, setCity] = React.useState<string | null>(null);
-  const [subtype, setSubtype] = React.useState<string | null>(null);
+  const [state, setState] = React.useState<string | null>(known?.location?.state_code || last?.state_code || null);
+  const [city, setCity] = React.useState<string | null>(known?.location?.city || (known?.location?.state_code ? null : last?.city) || null);
+  const [subtype, setSubtype] = React.useState<string | null>(known?.property?.subtype || null);
   const [loading, setLoading] = React.useState(false);
 
   const states = locations.data?.states ?? [];
@@ -97,7 +108,7 @@ function QuickSetupDialog({
     if (!state || !city || !subtype) return;
     setLoading(true);
     try {
-      const defaults = normalizeIntake(await api.reference.defaults(subtype));
+      const defaults = normalizeIntake(known?.property?.subtype === subtype ? known : await api.reference.defaults(subtype));
       const s = subtypes.find((x) => x.value === subtype);
       const c = cities.find((x) => x.name === city);
       defaults.location = { ...defaults.location, state_code: state, city, district: c?.district ?? defaults.location.district };
@@ -115,11 +126,10 @@ function QuickSetupDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Calculator className="size-5 text-primary" /> Calculate the BOQ
+            <Calculator className="size-5 text-primary" /> Where is it being built?
           </DialogTitle>
           <DialogDescription>
-            Three quick answers set local rates, sand units and code requirements. Everything else – structure, materials and finishes – starts from recommended
-            defaults that you can fine-tune later under Requirements.
+            The place decides the rates and the rules. Structure, materials and finishes start from recommended values; change them any time under Requirements.
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4">
@@ -169,7 +179,7 @@ function QuickSetupDialog({
             Cancel
           </Button>
           <Button onClick={submit} disabled={!state || !city || !subtype} loading={loading || busy}>
-            {!(loading || busy) && <Sparkles />} Calculate BOQ
+            {!(loading || busy) && <Sparkles />} Calculate the cost
           </Button>
         </DialogFooter>
       </DialogContent>

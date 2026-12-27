@@ -24,6 +24,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { canEdit, useAuth } from "@/lib/auth";
 import { Tooltip } from "@/components/ui/tooltip";
 import { Kbd } from "@/components/ui/kbd";
 import { itemsKey, nameByFurniture, wallsKey, withFoundRooms } from "./auto-rooms";
@@ -103,7 +104,16 @@ export interface StudioOptions {
 }
 
 export function PlanEditor({ projectId, initialPlan, studio }: { projectId: string; initialPlan: FloorPlan; studio?: StudioOptions }) {
-  const [doc, dispatch] = React.useReducer(editorReducer, initialPlan, initEditor);
+  const editable = canEdit(useAuth().user);
+  const [doc, change] = React.useReducer(editorReducer, initialPlan, initEditor);
+  // who may only look can move around everywhere, but nothing on the plan changes
+  const dispatch = React.useCallback(
+    (a: Parameters<typeof change>[0]) => {
+      if (editable || a.type === "load" || a.type === "saved") return change(a);
+      if (a.type === "commit") toast.info("You can look at this plan, not change it", { id: "look-only", description: "An administrator can change your role." });
+    },
+    [editable],
+  );
   const plan = doc.plan;
   const dirty = doc.plan !== doc.saved;
 
@@ -134,6 +144,7 @@ export function PlanEditor({ projectId, initialPlan, studio }: { projectId: stri
   const [roomFocus, setRoomFocus] = React.useState(0);
   const [panelTab, setPanelTab] = React.useState<"properties" | "analysis">("properties");
   const [panelOpen, setPanelOpen] = React.useState(false);
+  const [sized, setSized] = React.useState(false);
   const [calibratePair, setCalibratePair] = React.useState<[Point, Point] | null>(null);
   const [opacityOverride, setOpacityOverride] = React.useState<number | null>(null);
   const [analysis, setAnalysis] = React.useState<{ result: AnalyzeResponse; plan: FloorPlan } | null>(null);
@@ -141,7 +152,7 @@ export function PlanEditor({ projectId, initialPlan, studio }: { projectId: stri
   const [mode, setMode] = React.useState<"2d" | "3d">(() => ((studio ? studio.start3d : true) && initialPlan.walls.length > 0 ? "3d" : "2d"));
   const [placeItem, setPlaceItem] = React.useState<CatalogItem | null>(null);
   const [placeRotation, setPlaceRotation] = React.useState(0);
-  const [libraryOpen, setLibraryOpen] = React.useState(true);
+  const [libraryOpen, setLibraryOpen] = React.useState(editable);
   /** Desktop: the right-hand inspector folded down to a slim rail. */
   const [inspectorOpen, setInspectorOpen] = React.useState(!studio?.start3d);
   const [unit, setUnit] = useLengthUnit();
@@ -162,7 +173,7 @@ export function PlanEditor({ projectId, initialPlan, studio }: { projectId: stri
   const analyze = useMutation({ mutationFn: (p: FloorPlan) => api.geometry.analyze(p) });
   const detect = useMutation({ mutationFn: (p: FloorPlan) => api.geometry.detectRooms(p) });
 
-  const commit = React.useCallback((recipe: Recipe) => dispatch({ type: "commit", recipe }), []);
+  const commit = React.useCallback((recipe: Recipe) => dispatch({ type: "commit", recipe }), [dispatch]);
   const setNorth = (north: number | null) => {
     commit((p) => ({ ...p, north }));
     studio?.onNorth?.(north);
@@ -500,7 +511,7 @@ export function PlanEditor({ projectId, initialPlan, studio }: { projectId: stri
     if (sameContent(onServer, plan)) return;
     dispatch({ type: "load", plan: onServer });
     toast.info("Updated to the latest version", { description: `“${onServer.name}” was changed in another window.` });
-  }, [onServer, known, dirty, save.isPending, plan]);
+  }, [onServer, known, dirty, save.isPending, plan, dispatch]);
 
   const doAnalyze = () => {
     const sent = plan;
@@ -550,6 +561,7 @@ export function PlanEditor({ projectId, initialPlan, studio }: { projectId: stri
       return { ...p, underlay: { ...p.underlay, metres_per_pixel: p.underlay.metres_per_pixel * k, origin } };
     });
     setCalibratePair(null);
+    setSized(true);
     setToolState("select");
     toast.success("Underlay scale updated", { description: `${roundMm(plan.underlay.metres_per_pixel * k * 1000)} mm per pixel` });
   };
@@ -722,7 +734,7 @@ export function PlanEditor({ projectId, initialPlan, studio }: { projectId: stri
               setLeaving(true);
             }}
           >
-            <ArrowLeft /> <span className="sr-only sm:not-sr-only">{studio?.backLabel ?? "Plans"}</span>
+            <ArrowLeft /> <span className="sr-only sm:not-sr-only sm:max-w-24 min-[1400px]:max-w-44 sm:overflow-hidden sm:text-ellipsis sm:whitespace-nowrap" title={studio ? `Back to ${studio.backLabel}` : undefined}>{studio?.backLabel ?? "Plans"}</span>
           </Link>
         </Button>
         <div className="h-5 w-px bg-border" />
@@ -816,11 +828,12 @@ export function PlanEditor({ projectId, initialPlan, studio }: { projectId: stri
             {!analyze.isPending && <Activity />} <span className={barLabel}>Analyze</span>
           </Button>
           {studio?.actions?.(plan)}
-          <Tooltip content={autosave ? "Changes save automatically" : "Save plan"} shortcut="Ctrl S">
+          {!editable && <Badge variant="neutral">View only</Badge>}
+          {editable && <Tooltip content={autosave ? "Changes save automatically" : "Save plan"} shortcut="Ctrl S">
             <Button size="sm" variant={autosave ? "outline" : "default"} onClick={() => doSave()} disabled={!dirty} loading={save.isPending}>
               {!save.isPending && <Save />} <span className={studio ? "sr-only min-[1500px]:not-sr-only" : undefined}>{save.isPending ? "Saving" : dirty ? "Save" : "Saved"}</span>
             </Button>
-          </Tooltip>
+          </Tooltip>}
           <Button variant="ghost" size="icon-sm" className="lg:hidden" aria-label="Toggle side panel" aria-pressed={panelOpen} onClick={() => setPanelOpen((o) => !o)}>
             <PanelRight />
           </Button>
@@ -941,6 +954,20 @@ export function PlanEditor({ projectId, initialPlan, studio }: { projectId: stri
                   Draw walls
                 </Button>
               </div>
+            </div>
+          )}
+          {plan.underlay && plan.walls.length === 0 && tool === "select" && mode === "2d" && (
+            <div className="absolute inset-x-0 top-14 z-10 mx-auto w-fit max-w-[calc(100%-2rem)] rounded-xl border bg-card/95 px-4 py-3 shadow-lg backdrop-blur">
+              <p className="text-sm font-semibold">Two steps to draw over the picture</p>
+              <div className="mt-2.5 flex flex-wrap gap-2">
+                <Button size="sm" variant={sized ? "outline" : "default"} onClick={() => setTool("calibrate")}>
+                  <Ruler /> 1. Set the size
+                </Button>
+                <Button size="sm" variant={sized ? "default" : "outline"} onClick={() => setTool("wall")}>
+                  <PenLine /> 2. Draw the walls
+                </Button>
+              </div>
+              <p className="mt-2 text-xs text-muted-foreground">{sized ? "The size is set. Click along the walls." : "Click both ends of a wall whose length you know, then type the length."}</p>
             </div>
           )}
           {plan.underlay && underlayImg.error != null && (
