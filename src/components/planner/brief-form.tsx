@@ -10,10 +10,10 @@ import { Combobox } from "@/components/ui/combobox";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
-import { areaText, type Auto, AUTO, FT, homeSizes, fromUnit, PLOTS, sideDir, SIDES, sidesForArea, short, toUnit, type Brief, type Dining, type Parking, type Setbacks, type Unit, type Usual } from "@/lib/planner";
+import { areaText, type Auto, AUTO, FT, homeSizes, fromUnit, PLOTS, groundFor, sideDir, SIDES, sidesForArea, short, toUnit, type Brief, type Dining, type Parking, type Setbacks, type Unit, type Usual } from "@/lib/planner";
 
 /** A figure that may be half typed: the form hears only about good ones. */
-function Figure({ id, value, onChange, unit, label, min = 0, className }: { id?: string; value: number; onChange: (v: number) => void; unit: string; label: string; min?: number; className?: string }) {
+function Figure({ id, value, onChange, unit, label, min = 0, className, tight }: { id?: string; value: number; onChange: (v: number) => void; unit: string; label: string; min?: number; className?: string; tight?: boolean }) {
   const [typed, setTyped] = React.useState<string | null>(null);
   const bad = typed !== null && !(Number(typed) > min || (min === 0 && typed !== "" && Number(typed) === 0));
   return (
@@ -23,7 +23,7 @@ function Figure({ id, value, onChange, unit, label, min = 0, className }: { id?:
         inputMode="decimal"
         aria-label={label}
         aria-invalid={bad || undefined}
-        className="tabular pr-9"
+        className={cn("tabular", tight ? "px-2 text-center" : "pr-9")}
         value={typed ?? String(value)}
         onFocus={(e) => e.currentTarget.select()}
         onChange={(e) => {
@@ -146,7 +146,8 @@ export function BriefForm({
   const plotArea = brief.plot_width * brief.plot_depth;
   const asFeet: [number, number] = [toUnit(brief.plot_width, "ft"), toUnit(brief.plot_depth, "ft")];
   const setbacks = ruled;
-  const fits = setbacks ? Math.max(0, brief.plot_width - setbacks.left - setbacks.right) * Math.max(0, brief.plot_depth - setbacks.front - setbacks.back) * brief.floors : null;
+  const ground = setbacks ? groundFor(brief, setbacks) : null;
+  const fits = ground !== null ? ground * brief.floors : null;
   const home = setbacks ? homeSizes(brief, setbacks) : null;
   // a value the client sets stays, whatever changes later
   const choose = (change: Partial<Brief>) => set(change, AUTO.filter((k) => own.includes(k) || k in change));
@@ -217,6 +218,68 @@ export function BriefForm({
           </>
         )}
 
+        <div className="-mx-2 rounded-xl border bg-muted/40 p-3" role="group" aria-label="Setbacks">
+          <div className="flex items-start justify-between gap-2">
+            <p className="text-sm font-semibold">Setbacks</p>
+            {brief.setbacks && (
+              <button type="button" onClick={() => set({ setbacks: null })} className="inline-flex items-center gap-1 text-xs font-medium text-foreground underline-offset-2 hover:underline">
+                <RotateCcw className="size-3" /> Usual figures
+              </button>
+            )}
+          </div>
+          <p className="mb-2.5 text-xs text-muted-foreground">Open space to leave on each side, in {unit === "ft" ? "feet" : "metres"}. {brief.setbacks ? "Your own figures." : "Usual figures are filled in; change them if yours differ."}</p>
+          {setbacks ? (
+            <div className="grid grid-cols-4 gap-1.5">
+              {SIDES.map((s) => (
+                <div key={s}>
+                  <label htmlFor={`${id}-sb-${s}`} className="mb-1 block text-center text-xs leading-tight">
+                    <span className="block font-medium capitalize">{s}</span>
+                    <span className="block text-[11px] text-muted-foreground">{DIR_WORD[sideDir(brief.facing, s)].toLowerCase()}</span>
+                  </label>
+                  <Figure tight id={`${id}-sb-${s}`} label={`Open space, ${s}`} unit="" value={toUnit(setbacks[s], unit)} onChange={(v) => set({ setbacks: { ...setbacks, [s]: fromUnit(v, unit) } })} />
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground">Looking up the usual open space…</p>
+          )}
+
+          {ground !== null && setbacks && (
+            <div className="mt-3 rounded-lg border bg-card p-3" aria-live="polite">
+              <dl className="tabular space-y-1 text-[13px]">
+                <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Plot</dt><dd>{areaText(plotArea, unit)}</dd></div>
+                <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Setbacks</dt><dd>− {areaText(plotArea - ground, unit)}</dd></div>
+                <div className="flex items-baseline justify-between gap-2 border-t pt-1.5 font-semibold"><dt>Left to build on</dt><dd className="text-base">{areaText(ground, unit)}</dd></div>
+              </dl>
+              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#b9d49a]" aria-hidden>
+                <div className="h-full rounded-full bg-brand transition-all" style={{ width: `${(ground / plotArea) * 100}%` }} />
+              </div>
+              <p className={cn("mt-2 text-xs", ground > 0 ? "text-muted-foreground" : "font-medium text-danger")}>
+                {ground > 0
+                  ? `${short(brief.plot_width - setbacks.left - setbacks.right, unit)} × ${short(brief.plot_depth - setbacks.front - setbacks.back, unit)} ${unit} on the ground, ${Math.round((ground / plotArea) * 100)}% of the plot.`
+                  : "These setbacks leave no room for a house. Make them smaller."}
+              </p>
+            </div>
+          )}
+
+          {usual && (
+            <div className="mt-2">
+              <button type="button" onClick={() => setOpenSpace(!openSpace)} aria-expanded={openSpace} className="inline-flex items-center gap-1 rounded text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                Where do the usual figures come from? <ChevronDown className={cn("size-3.5 transition", openSpace && "rotate-180")} />
+              </button>
+              {openSpace && (
+                <p className="mt-1.5 text-xs text-muted-foreground">
+                  For {usual.place}: {usual.source}.{" "}
+                  <a href={usual.link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 font-medium text-foreground underline underline-offset-2">
+                    Source <ExternalLink className="size-3" />
+                  </a>{" "}
+                  Choose the city below for local figures. Rules change, and some places also limit the total built-up area; please confirm with the local building office.
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+
         <div className="-mx-2 rounded-xl border bg-muted/40 p-3" role="group" aria-label="Size of the home">
           <p className="text-sm font-semibold">How big should the home be?</p>
           <p className="mb-2.5 text-xs text-muted-foreground">Built-up area of all floors together. The plans are made for it.</p>
@@ -237,7 +300,7 @@ export function BriefForm({
             )}
           </div>
           <div className={cn("mt-3 grid gap-1.5", home?.sizes.length === 3 ? "grid-cols-3" : "grid-cols-2")}>
-            {home?.sizes.map((z) => (
+            {(ground ?? 0) > 0 && home?.sizes.map((z) => (
               <Pick key={z.label} on={brief.built_up !== null && Math.abs(brief.built_up - z.area) < 0.5} onClick={() => (z.label === "Comfortable" ? set({}, own.filter((k) => k !== "built_up")) : choose({ built_up: z.area }))} className="flex-col gap-0 px-1 py-2">
                 <span className="text-xs">{z.label}</span>
                 <span className="tabular text-sm font-semibold text-foreground">{areaFig(z.area).toLocaleString("en-IN")}</span>
@@ -247,11 +310,11 @@ export function BriefForm({
           <Field label="Or your own figure" htmlFor={`${id}-built`} className="mt-3">
             <Figure id={`${id}-built`} label="Built-up area of all floors" unit={areaUnit} min={1} value={areaFig(brief.built_up ?? 0)} onChange={(v) => choose({ built_up: fromArea(v) })} />
           </Field>
-          {fits !== null && brief.built_up !== null && (
+          {fits !== null && fits > 0 && brief.built_up !== null && (
             <p className={cn("mt-2 text-xs", brief.built_up > fits * 1.01 ? "font-medium text-warning-soft-foreground" : "text-muted-foreground")}>
               {brief.built_up > fits * 1.01
                 ? `Inside the setbacks up to ${areaText(fits, unit)} fits with ${brief.floors === 1 ? "one floor" : `${brief.floors} floors`}. ${brief.floors < 4 ? "Add a floor for more." : ""}`
-                : `${brief.floors > 1 ? `About ${areaText(brief.built_up / brief.floors, unit)} on each floor, ` : ""}${Math.round((brief.built_up / brief.floors / plotArea) * 100)}% of the plot covered. Up to ${areaText(fits, unit)} is possible here.`}
+                : `${brief.floors > 1 ? `About ${areaText(brief.built_up / brief.floors, unit)} on each floor, ` : ""}${Math.round((brief.built_up / brief.floors / plotArea) * 100)}% of the plot covered. The setbacks allow up to ${areaText(fits, unit)}${brief.floors === 1 ? "" : ` with ${brief.floors} floors`}.`}
             </p>
           )}
         </div>
@@ -267,7 +330,7 @@ export function BriefForm({
             <Combobox
               id={`${id}-state`}
               value={brief.state_code || null}
-              onChange={(v) => set({ state_code: v, city: "", setbacks: null })}
+              onChange={(v) => set({ state_code: v, city: "" })}
               items={states.map((s) => ({ value: s.code, label: s.name }))}
               placeholder="Choose"
               searchPlaceholder="Search states…"
@@ -277,7 +340,7 @@ export function BriefForm({
             <Combobox
               id={`${id}-city`}
               value={brief.city || null}
-              onChange={(v) => set({ city: v, setbacks: null })}
+              onChange={(v) => set({ city: v })}
               items={cities.map((c) => ({ value: c.name, label: c.name, hint: c.district }))}
               placeholder="Choose"
               searchPlaceholder="Search cities…"
@@ -285,43 +348,6 @@ export function BriefForm({
               disabled={!brief.state_code}
             />
           </Field>
-        </div>
-
-        <div className="rounded-xl border bg-muted/40">
-          <button type="button" onClick={() => setOpenSpace(!openSpace)} aria-expanded={openSpace} className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            <span className="min-w-0">
-              <span className="block text-[13px] font-medium">Setbacks {brief.setbacks && <span className="font-normal text-muted-foreground">· your own</span>}</span>
-              <span className="tabular block text-xs text-muted-foreground">
-                {setbacks ? SIDES.map((s) => `${s} ${short(setbacks[s], unit)}`).join(" · ") + ` ${unit}` : "Looking up the usual open space…"}
-              </span>
-            </span>
-            <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition", openSpace && "rotate-180")} />
-          </button>
-          {openSpace && setbacks && (
-            <div className="space-y-3 border-t px-3 py-3">
-              <div className="grid grid-cols-2 gap-2">
-                {SIDES.map((s) => (
-                  <Field key={s} label={<span className="capitalize">{s} <span className="font-normal text-muted-foreground">({DIR_WORD[sideDir(brief.facing, s)].toLowerCase()})</span></span>}>
-                    <Figure label={`Open space, ${s}`} unit={unit} value={toUnit(setbacks[s], unit)} onChange={(v) => set({ setbacks: { ...setbacks, [s]: fromUnit(v, unit) } })} />
-                  </Field>
-                ))}
-              </div>
-              {usual && (
-                <p className="text-xs text-muted-foreground">
-                  Filled in for {usual.place}: {usual.source}.{" "}
-                  <a href={usual.link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 font-medium text-foreground underline underline-offset-2">
-                    Source <ExternalLink className="size-3" />
-                  </a>{" "}
-                  Rules change; please confirm with the local building office.
-                </p>
-              )}
-              {brief.setbacks && (
-                <button type="button" onClick={() => set({ setbacks: null })} className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground underline-offset-2 hover:underline">
-                  <RotateCcw className="size-3.5" /> Back to the usual figures
-                </button>
-              )}
-            </div>
-          )}
         </div>
       </Step>
 

@@ -1,7 +1,7 @@
 // The Plan maker: what the client is asked, what comes back, and small helpers.
 import type { FloorPlan, ProjectIntake, Room } from "./types";
 import { DIRS, type Dir } from "./compass";
-import { formatIndian, m2ToSqft } from "./format";
+import { formatIndian, m2ToSqft, sqftToM2 } from "./format";
 import { polygonArea } from "./geometry";
 import { normalizeIntake } from "./intake";
 
@@ -133,10 +133,14 @@ export const PLOTS: [number, number][] = [[20, 30], [20, 40], [30, 40], [30, 50]
 
 /** Sides for a plot of which only the area is known: a usual size, else 3 : 4. */
 export function sidesForArea(sqft: number): [number, number] {
-  const usual = PLOTS.find(([w, d]) => Math.abs(w * d - sqft) / sqft < 0.02);
+  const usual = PLOTS.find(([w, d]) => Math.abs(w * d - sqft) < 0.5);
   if (usual) return usual;
+  // 10,000 sq ft is 100 × 100 to everyone
+  const side = Math.round(Math.sqrt(sqft));
+  if (side >= 50 && side % 10 === 0 && Math.abs(side * side - sqft) < 0.5) return [side, side];
   const w = Math.max(15, Math.round(Math.sqrt(sqft * 0.75)));
-  return [w, Math.round((sqft / w) * 10) / 10];
+  // not rounded: the area must stay the one typed in
+  return [w, sqft / w];
 }
 
 // ---------------------------------------------------------------- the form
@@ -189,6 +193,9 @@ function coverFor(sqft: number): number {
   return x + ((y - x) * (sqft - a)) / (b - a);
 }
 
+/** What the rooms of one family fill without becoming halls, by floors (sq ft). */
+const FILLS = [4000, 6800, 6900, 7300];
+
 export interface HomeSize {
   label: string;
   /** All floors, m². */
@@ -200,8 +207,9 @@ export function homeSizes(b: Brief, s: Setbacks): { most: number; sizes: HomeSiz
   const plot = b.plot_width * b.plot_depth;
   // whole steps of 50 sq ft
   const step = (m2: number) => Math.max(50, Math.floor(m2ToSqft(m2 * b.floors) / 50) * 50) / m2ToSqft(1);
-  const usual = Math.min(ground * 0.95, plot * coverFor(m2ToSqft(plot)));
-  const large = Math.min(ground * 0.97, usual * 1.35);
+  const fills = sqftToM2(b.home_per_floor ? 3400 : FILLS[Math.min(b.floors, 4) - 1] / b.floors);
+  const usual = Math.min(ground * 0.95, plot * coverFor(m2ToSqft(plot)), fills * 0.88);
+  const large = Math.min(ground * 0.97, usual * 1.35, fills);
   const sizes = [{ label: "Compact", area: step(usual * 0.7) }, { label: "Comfortable", area: step(usual) }];
   if (large > usual * 1.08) sizes.push({ label: "Large", area: step(large) });
   return { most: ground * b.floors, sizes };

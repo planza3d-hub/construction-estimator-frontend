@@ -21,7 +21,7 @@ import { BriefForm } from "@/components/planner/brief-form";
 import { OptionCard, OptionDetail } from "@/components/planner/option-detail";
 import { SiteSketch } from "@/components/planner/plan-drawing";
 import {
-  areaText, briefProblem, fillBrief, ownIn, type Auto, briefText, DEFAULT_BRIEF, intakeFor, keepBrief, loadBrief, plotText, roomChange, wishText, withWish,
+  areaText, briefProblem, fillBrief, groundFor, ownIn, type Auto, briefText, DEFAULT_BRIEF, intakeFor, keepBrief, loadBrief, plotText, roomChange, wishText, withWish,
   type Advice, type Brief, type Choice, type Saved, type Suggestion, type Unit, type WishRoom,
 } from "@/lib/planner";
 
@@ -76,9 +76,10 @@ export default function PlanMaker() {
   React.useEffect(() => void (kept = { rounds, at }), [rounds, at]);
 
   const place = { state_code: typed.state_code, city: typed.city, plot_width: typed.plot_width, plot_depth: typed.plot_depth, floors: typed.floors, facing: typed.facing };
-  const problem = briefProblem({ ...typed, built_up: null });
-  const rules = useQuery({ queryKey: qk.planner.rules(place), queryFn: () => api.planner.rules(place), enabled: !problem, staleTime: Infinity, placeholderData: keepPreviousData });
+  const badPlot = briefProblem({ ...typed, built_up: null });
+  const rules = useQuery({ queryKey: qk.planner.rules(place), queryFn: () => api.planner.rules(place), enabled: !badPlot, staleTime: Infinity, placeholderData: keepPreviousData });
   const ruled = typed.setbacks ?? rules.data?.setbacks;
+  const problem = badPlot ?? (ruled && groundFor(typed, ruled) <= 0 ? "The setbacks leave no room for a house. Make them smaller." : null);
   const brief = React.useMemo(() => fillBrief(typed, own, ruled), [typed, own, ruled]);
   const take = (b: Brief, by: Auto[]) => {
     setTyped(b);
@@ -176,6 +177,7 @@ export default function PlanMaker() {
                 <div className="pointer-events-none absolute left-4 top-4 rounded-xl bg-[#14181c] px-4 py-3 text-white shadow-lg">
                   <p className="text-sm font-semibold">{DIR_WORD[brief.facing]}-facing site</p>
                   <p className="tabular text-xs text-white/75">{plotText(brief.plot_width, brief.plot_depth, unit)} · {areaText(brief.plot_width * brief.plot_depth, unit)}</p>
+                  {ruled && <p className="tabular mt-1 text-xs font-semibold text-[#ffd666]">{areaText(groundFor(brief, ruled), unit)} left to build on</p>}
                 </div>
               )}
             </div>
