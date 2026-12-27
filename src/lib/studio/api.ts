@@ -9,16 +9,19 @@ const post = <T>(p: string, body: unknown, signal?: AbortSignal) => request<T>(u
 export interface RawScene {
   photo: number; focus_x: number; focus_y: number; picture_prompt: string; kicker: string; headline: string; sub: string; points: string[];
   badge_big: string; badge_small: string; button: string; voice: string; movement: Move; seconds: number; meaning: string; drawings: Drawing[];
+  more: string[]; layers: string[];
 }
-export interface RawVersion { name: string; look: Look; tone: Tone; music: Music; style: Style; scenes: RawScene[] }
-export interface RawPlan { title: string; versions: RawVersion[]; caption: string; caption_meaning: string; hashtags: string[]; alt_text: string; missing: string[] }
-export interface RawChange { version: RawVersion; caption: string; caption_meaning: string; hashtags: string[]; changes: string[]; not_possible: string[] }
+export interface RawVersion { name: string; idea: string; look: Look; tone: Tone; music: Music; style: Style; scenes: RawScene[] }
+export interface RawPlan { brief: { purpose: string; occasion: string; effect: string; must: string[]; sender: string; summary: string }; title: string; versions: RawVersion[]; caption: string; caption_meaning: string; hashtags: string[]; alt_text: string; missing: string[] }
+export interface RawChange { version: RawVersion; caption: string; caption_meaning: string; hashtags: string[]; changes: string[]; not_possible: string[]; hidden: string[] }
+/** `thoughts`: the picture as Claude sees it, or what it criticised. */
+export interface RawArt { thoughts: string; scenes: { layers: string[]; transition: string }[] }
 export interface Review { ready: boolean; problems: { what: string; fix: string }[] }
 export interface Idea { title: string; why: string; kind: "image" | "carousel" | "video"; wish: string }
 export interface Ask {
   kind: string; format: string; language: string; wish: string;
-  photos?: { media?: string; about?: string }[];
-  now?: RawChange; scene?: number; pages?: string[]; words?: string;
+  photos?: { media?: string; about?: string; jpeg?: string }[];
+  now?: RawChange; scene?: number; pages?: string[]; words?: string; faults?: string; only?: number[];
 }
 
 export const studio = {
@@ -43,6 +46,8 @@ export const studio = {
   deletePiece: (id: string) => request<void>(u(`pieces/${id}`), { method: "DELETE" }),
 
   plan: (a: Ask, signal?: AbortSignal) => post<RawPlan>("plan", a, signal),
+  /** The free design; with `pages` Claude looks at them and improves it. */
+  compose: (a: Ask, signal?: AbortSignal) => post<RawArt>("compose", a, signal),
   change: (a: Ask, signal?: AbortSignal) => post<RawChange>("change", a, signal),
   translate: (a: Ask, signal?: AbortSignal) => post<RawChange>("translate", a, signal),
   ideas: (a: Ask) => post<{ ideas: Idea[] }>("ideas", a),

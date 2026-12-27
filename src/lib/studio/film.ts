@@ -1,5 +1,6 @@
 // From a design to files: pictures and videos. All of it happens in the
 // browser of the user, so making a video costs nothing and loads no server.
+import { change } from "./art";
 import { type Assets, drawScene } from "./draw";
 import { FRAME, mp4, type Sample } from "./mp4";
 import { RATE, type Voice, mix } from "./sound";
@@ -31,11 +32,7 @@ export function drawFrame(ctx: CanvasRenderingContext2D, d: Design, assets: Asse
     const s = spare.getContext("2d")!;
     s.setTransform(ctx.getTransform());
     scene(s, i, t);
-    ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.globalAlpha = t / CROSS;
-    ctx.drawImage(spare, 0, 0);
-    ctx.restore();
+    change(ctx, spare, d.plain ? "fade" : (d.scenes[i].transition ?? "fade"), t / CROSS);
   } else scene(ctx, i, t);
   return i;
 }

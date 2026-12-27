@@ -1,5 +1,6 @@
 // Draws a design on a canvas. The same code makes the preview, the finished
 // picture and every frame of a video, so what is shown is what is posted.
+import { type ArtView, type Report, drawArt } from "./art";
 import { family } from "./fonts";
 import { type Brand, type Design, type Drawing, type Format, PLAIN, type PhotoRef, type Scene, SIZE, type Style, type Tone } from "./types";
 
@@ -263,7 +264,7 @@ function put(p: Pen, r: { rows: Row[]; h: number }, box: Box, align: Align, stic
 
 // ── photos ──
 
-const natural = (d: Drawable): [number, number] => ("videoWidth" in d ? [d.videoWidth, d.videoHeight] : "naturalWidth" in d ? [d.naturalWidth, d.naturalHeight] : [d.width, d.height]);
+export const natural = (d: Drawable): [number, number] => ("videoWidth" in d ? [d.videoWidth, d.videoHeight] : "naturalWidth" in d ? [d.naturalWidth, d.naturalHeight] : [d.width, d.height]);
 
 /** Fills the box. `see` is the part of it that no words cover: the subject goes there. */
 function cover(ctx: Ctx, d: Drawable, box: Box, s: Scene, see: Box, along: number) {
@@ -320,9 +321,14 @@ export interface View {
 }
 
 const AI_MARK = { image: "AI-generated image", voice: "AI-generated voice", both: "AI-generated image and voice" };
+/** The free design for the present shape, unless a ready-made layout was chosen. */
+export const freeOf = (d: Design, s: Scene) => (d.plain ? undefined : s.art?.[d.format]);
+/** A sender named in the wish has no logo or numbers that we know. */
+export const senderOf = (d: Design, b: Brand): Brand => (d.sender ? { ...b, company: d.sender, phone: "", website: "", rera: "", logo: null } : b);
 /** Pictures, films and voices made by an AI say so; India's IT rules ask for a visible label. */
 export function aiMark(d: Design, s: Scene): string | null {
-  const image = s.clip ? s.clip.ai : !!s.photo && "media" in s.photo && !!s.photo.ai;
+  const made = (p: PhotoRef | null) => !!p && "media" in p && !!p.ai, free = freeOf(d, s);
+  const image = s.clip ? s.clip.ai : free ? free.some((l) => (l.type === "photo" && made(l.photo ?? s.photo)) || (l.type === "text" && l.material === "photo" && made(s.photo))) : made(s.photo);
   const voice = d.kind === "video" && d.scenes.some((x) => !!x.spoken);
   return image && voice ? AI_MARK.both : image ? AI_MARK.image : voice ? AI_MARK.voice : null;
 }
@@ -337,8 +343,8 @@ function safe(f: Format): Box {
 }
 
 /** Draws one scene in the units of `SIZE`. False when the words are too long for the look. */
-export function drawScene(ctx: Ctx, v: View): boolean {
-  const { design: d, index, assets, brand } = v;
+export function drawScene(ctx: Ctx, v: View, report?: Report): boolean {
+  const { design: d, index } = v, brand = senderOf(d, v.brand), assets = d.sender ? { ...v.assets, logo: null } : v.assets;
   const s = d.scenes[index];
   if (!s) return true;
   const [W, H] = SIZE[d.format];
@@ -439,7 +445,9 @@ export function drawScene(ctx: Ctx, v: View): boolean {
     return r;
   };
 
-  switch (d.look) {
+  const free = freeOf(d, s);
+  if (free) ok = drawArt(ctx as CanvasRenderingContext2D, { design: d, index, layers: free, assets, brand, t: v.t, of: v.of } satisfies ArtView, report);
+  else switch (d.look) {
     case "horizon": {
       const t = night(t0);
       const all: Box = { x: 0, y: 0, w: W, h: H };
@@ -792,7 +800,7 @@ function rosette(ctx: Ctx, x: number, y: number, r: number, color: string) {
 }
 
 /** Marigolds on strings with mango leaves between them. */
-function garland(ctx: Ctx, W: number, y: number, sag: number, t: number) {
+export function garland(ctx: Ctx, W: number, y: number, sag: number, t: number) {
   const n = W > 1100 ? 6 : 5, step = W / n, r = sag * 0.19;
   const flower = (x: number, cy: number, q: number, c: [string, string]) => {
     ctx.fillStyle = c[0];

@@ -10,9 +10,10 @@ import { formatRelative } from "@/lib/format";
 import { useAct } from "@/lib/marketing/hooks";
 import { fromLocalInput, languageOptions, toLocalInput } from "@/lib/marketing/words";
 import { sk, studio, useMedia, usePieces, usePosts, useTargets } from "@/lib/studio/api";
-import { base64, useBrand } from "@/lib/studio/assets";
-import { STOCK, fromPlan, listed, newId, refOf } from "@/lib/studio/design";
-import { CHANNEL, FORMATS, type Format, KIND, type Kind, type PhotoRef, type PieceRow, type Post, SIZE } from "@/lib/studio/types";
+import { base64, useAssets, useBrand } from "@/lib/studio/assets";
+import { type Progress, create } from "@/lib/studio/artist";
+import { STOCK, newId, refOf } from "@/lib/studio/design";
+import { type Brand, CHANNEL, type Design, FORMATS, type Format, KIND, type Kind, type PhotoRef, type PieceRow, type Post, SIZE } from "@/lib/studio/types";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -29,6 +30,7 @@ import { EmptyState, ErrorState } from "@/components/ui/states";
 import { BrandDialog } from "./brand";
 import { Facebook, Instagram, Youtube } from "./icons";
 import { PhotoDialog, Thumb, useBlobUrl } from "./photos";
+import { Stage } from "./stage";
 
 export const KIND_ICON = { image: ImageIcon, carousel: GalleryHorizontalEnd, video: Clapperboard };
 export const CHANNEL_ICON = { instagram: Instagram, facebook: Facebook, youtube: Youtube };
@@ -48,7 +50,7 @@ export function StudioHome() {
   const b = useBrand();
   return (
     <div className="space-y-6">
-      {can && (b.loaded ? <WishBox language={b.language} onBrand={() => setBrand(true)} noLogo={!b.brand.logo} /> : <Skeleton className="h-96 rounded-xl" />)}
+      {can && (b.loaded ? <WishBox brand={b.brand} language={b.language} onBrand={() => setBrand(true)} noLogo={!b.brand.logo} /> : <Skeleton className="h-96 rounded-xl" />)}
       <Posts can={can} />
       <Pieces can={can} />
       {brand && <BrandDialog onClose={() => setBrand(false)} />}
@@ -56,7 +58,7 @@ export function StudioHome() {
   );
 }
 
-function WishBox({ language: usual, onBrand, noLogo }: { language: string; onBrand: () => void; noLogo: boolean }) {
+function WishBox({ brand, language: usual, onBrand, noLogo }: { brand: Brand; language: string; onBrand: () => void; noLogo: boolean }) {
   const router = useRouter(), q = useQueryClient();
   const old = React.useMemo(() => { try { return JSON.parse(sessionStorage.getItem(DRAFT) ?? "{}") as { wish?: string; kind?: Kind; format?: Format; language?: string }; } catch { return {}; } }, []);
   const [wish, setWish] = React.useState(old.wish ?? "");
@@ -68,7 +70,8 @@ function WishBox({ language: usual, onBrand, noLogo }: { language: string; onBra
   const [ideas, setIdeas] = React.useState(false);
   const own = useMedia().data?.filter((m) => m.kind === "image" && m.status === "ready") ?? [];
   const writer = useTargets().data?.writer;
-  const stop = React.useRef<AbortController | null>(null);
+  const stop = React.useRef<AbortController | null>(null), enough = React.useRef<Design | null>(null);
+  const [progress, setProgress] = React.useState<Progress | null>(null);
   const box = React.useRef<HTMLTextAreaElement>(null);
   React.useEffect(() => { try { sessionStorage.setItem(DRAFT, JSON.stringify({ wish, kind, format, language })); } catch { /* full */ } }, [wish, kind, format, language]);
   React.useEffect(() => () => stop.current?.abort(), []);
@@ -77,8 +80,9 @@ function WishBox({ language: usual, onBrand, noLogo }: { language: string; onBra
     mutationFn: async () => {
       stop.current = new AbortController();
       const list = photos.length ? photos : [...own.slice(0, 12).map(refOf), ...STOCK.map((p) => ({ stock: p.name }))].slice(0, 24);
-      const p = await studio.plan({ kind, format, language, wish, photos: listed(list) }, stop.current.signal);
-      const d = fromPlan(p, { kind, format, language, wish, photos: list, speaker: "priya" });
+      enough.current = null;
+      setProgress(null);
+      const d = await create({ kind, format, language, wish, photos: list, brand }, setProgress, stop.current.signal).catch((e) => { if (enough.current) return enough.current; throw e; });
       await studio.save(d, "");
       return d;
     },
@@ -93,7 +97,7 @@ function WishBox({ language: usual, onBrand, noLogo }: { language: string; onBra
   const pickKind = (k: Kind) => { setKind(k); setFormat(k === "video" ? "story" : format === "story" || format === "wide" ? "portrait" : format); };
   const take = (w: { kind: Kind; wish: string; language?: string }) => { pickKind(w.kind); setWish(w.wish); if (w.language) setLanguage(w.language); box.current?.focus(); };
 
-  if (make.isPending) return <Working kind={kind} format={format} language={language} wish={wish} onStop={() => { stop.current?.abort(); make.reset(); }} />;
+  if (make.isPending) return <Working kind={kind} format={format} wish={wish} brand={brand} progress={progress} onEnough={() => { enough.current = progress!.design; stop.current?.abort(); }} onStop={() => { stop.current?.abort(); make.reset(); }} />;
   return (
     <Card className="overflow-hidden">
       <form className="p-5 sm:p-7" onSubmit={(e) => { e.preventDefault(); if (wish.trim().length > 2) make.mutate(); }}>
@@ -140,25 +144,51 @@ function WishBox({ language: usual, onBrand, noLogo }: { language: string; onBra
   );
 }
 
-const STEPS: [number, string][] = [[0, "Reading your wish and looking at the photos"], [9, "Writing the words"], [22, "Choosing photos, colours and layout"], [40, "Checking every word once more"], [75, "Almost there, this one takes a little longer"]];
-function Working({ kind, format, language, wish, onStop }: { kind: Kind; format: Format; language: string; wish: string; onStop: () => void }) {
+const WAIT: [number, string][] = [[0, "Reading your wish"], [8, "Looking for the strongest ideas"], [20, "Writing the words"]];
+function Working({ kind, format, wish, brand, progress, onEnough, onStop }: { kind: Kind; format: Format; wish: string; brand: Brand; progress: Progress | null; onEnough: () => void; onStop: () => void }) {
   const [s, setS] = React.useState(0);
   React.useEffect(() => { const t = window.setInterval(() => setS((x) => x + 1), 1000); return () => window.clearInterval(t); }, []);
-  const [w, h] = SIZE[format];
+  const d = progress?.design, state = progress?.state ?? [], drawn = state.length > 0 && state.every((x) => x !== "start");
+  const step = !d ? 0 : !drawn ? 1 : 2;
   return (
-    <Card className="p-5 sm:p-7" role="status">
-      <div className="flex flex-wrap items-center gap-8">
-        <div className="flex gap-3" aria-hidden>
-          {Array.from({ length: kind === "image" ? 3 : 4 }, (_, i) => <div key={i} className="relative w-20 overflow-hidden rounded-lg bg-muted sm:w-28" style={{ aspectRatio: `${w} / ${h}` }}><div className="absolute inset-0 animate-pulse bg-gradient-to-br from-primary/25 to-transparent" style={{ animationDelay: `${i * 250}ms` }} /><div className="absolute inset-x-3 bottom-4 space-y-1.5"><div className="h-2 rounded bg-foreground/15" /><div className="h-2 w-2/3 rounded bg-foreground/15" /></div></div>)}
+    <Card className="p-5 sm:p-7">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0 max-w-2xl flex-1 basis-72" role="status">
+          <p className="text-xl font-semibold tracking-tight">{step === 0 ? WAIT.findLast((x) => s >= x[0])![1] : step === 1 ? "Designing" : "Looking at the result and improving it"}</p>
+          <p className="mt-1 text-sm text-muted-foreground">{d?.understood ? <>Understood: {d.understood}</> : <span className="line-clamp-2">{wish}</span>}</p>
         </div>
-        <div className="min-w-0 max-w-md flex-1 basis-64 space-y-2">
-          <p className="text-lg font-semibold tracking-tight">{STEPS.findLast((x) => s >= x[0])![1]}</p>
-          <p className="line-clamp-2 text-sm text-muted-foreground">{KIND[kind]} in {language}: {wish}</p>
-          <Button variant="outline" size="sm" className="mt-2" onClick={onStop}>Stop</Button>
-        </div>
+        <div className="flex items-center gap-2">{drawn && <Button size="sm" onClick={onEnough}>Open it now</Button>}<Button variant="outline" size="sm" onClick={onStop}>Stop</Button></div>
       </div>
+      <Sketches kind={kind} format={format} brand={brand} d={d ?? null} state={state} />
+      <div className="mt-5 flex items-center gap-3 text-xs text-muted-foreground"><Steps at={step} /><span className="tabular ml-auto">{Math.floor(s / 60)}:{String(s % 60).padStart(2, "0")}</span></div>
+      <p className="mt-2 text-xs text-muted-foreground">A good design takes two to five minutes. Keep this page open.</p>
     </Card>
   );
+}
+const Steps = ({ at }: { at: number }) => (
+  <ol className="flex flex-wrap gap-x-4 gap-y-1">{["Idea and words", "Design", "Finish"].map((l, i) => <li key={l} aria-current={i === at ? "step" : undefined} className={cn("flex items-center gap-1.5", i === at && "font-medium text-foreground")}><span className={cn("size-2 rounded-full", i < at ? "bg-success" : i === at ? "animate-pulse bg-brand" : "bg-border")} />{l}</li>)}</ol>
+);
+/** The suggestions as they come into being. */
+function Sketches({ kind, format, brand, d, state }: { kind: Kind; format: Format; brand: Brand; d: Design | null; state: Progress["state"] }) {
+  const [w, h] = SIZE[format], pages = kind === "image" ? 3 : (d?.scenes.length ?? 5);
+  const cell = (i: number) => (kind === "image" ? state[i] : state[0]) ?? "start";
+  return (
+    <div className={cn("mt-6 grid gap-4", kind !== "image" ? "grid-cols-3 sm:grid-cols-4 lg:grid-cols-6" : format === "wide" ? "sm:grid-cols-3" : "max-w-3xl grid-cols-3")}>
+      {Array.from({ length: pages }, (_, i) => (
+        <div key={i}>
+          <div className="relative overflow-hidden rounded-xl bg-muted shadow-sm" style={{ aspectRatio: `${w} / ${h}` }}>
+            {d && (cell(i) !== "start" || (kind !== "image" && d.scenes[i]?.art?.[format])) ? <Sketch d={d} i={i} kind={kind} brand={brand} /> : <div className="absolute inset-0 animate-pulse bg-gradient-to-br from-primary/20 to-transparent" style={{ animationDelay: `${i * 250}ms` }} />}
+          </div>
+          {kind === "image" && <p className="mt-1.5 truncate text-xs text-muted-foreground">{d ? (i ? d.others[i - 1]?.name : d.name) : `Idea ${i + 1}`}</p>}
+        </div>
+      ))}
+    </div>
+  );
+}
+function Sketch({ d, i, kind, brand }: { d: Design; i: number; kind: Kind; brand: Brand }) {
+  const v = React.useMemo<Design>(() => (kind === "image" ? { ...d, ...(i ? d.others[i - 1] : {}), others: [] } : d), [d, i, kind]);
+  const { assets, ready } = useAssets(v, brand.logo);
+  return ready ? <div className="animate-in fade-in duration-500"><Stage design={v} index={kind === "image" ? 0 : i} assets={assets} brand={brand} px={360} /></div> : null;
 }
 
 function Ideas({ wish, language, onClose, onTake }: { wish: string; language: string; onClose: () => void; onTake: (i: { kind: Kind; wish: string }) => void }) {

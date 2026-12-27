@@ -3,13 +3,15 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowLeft, ArrowUp, ChevronDown, CircleCheck, Copy, Download, Languages, LoaderCircle, Plus, Redo2, Send, Share2, ShieldCheck, Sparkles, Trash2, Undo2 } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, ChevronDown, CircleCheck, Copy, Download, Languages, LoaderCircle, Move, Play, Plus, Redo2, Send, Share2, ShieldCheck, Sparkles, Trash2, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { errorMessage } from "@/lib/api";
 import { may, useAuth } from "@/lib/auth";
 import { LANGUAGES } from "@/lib/marketing/words";
 import { type RawChange, type Review, sk, studio, useMedia, useTargets } from "@/lib/studio/api";
 import { base64, fileName, loadAll, saveFile, useAssets, useBrand, zip } from "@/lib/studio/assets";
+import { artShape, faults, hasArt, mend, place, redesign, reshape } from "@/lib/studio/artist";
+import { freeOf } from "@/lib/studio/draw";
 import { applyChange, captionText, findings, listed, newId, refOf, sceneWords, toRaw } from "@/lib/studio/design";
 import { film, still, timing } from "@/lib/studio/film";
 import { type Design, type Drawing, FORMATS, KIND, type PhotoRef, SIZE } from "@/lib/studio/types";
@@ -27,6 +29,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/states";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip } from "@/components/ui/tooltip";
+import { Handles } from "./arrange";
 import { LookPanel, PhotoPanel, PostPanel, type SetDesign, SoundPanel, TextPanel, Versions, setDrawing } from "./panels";
 import { PostDialog } from "./post";
 import { Player, Stage, loadSounds, useSounds, useTooLong } from "./stage";
@@ -67,7 +70,10 @@ function Editor({ start }: { start: Design }) {
   const [wish, setWish] = React.useState("");
   const [told, setTold] = React.useState<Pick<RawChange, "changes" | "not_possible"> | null>(null);
   const [check, setCheck] = React.useState(false), [post, setPost] = React.useState(false), [out, setOut] = React.useState<Out | null>(null);
-  const [tab, setTab] = React.useState("text");
+  const [tab, setTab] = React.useState("text"), [arrange, setArrange] = React.useState(false);
+  const [picked, setPicked] = React.useState<{ scene: string; i: number } | null>(null), free = !!freeOf(d, d.scenes[index]);
+  const chosen = picked?.scene === d.scenes[index].id && picked.i < (freeOf(d, d.scenes[index])?.length ?? 0) ? picked.i : null;
+  const choose = (i: number | null) => { setPicked(i === null ? null : { scene: d.scenes[index].id, i }); if (i !== null && tab !== "look") setTab("look"); };
 
   // ── saving by itself ──
   const saved = React.useRef(start), latest = React.useRef({ d, assets, brand, ready }), busy = React.useRef<Promise<void> | null>(null);
@@ -135,10 +141,12 @@ function Editor({ start }: { start: Design }) {
   const change = useMutation({
     mutationFn: async (text: string) => {
       const { now, photos } = toRaw(d, more());
-      return { r: await studio.change({ kind: d.kind, format: d.format, language: d.language, wish: text, photos: listed(photos), now, scene: d.kind === "image" ? undefined : index, pages: ready ? [await still(d, index, assets, brand, { scale: 0.6, quality: 0.8 }).then(base64)] : undefined }), photos, text };
+      const before = (await faults(d, brand)).length;
+      const r = await studio.change({ kind: d.kind, format: d.format, language: d.language, wish: text, photos: listed(photos), now, scene: d.kind === "image" ? undefined : index, pages: ready ? [await still(d, index, assets, brand, { scale: 0.6, quality: 0.8 }).then(base64)] : undefined });
+      return { r, next: await mend(applyChange(d, r, photos, text), brand, before) };
     },
-    onSuccess: ({ r, photos, text }) => {
-      set((o) => applyChange(o, r, photos, text));
+    onSuccess: ({ r, next }) => {
+      set((o) => ({ ...next, title: o.title }));
       setTold({ changes: r.changes, not_possible: r.not_possible });
       setWish("");
     },
@@ -148,21 +156,35 @@ function Editor({ start }: { start: Design }) {
     mutationFn: async (language: string) => {
       const { now, photos } = toRaw(d, []);
       const r = await studio.translate({ kind: d.kind, format: d.format, language, wish: "", now });
-      const x: Design = { ...applyChange(d, r, photos, "", language), id: newId(), title: `${d.title.replace(/ \([A-Z][a-z]+\)$/, "")} (${language})`.slice(0, 80), others: [] };
+      let x: Design = { ...applyChange(d, r, photos, "", language), id: newId(), title: `${d.title.replace(/ \([A-Z][a-z]+\)$/, "")} (${language})`.slice(0, 80), others: [] };
       x.scenes = x.scenes.map((y) => ({ ...y, id: newId(), spoken: null, making: null }));
+      x = await mend(x, brand, 0);
       await studio.save(x, "");
       return x;
     },
     onSuccess: (x) => { q.setQueryData([...sk.pieces, x.id], x); toast.success(`Here it is in ${x.language}. The first one stays as it was.`); router.push(`/marketing/create?design=${x.id}`); },
     onError: (e) => toast.error(errorMessage(e)),
   });
-  const working = change.isPending || translate.isPending;
+  const art = useMutation({
+    mutationFn: (a: { label: string; run: () => Promise<Design> }) => a.run(),
+    onSuccess: (x) => { set((o) => ({ ...x, title: o.title })); setPicked(null); },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const reform = (f: Design["format"]) => { if (hasArt(d, f) || d.plain || !artShape(d, f)) set((o) => ({ ...o, format: f })); else art.mutate({ label: "Arranging it for the new shape", run: () => reshape(d, f, brand) }); };
+  const anew = () => art.mutate({ label: "Designing it anew. This takes two to three minutes", run: () => redesign(d, brand, more().slice(0, 12)) });
+  const missing = () => art.mutate({ label: "Finding a place for it", run: () => place(d, brand) });
+  /** Another suggestion may exist only in the shape it was made for. */
+  const swap: SetDesign = (f, merge) => { const x = f(d), from = artShape(x, x.format); if (!x.plain && from && from !== x.format) art.mutate({ label: "Arranging it for this shape", run: () => reshape(x, x.format, brand) }); else set(f, merge); };
+  const working = change.isPending || translate.isPending || art.isPending;
 
   // ── files ──
   const share = typeof navigator !== "undefined" && !!navigator.canShare?.({ files: [new File([""], "a.jpg", { type: "image/jpeg" })] }) && matchMedia("(pointer: coarse)").matches;
   const stills = async (formats: Design["format"][]) => {
-    const a = await loadAll(d, brand.logo), files: { name: string; blob: Blob }[] = [], name = fileName(d.title);
-    for (const f of formats) for (const i of d.scenes.keys()) files.push({ name: `${name}${formats.length > 1 ? ` ${FORMATS.find((x) => x.value === f)!.label.replace(/[:]/g, "x")}` : ""}${d.scenes.length > 1 ? ` ${i + 1}` : ""}.jpg`, blob: await still({ ...d, format: f }, i, a, brand, { scale: 2, quality: 0.94 }) });
+    // shapes that do not exist yet are arranged first and stay with the design
+    const made = await Promise.all(formats.map((f) => reshape(d, f, brand))), files: { name: string; blob: Blob }[] = [], name = fileName(d.title);
+    if (formats.some((f) => !hasArt(d, f)) && made.some((x) => hasArt(x, x.format))) set((o) => ({ ...o, scenes: o.scenes.map((s) => ({ ...s, art: Object.assign({}, s.art, ...made.map((x) => { const y = x.scenes.find((z) => z.id === s.id)?.art?.[x.format]; return y ? { [x.format]: y } : {}; })) })) }));
+    const x = made.reduce((o, m) => ({ ...o, scenes: o.scenes.map((s, i) => ({ ...s, art: { ...s.art, ...m.scenes[i].art } })) }), d), a = await loadAll(x, brand.logo);
+    for (const f of formats) for (const i of d.scenes.keys()) files.push({ name: `${name}${formats.length > 1 ? ` ${FORMATS.find((x) => x.value === f)!.label.replace(/[:]/g, "x")}` : ""}${d.scenes.length > 1 ? ` ${i + 1}` : ""}.jpg`, blob: await still({ ...x, format: f }, i, a, brand, { scale: 2, quality: 0.94 }) });
     return files;
   };
   const give = async (files: { name: string; blob: Blob }[], sharing: boolean) => {
@@ -177,6 +199,7 @@ function Editor({ start }: { start: Design }) {
   const move = (by: -1 | 1) => { const to = index + by; set((o) => { const l = [...o.scenes]; [l[index], l[to]] = [l[to], l[index]]; return { ...o, scenes: l }; }); setAt(to); };
   const list = findings(d, brand, facts, tooLong), stops = list.filter((x) => x.level === "stop").length;
   const page = d.kind === "video" ? "scene" : "page", panel = { d, set, index, brand, assets };
+  const byHand = free && can && !working && (d.kind !== "video" || arrange);
   const width = d.format === "wide" ? "max-w-[640px]" : d.format === "story" ? "max-w-[330px]" : d.format === "portrait" ? "max-w-[400px]" : "max-w-[460px]";
 
   return (
@@ -213,11 +236,13 @@ function Editor({ start }: { start: Design }) {
           <div className="relative rounded-2xl border bg-muted/50 p-4 sm:p-6">
             <div className={cn("relative mx-auto shadow-xl shadow-black/10 transition-[max-width] duration-300", width)}>
               {!ready ? <Skeleton style={{ aspectRatio: d.format === "wide" ? "1200/630" : d.format === "square" ? "1" : d.format === "story" ? "9/16" : "4/5" }} />
-                : d.kind === "video" ? <Player {...{ design: d, assets, brand, sounds, index }} onIndex={setAt} px={d.format === "wide" ? 640 : 460} />
+                : d.kind === "video" && !(arrange && free) ? <Player {...{ design: d, assets, brand, sounds, index }} onIndex={setAt} px={d.format === "wide" ? 640 : 460} />
                 : <Stage design={d} index={index} assets={assets} brand={brand} px={640} className="rounded-lg" />}
-              {ready && can && !working && d.kind !== "video" && d.scenes[index].drawings?.map((o, i) => <Handle key={i} o={o} format={d.format} onMove={(x, y) => set(setDrawing(index, i, { x, y }), `move-${i}`)} />)}
+              {ready && byHand && <Handles d={d} index={index} assets={assets} brand={brand} set={set} chosen={chosen} onChoose={choose} />}
+              {ready && can && !working && !free && d.kind !== "video" && d.scenes[index].drawings?.map((o, i) => <Handle key={i} o={o} format={d.format} onMove={(x, y) => set(setDrawing(index, i, { x, y }), `move-${i}`)} />)}
             </div>
-            {working && <div className="absolute inset-0 flex items-center justify-center rounded-2xl bg-background/65 backdrop-blur-[2px]" role="status"><span className="flex items-center gap-2 rounded-full bg-card px-4 py-2 text-sm font-medium shadow-lg"><LoaderCircle className="size-4 animate-spin" /> {translate.isPending ? "Writing it anew in the other language" : "Changing your design"}</span></div>}
+            {working && <div className="absolute inset-0 flex items-center justify-center rounded-2xl bg-background/65 backdrop-blur-[2px]" role="status"><span className="flex items-center gap-2 rounded-full bg-card px-4 py-2 text-sm font-medium shadow-lg"><LoaderCircle className="size-4 animate-spin" /> {translate.isPending ? "Writing it anew in the other language" : art.isPending ? art.variables.label : "Changing your design"}</span></div>}
+            {d.kind === "video" && free && can && <div className="mt-3 text-center"><Button type="button" size="xs" variant="outline" disabled={working || !ready} onClick={() => { setArrange(!arrange); setPicked(null); }}>{arrange ? <><Play /> Back to the video</> : <><Move /> Move things in this scene</>}</Button></div>}
           </div>
           {broken.length > 0 && <Callout tone="warning">A photo of this design could not be loaded. Choose another one under Photo.</Callout>}
 
@@ -237,7 +262,7 @@ function Editor({ start }: { start: Design }) {
               )}
             </div>
           )}
-          <Versions d={d} set={can ? set : () => {}} brand={brand} assets={assets} />
+          <Versions d={d} set={can && !working ? swap : () => {}} brand={brand} assets={assets} />
 
           {can && (
             <Card className="p-3.5">
@@ -254,6 +279,7 @@ function Editor({ start }: { start: Design }) {
               ) : !working && <div className="mt-2.5 flex flex-wrap gap-1.5">{HINTS[d.kind].map((h) => <button key={h} type="button" onClick={() => setWish(h)} className="rounded-full border px-2.5 py-1 text-xs text-muted-foreground transition hover:border-ring hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{h}</button>)}</div>}
             </Card>
           )}
+          {d.understood && <p className="text-[13px] text-muted-foreground">Understood: {d.understood}</p>}
           {d.missing.length > 0 && <p className="text-[13px] text-muted-foreground">This would make it stronger, if you tell it: {d.missing.join(", ")}.</p>}
         </div>
 
@@ -262,8 +288,8 @@ function Editor({ start }: { start: Design }) {
             <Tabs value={tab === "sound" && d.kind !== "video" ? "text" : tab} onValueChange={setTab}>
               <TabsList className="flex w-full"><TabsTrigger className="flex-1" value="text">Text</TabsTrigger><TabsTrigger className="flex-1" value="look">Look</TabsTrigger><TabsTrigger className="flex-1" value="photo">Photo</TabsTrigger>{d.kind === "video" && <TabsTrigger className="flex-1" value="sound">Sound</TabsTrigger>}<TabsTrigger className="flex-1" value="post">Post text</TabsTrigger></TabsList>
               {d.scenes.length > 1 && (tab === "text" || tab === "photo") && <p className="mt-3 text-xs font-medium text-muted-foreground">{page === "scene" ? "Scene" : "Page"} {index + 1} of {d.scenes.length}</p>}
-              <TabsContent value="text" className="mt-3"><TextPanel {...panel} /></TabsContent>
-              <TabsContent value="look" className="mt-4"><LookPanel {...panel} /></TabsContent>
+              <TabsContent value="text" className="mt-3"><TextPanel {...panel} onPlace={missing} /></TabsContent>
+              <TabsContent value="look" className="mt-4"><LookPanel {...panel} chosen={chosen} onChoose={choose} onAnew={anew} onShape={reform} /></TabsContent>
               <TabsContent value="photo" className="mt-3"><PhotoPanel key={d.scenes[index].id} {...panel} /></TabsContent>
               <TabsContent value="sound" className="mt-4"><SoundPanel {...panel} /></TabsContent>
               <TabsContent value="post" className="mt-4 space-y-4"><PostPanel {...panel} /><Button type="button" size="sm" variant="outline" onClick={() => copy(captionText(d), "Text copied")}><Copy /> Copy the text</Button></TabsContent>

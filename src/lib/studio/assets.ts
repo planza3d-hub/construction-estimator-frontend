@@ -2,9 +2,10 @@
 import * as React from "react";
 import { useMarketingSettings } from "@/lib/marketing/hooks";
 import { studio } from "./api";
+import { facesOf, photosOf } from "./art";
 import { sceneWords, stockUrl } from "./design";
 import { type Assets, type Drawable, photoKey } from "./draw";
-import { loadFonts } from "./fonts";
+import { loadFaces, loadFonts } from "./fonts";
 import type { Brand, Design, Version } from "./types";
 
 // Photos stay in memory while the page is open: every keystroke draws them again.
@@ -41,13 +42,15 @@ function load(key: string): Promise<void> {
   }
   return job;
 }
-const keysOf = (v: Version) => v.scenes.flatMap((s) => [s.clip?.media, s.photo ? photoKey(s.photo) : null]).filter((k): k is string => !!k);
+const keysOf = (v: Version) => v.scenes.flatMap((s) => [s.clip?.media, s.photo ? photoKey(s.photo) : null, ...photosOf(s).map(photoKey)]).filter((k): k is string => !!k);
 
 export async function loadAll(d: Design, logo: string | null): Promise<Assets> {
   const keys = [...new Set([...keysOf(d), ...(logo ? [logo] : [])])];
-  await Promise.all([...keys.map(load), loadFonts(d.language, wordsOf(d, d.language))]);
+  await Promise.all([...keys.map(load), letters(d.language, [d], wordsOf(d, d.language))]);
   return { photos: ready, logo: (logo && ready.get(logo)) || null };
 }
+const artFaces = (l: Version[]) => [...new Set(l.flatMap((v) => v.scenes.flatMap((s) => Object.values(s.art ?? {}).flatMap(facesOf))))].sort();
+const letters = (language: string, l: Version[], words: string) => { const f = artFaces(l); return Promise.all([loadFonts(language, words), f.length ? loadFaces(language, f, words) : null]); };
 const wordsOf = (d: Version, language: string) => [language, ...d.scenes.flatMap(sceneWords)].join(" ");
 
 /** Everything the open design shows. A new object whenever something arrives. */
@@ -56,6 +59,8 @@ export function useAssets(d: Design, logo: string | null): { assets: Assets; rea
   const keys = [...new Set([d, ...d.others].flatMap(keysOf).concat(logo ?? []))].sort().join(" ");
   // letters of a script come in parts; new words may need a new part
   const words = [...new Set([d, ...d.others].flatMap((v) => [...wordsOf(v, d.language)]))].sort().join("");
+  const faces = artFaces([d, ...d.others]).join(), all = React.useRef<Version[]>([]);
+  React.useEffect(() => { all.current = [d, ...d.others]; });
   const [fonts, setFonts] = React.useState("");
   React.useEffect(() => {
     let on = true;
@@ -64,12 +69,12 @@ export function useAssets(d: Design, logo: string | null): { assets: Assets; rea
   }, [keys]);
   React.useEffect(() => {
     let on = true;
-    void loadFonts(d.language, words).catch(() => {}).then(() => { if (on) { setFonts(d.language); turn(); } });
+    void letters(d.language, all.current, words).catch(() => {}).then(() => { if (on) { setFonts(d.language); turn(); } });
     return () => { on = false; };
-  }, [d.language, words]);
+  }, [d.language, words, faces]);
   return React.useMemo(() => {
-    const all = keys.split(" ").filter(Boolean);
-    return { assets: { photos: ready, logo: (logo && ready.get(logo)) || null }, ready: fonts === d.language && all.every((k) => ready.has(k) || broken.has(k)), broken: all.filter((k) => broken.has(k)) };
+    const list = keys.split(" ").filter(Boolean);
+    return { assets: { photos: ready, logo: (logo && ready.get(logo)) || null }, ready: fonts === d.language && list.every((k) => ready.has(k) || broken.has(k)), broken: list.filter((k) => broken.has(k)) };
     // n: something was loaded
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [keys, logo, fonts, d.language, n]);

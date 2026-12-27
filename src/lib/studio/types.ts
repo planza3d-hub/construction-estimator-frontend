@@ -1,4 +1,6 @@
 // A design as it is kept (table mkt_pieces) and as Claude reads and writes it.
+import type { Face } from "./fonts";
+
 export type Kind = "image" | "carousel" | "video";
 export type Format = "square" | "portrait" | "story" | "wide";
 export type Look = "horizon" | "panel" | "arch" | "offer" | "festive" | "blueprint" | "card" | "bold";
@@ -38,6 +40,12 @@ export interface Scene {
   /** English meaning of the words. */
   meaning: string;
   drawings?: Drawing[];
+  /** More words of a free design, one per line. */
+  more?: string[];
+  /** The free design, for each shape it was made for. */
+  art?: Art;
+  /** Video: how this scene comes in. */
+  transition?: Transition;
 }
 
 export interface Version {
@@ -47,6 +55,10 @@ export interface Version {
   music: Music;
   style?: Style;
   scenes: Scene[];
+  /** The idea behind the picture, for Claude. */
+  idea?: string;
+  /** Uses a ready-made layout although there is a free design. */
+  plain?: boolean;
 }
 
 export interface Design extends Version {
@@ -66,6 +78,10 @@ export interface Design extends Version {
   wish: string;
   speaker: string;
   show: { phone: boolean; website: boolean; rera: boolean };
+  /** Another sender than the company, named in the wish. Its own logo and numbers are unknown. */
+  sender?: string;
+  /** What the wish was understood as. */
+  understood?: string;
 }
 
 export interface Media {
@@ -147,3 +163,32 @@ export const TONES: Tone[] = ["brand", "ink", "cream", "terracotta", "forest", "
 export const MUSIC: { value: Music; label: string }[] = [{ value: "calm", label: "Calm" }, { value: "bright", label: "Bright" }, { value: "festive", label: "Festive" }, { value: "none", label: "No music" }];
 export const KIND: Record<Kind, string> = { image: "Picture", carousel: "Carousel", video: "Video" };
 export const CHANNEL: Record<Channel, string> = { instagram: "Instagram", facebook: "Facebook", youtube: "YouTube" };
+
+// ── free designs: every element placed by Claude, see art.ts ──
+
+/** One to five colours as #rrggbb or #rrggbbaa; several make a gradient. */
+export interface Paint { colors: string[]; angle: number; radial: boolean }
+export type Enter = "none" | "fade" | "rise" | "drop" | "left" | "right" | "grow" | "shrink" | "wipe" | "pop";
+interface Base { x: number; y: number; w: number; h: number; angle: number; opacity: number; blend: GlobalCompositeOperation; enter: Enter; at: number; /** Only where the sky of the photo is, so the building stands in front. */ behind: boolean }
+export type Part = "kicker" | "headline" | "sub" | "points" | "big" | "small" | "button" | "more";
+export interface PhotoLayer extends Base {
+  type: "photo"; photo: PhotoRef | null; shape: string; radius: number; path: string; fx: number | null; fy: number | null; zoom: number; flip: boolean;
+  grade: "none" | "warm" | "cool" | "night" | "golden" | "mono" | "duotone" | "soft"; light: number; duo: string[]; blur: number;
+  fade: { top: number; bottom: number; left: number; right: number }; line: string; border: number; shadow: number;
+}
+export interface ShapeLayer extends Base { type: "shape"; shape: string; radius: number; path: string; fill: Paint | null; line: string; border: number; dash: boolean; shadow: number; glow: string; blur: number }
+export interface TextLayer extends Base {
+  type: "text"; part: Part; line: number; size: number; face: Face; weight: number; align: Align; valign: "top" | "middle" | "bottom"; color: Paint; accent: string;
+  material: "plain" | "gold" | "silver" | "rose" | "neon" | "photo" | "chrome"; effect: "none" | "shadow" | "glow" | "extrude" | "outline" | "hollow"; effectColor: string; space: number; lead: number; upper: boolean;
+  pad: number; ground: Paint | null; radius: number; line_color: string; icon: string;
+}
+export interface ListLayer extends Base { type: "list"; part: Part; size: number; face: Face; weight: number; color: Paint; icons: string[]; mark: "icon" | "disc" | "number" | "tick" | "none"; markColor: string; markInk: string; columns: number; gap: number; card: Paint | null; radius: number; align: Align }
+export interface IconLayer extends Base { type: "icon"; icon: string; color: Paint; width: number; glow: string }
+export interface EffectLayer extends Base { type: "effect"; name: string; colors: string[]; amount: number; seed: number }
+export interface ArtLayer extends Base { type: "drawing"; shapes: Drawing["shapes"]; name: string }
+export interface BrandLayer extends Base { type: "brand"; align: Align; color: string; plate: boolean }
+export interface ContactLayer extends Base { type: "contact"; align: Align; color: string; accent: string; ground: Paint | null; radius: number; size: number; stack: boolean }
+export type Align = "left" | "center" | "right";
+export type Layer = PhotoLayer | ShapeLayer | TextLayer | ListLayer | IconLayer | EffectLayer | ArtLayer | BrandLayer | ContactLayer;
+export type Transition = "fade" | "push" | "wipe" | "zoom" | "flash" | "cut";
+export type Art = Partial<Record<Format, Layer[]>>;

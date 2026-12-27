@@ -7,8 +7,10 @@ import { errorMessage } from "@/lib/api";
 import { useAct } from "@/lib/marketing/hooks";
 import { sk, studio, useTargets } from "@/lib/studio/api";
 import type { Assets } from "@/lib/studio/draw";
-import { theme } from "@/lib/studio/draw";
-import { type Brand, type Design, type Drawing, FORMATS, LOOKS, MUSIC, type Move, PLAIN, type Scene, type Style, TONES } from "@/lib/studio/types";
+import { artShape } from "@/lib/studio/artist";
+import { wordsOf } from "@/lib/studio/art";
+import { freeOf, theme } from "@/lib/studio/draw";
+import { type Brand, type Design, type Drawing, FORMATS, LOOKS, MUSIC, type Move, PLAIN, type Part, type Scene, type Style, TONES } from "@/lib/studio/types";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -17,6 +19,7 @@ import { Segmented } from "@/components/ui/segmented";
 import { Select } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
+import { ArrangePanel } from "./arrange";
 import { NotConnected, PhotoDialog, Thumb } from "./photos";
 import { Stage } from "./stage";
 
@@ -26,8 +29,9 @@ export interface PanelProps { d: Design; set: SetDesign; index: number; brand: B
 
 export const setScene = (i: number, p: Partial<Scene>) => (d: Design): Design => ({ ...d, scenes: d.scenes.map((s, n) => (n === i ? { ...s, ...p } : s)) });
 
-export function TextPanel({ d, set, index }: PanelProps) {
-  const s = d.scenes[index];
+export function TextPanel({ d, set, index, onPlace }: PanelProps & { onPlace: () => void }) {
+  const s = d.scenes[index], free = freeOf(d, s);
+  const lost = free && (["kicker", "headline", "sub", "points", "big", "small", "button", "more"] as Part[]).some((p) => wordsOf(s, p, 0) && !free.some((l) => (l.type === "text" || l.type === "list") && l.part === p));
   const line = (k: "kicker" | "headline" | "sub" | "big" | "small" | "button", label: string, max: number, area = false) => {
     const p = { id: `tx-${k}`, value: s[k], maxLength: max, onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => set(setScene(index, { [k]: e.target.value }), `${s.id}-${k}`) };
     return <Field label={label} htmlFor={p.id}>{area ? <Textarea {...p} className="min-h-14" /> : <Input {...p} />}</Field>;
@@ -36,17 +40,19 @@ export function TextPanel({ d, set, index }: PanelProps) {
   return (
     <div className="space-y-4">
       {s.meaning && <div className="rounded-xl bg-muted/60 p-3 text-[13px]"><p className="text-xs font-medium text-muted-foreground">In English</p><p className="mt-0.5">{s.meaning}</p></div>}
+      {lost && <div className="flex items-center gap-3 rounded-xl bg-info-soft p-3 text-[13px] text-info-soft-foreground"><span className="flex-1">Some of these words are not in the picture yet.</span><Button type="button" size="xs" onClick={onPlace}>Put them in</Button></div>}
       {line("headline", "Headline", 120, true)}
       {line("sub", "Line below", 200, true)}
       {line("kicker", "Small line above", 60)}
       <Field label="Points">
         <div className="space-y-2">
           {s.points.map((p, i) => <div key={i} className="flex gap-1.5"><Input aria-label={`Point ${i + 1}`} value={p} maxLength={70} onChange={(e) => points(s.points.map((x, n) => (n === i ? e.target.value : x)), `${s.id}-p${i}`)} /><Button type="button" size="icon" variant="ghost" aria-label={`Remove point ${i + 1}`} onClick={() => points(s.points.filter((_, n) => n !== i))}><X /></Button></div>)}
-          {s.points.length < 4 && <Button type="button" size="sm" variant="outline" onClick={() => points([...s.points, ""])}><Plus /> Add a point</Button>}
+          {s.points.length < 5 && <Button type="button" size="sm" variant="outline" onClick={() => points([...s.points, ""])}><Plus /> Add a point</Button>}
         </div>
       </Field>
       <div className="grid grid-cols-2 gap-3">{line("big", "Price or number", 24)}{line("small", "What it means", 48)}</div>
       {line("button", "Button", 48)}
+      {!!s.more?.length && <Field label="More words">{s.more.map((p, i) => <Input key={i} aria-label={`More words ${i + 1}`} value={p} maxLength={90} className="mb-2" onChange={(e) => set(setScene(index, { more: s.more!.map((x, n) => (n === i ? e.target.value : x)) }), `${s.id}-m${i}`)} />)}</Field>}
       {d.kind === "video" && line2(s, index, set)}
     </div>
   );
@@ -57,24 +63,34 @@ const line2 = (s: Scene, index: number, set: SetDesign) => (
 
 export const setDrawing = (scene: number, i: number, p: Partial<Drawing>) => (d: Design): Design => setScene(scene, { drawings: d.scenes[scene].drawings?.map((o, n) => (n === i ? { ...o, ...p } : o)) })(d);
 
-export function LookPanel({ d, set, index, brand, assets }: PanelProps) {
+export interface Hand { chosen: number | null; onChoose: (i: number | null) => void; onAnew: () => void; onShape: (f: Design["format"]) => void }
+export function LookPanel({ d, set, index, brand, assets, chosen, onChoose, onAnew, onShape }: PanelProps & Hand) {
+  const free = !!freeOf(d, d.scenes[index]), any = artShape(d, d.format);
   const own = d.style ?? PLAIN, now = theme(d.tone, brand, own);
   const style = (p: Partial<Style>, merge?: string) => set((o) => ({ ...o, style: { ...(o.style ?? PLAIN), ...p } }), merge);
   const show = (k: keyof Design["show"], label: string, has: boolean) => (
-    <label className="flex items-center justify-between gap-3 text-sm"><span>{label}{!has && <span className="text-muted-foreground"> (not filled in)</span>}</span><Switch checked={d.show[k]} disabled={!has} onCheckedChange={(x) => set((o) => ({ ...o, show: { ...o.show, [k]: x } }))} /></label>
+    <label className="flex items-center justify-between gap-3 text-sm"><span>{label}{!has && <span className="text-muted-foreground"> (not filled in)</span>}</span><Switch checked={d.show[k]} disabled={!has || !!d.sender} onCheckedChange={(x) => set((o) => ({ ...o, show: { ...o.show, [k]: x } }))} /></label>
   );
   return (
     <div className="space-y-5">
       <Field label="Layout">
+        {any ? (
+          <button type="button" aria-pressed={!d.plain} onClick={() => d.plain && set((o) => ({ ...o, plain: false }))} className={cn("mb-2 flex w-full items-center gap-3 rounded-lg p-1.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", !d.plain ? "bg-primary-soft ring-2 ring-brand" : "hover:bg-accent")}>
+            <span className="block w-12 shrink-0 overflow-hidden rounded"><Stage design={{ ...d, plain: false, format: any }} index={index} assets={assets} brand={brand} px={48} label="Made for you" /></span>
+            <span className="text-[13px] font-medium">Made for you<span className="block text-xs font-normal text-muted-foreground">Designed freely for your wish</span></span>
+          </button>
+        ) : <Button type="button" size="sm" variant="soft" className="mb-3 w-full" onClick={onAnew}><Sparkles /> Design it freely for me</Button>}
+        {any && <p className="mb-1 mt-3 text-xs text-muted-foreground">Or a ready-made layout</p>}
         <div className="grid grid-cols-4 gap-2">
           {LOOKS.map((l) => (
-            <button key={l.value} type="button" aria-pressed={d.look === l.value} onClick={() => set((o) => ({ ...o, look: l.value }))} className={cn("rounded-lg p-1 text-center transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", d.look === l.value ? "bg-primary-soft ring-2 ring-brand" : "hover:bg-accent")}>
-              <span className="block overflow-hidden rounded"><Stage design={{ ...d, look: l.value }} index={index} assets={assets} brand={brand} px={76} label={l.label} /></span>
+            <button key={l.value} type="button" aria-pressed={!free && d.look === l.value} onClick={() => set((o) => ({ ...o, look: l.value, plain: true }))} className={cn("rounded-lg p-1 text-center transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", !free && d.look === l.value ? "bg-primary-soft ring-2 ring-brand" : "hover:bg-accent")}>
+              <span className="block overflow-hidden rounded"><Stage design={{ ...d, look: l.value, plain: true }} index={index} assets={assets} brand={brand} px={76} label={l.label} /></span>
               <span className="mt-1 block text-[11px] leading-tight">{l.label}</span>
             </button>
           ))}
         </div>
       </Field>
+      {free ? <ArrangePanel {...{ d, set, index, chosen, onChoose, onAnew }} /> : <>
       <Field label="Colours">
         <div className="flex flex-wrap gap-2">
           {TONES.map((t) => { const c = theme(t, brand); return (
@@ -101,7 +117,9 @@ export function LookPanel({ d, set, index, brand, assets }: PanelProps) {
               <Button type="button" size="icon-xs" variant="ghost" aria-label={`Remove ${o.name}`} onClick={() => set((q) => setScene(index, { drawings: q.scenes[index].drawings?.filter((_, n) => n !== i) })(q))}><X /></Button></div>))}</div>
         </Field>
       )}
-      <Field label="Shape" hint={FORMATS.find((f) => f.value === d.format)?.hint}><Select aria-label="Shape" value={d.format} onChange={(f) => set((o) => ({ ...o, format: (f as Design["format"]) ?? o.format }))} options={FORMATS.map((f) => ({ value: f.value, label: f.label }))} /></Field>
+      </>}
+      <Field label="Shape" hint={FORMATS.find((f) => f.value === d.format)?.hint}><Select aria-label="Shape" value={d.format} onChange={(f) => f && onShape(f as Design["format"])} options={FORMATS.map((f) => ({ value: f.value, label: f.label }))} /></Field>
+      <Field label="Sent by" htmlFor="lo-sender" hint={d.sender ? "Another name than yours: your logo, phone and RERA number are left out." : undefined}><Input id="lo-sender" value={d.sender ?? ""} placeholder={brand.company || "Your company"} maxLength={80} onChange={(e) => set((o) => ({ ...o, sender: e.target.value || undefined }), "sender")} /></Field>
       <div className="space-y-3 rounded-xl border p-3.5">{show("phone", "Phone number", !!brand.phone)}{show("website", "Website", !!brand.website)}{show("rera", "RERA number", !!brand.rera)}</div>
     </div>
   );
@@ -217,12 +235,12 @@ export function PostPanel({ d, set }: PanelProps) {
 /** The first design and its other suggestions; the order never jumps. */
 export function Versions({ d, set, brand, assets }: Omit<PanelProps, "index">) {
   if (!d.others.length) return null;
-  const all = [{ v: d as Design, i: -1 }, ...d.others.map((o, i) => ({ v: { ...d, style: PLAIN, ...o }, i }))].sort((a, b) => a.v.name.localeCompare(b.v.name));
+  const all = [{ v: d as Design, i: -1 }, ...d.others.map((o, i) => ({ v: { ...d, style: PLAIN, plain: false, ...o }, i }))].sort((a, b) => a.v.name.localeCompare(b.v.name));
   return (
     <div className="flex justify-center gap-3" role="group" aria-label="Suggestions">
       {all.map(({ v, i }) => (
-        <button key={v.name + i} type="button" aria-pressed={i < 0} onClick={() => i >= 0 && set((o) => { const { name, look, tone, music, style, scenes } = o; return { ...o, style: PLAIN, ...o.others[i], others: o.others.map((x, n) => (n === i ? { name, look, tone, music, style, scenes } : x)) }; })} className="group w-24 text-center focus-visible:outline-none">
-          <span className={cn("relative block overflow-hidden rounded-lg border transition group-focus-visible:ring-2 group-focus-visible:ring-ring", i < 0 ? "ring-3 ring-brand" : "opacity-80 group-hover:opacity-100")}><Stage design={v} index={0} assets={assets} brand={brand} px={96} label={v.name} />{i < 0 && <Check className="absolute right-1 top-1 size-4 rounded-full bg-brand p-0.5 text-brand-foreground" strokeWidth={3} />}</span>
+        <button key={v.name + i} type="button" aria-pressed={i < 0} onClick={() => i >= 0 && set((o) => { const { name, look, tone, music, style, scenes, idea, plain } = o; return { ...o, style: PLAIN, plain: false, ...o.others[i], others: o.others.map((x, n) => (n === i ? { name, look, tone, music, style, scenes, idea, plain } : x)) }; })} className="group w-24 text-center focus-visible:outline-none">
+          <span className={cn("relative block overflow-hidden rounded-lg border transition group-focus-visible:ring-2 group-focus-visible:ring-ring", i < 0 ? "ring-3 ring-brand" : "opacity-80 group-hover:opacity-100")}><Stage design={{ ...v, format: (!v.plain && artShape(v, d.format)) || d.format }} index={0} assets={assets} brand={brand} px={96} label={v.name} />{i < 0 && <Check className="absolute right-1 top-1 size-4 rounded-full bg-brand p-0.5 text-brand-foreground" strokeWidth={3} />}</span>
           <span className="mt-1 block truncate text-[11px] text-muted-foreground">{v.name}</span>
         </button>
       ))}
