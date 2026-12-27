@@ -2,7 +2,7 @@
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { Bot, BarChart3, ChevronDown, Copy, Globe, Megaphone, MessageCircle, Plus, Trash2 } from "lucide-react";
+import { Bot, BarChart3, ChevronDown, Clapperboard, Copy, Globe, Image as ImageIcon, Megaphone, MessageCircle, Mic, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/auth";
 import { formatRelative } from "@/lib/format";
@@ -36,7 +36,7 @@ export function SetupPage() {
   // Google sends the user back here with the result in the address
   React.useEffect(() => {
     if (!back) return;
-    if (back === "connected") toast.success("Google Ads is connected");
+    if (back === "connected") toast.success("Google is connected");
     else if (back === "failed") toast.error("Google did not confirm the connection. Please try again.");
     router.replace("/marketing/setup", { scroll: false });
   }, [back, router]);
@@ -55,12 +55,15 @@ export function SetupPage() {
 }
 
 const ACCOUNTS: { id: Provider; name: string; text: string; icon: typeof Megaphone }[] = [
-  { id: "meta", name: "Facebook and Instagram", text: "Your ads, their cost, and the people who fill in the forms.", icon: Megaphone },
+  { id: "meta", name: "Facebook and Instagram", text: "Your ads, the people who fill in the forms, and posting from Create.", icon: Megaphone },
   { id: "google", name: "Google and YouTube", text: "Search and video ads, their cost, and the leads from their forms.", icon: BarChart3 },
   { id: "whatsapp", name: "WhatsApp of your company", text: "Chats, approved templates and automatic messages.", icon: MessageCircle },
   { id: "sarvam", name: "AI calling assistant (Sarvam AI)", text: "Calls your leads in twelve Indian languages and writes down the result.", icon: Bot },
+  { id: "youtube", name: "YouTube channel", text: "Puts your finished videos on your channel.", icon: Clapperboard },
+  { id: "pictures", name: "AI photos and film clips (Google)", text: "Makes photos and moving clips for your designs from a sentence.", icon: ImageIcon },
+  { id: "voice", name: "Voice for videos (Sarvam AI)", text: "Speaks your videos in eleven Indian languages.", icon: Mic },
 ];
-const accountName = (a: Account) => ["account_name", "page_name", "number_name", "agent_phone"].map((k) => a.config[k]).filter((x): x is string => typeof x === "string" && !!x).slice(0, 2).join(" · ");
+const accountName = (a: Account) => ["account_name", "page_name", "number_name", "agent_phone", "channel"].map((k) => a.config[k]).filter((x): x is string => typeof x === "string" && !!x).slice(0, 2).join(" · ");
 
 function Accounts({ conn, admin, onOpen }: { conn: Connections; admin: boolean; onOpen: (p: Provider) => void }) {
   const [off, setOff] = React.useState<Provider | null>(null);
@@ -130,7 +133,7 @@ const GUIDE: Record<Provider, { title: string; steps: React.ReactNode[]; parts: 
     steps: [
       <>Open <A href="https://developers.facebook.com/apps">developers.facebook.com/apps</A>, create an app of the type Business and connect it to your business.</>,
       <>{SYSTEM_USER} Give it your ad account, your Facebook page and the app.</>,
-      <>Press &quot;Generate token&quot;, choose the app, no end date, and tick: ads_read, ads_management, leads_retrieval, pages_show_list, pages_read_engagement, pages_manage_ads, pages_manage_metadata. For WhatsApp also whatsapp_business_management and whatsapp_business_messaging.</>,
+      <>Press &quot;Generate token&quot;, choose the app, no end date, and tick: ads_read, ads_management, leads_retrieval, pages_show_list, pages_read_engagement, pages_manage_ads, pages_manage_metadata. To post from here also pages_manage_posts, instagram_basic and instagram_content_publish. For WhatsApp also whatsapp_business_management and whatsapp_business_messaging.</>,
       <>Copy the app secret from the app&apos;s Settings, Basic.</>,
     ],
     parts: [{ key: "token", label: "Access token", hidden: true }, { key: "app_secret", label: "App secret", hidden: true }],
@@ -182,6 +185,34 @@ const GUIDE: Record<Provider, { title: string; steps: React.ReactNode[]; parts: 
     ],
     note: "Sarvam charges your account for each connected minute and for the number.",
   },
+  youtube: {
+    title: "Connect your YouTube channel",
+    steps: [
+      <>Open <A href="https://console.cloud.google.com/apis/library/youtube.googleapis.com">Google Cloud</A> and switch on the YouTube Data API v3 in your project.</>,
+      <>Under &quot;Credentials&quot; create an OAuth client of the type Web application and add the address below as a redirect address. The client of Google Ads can be used too.</>,
+      <>Then sign in at Google with the account of your channel.</>,
+    ],
+    parts: [
+      { key: "client_id", label: "Client ID", optional: true, hint: "Empty: the same as for Google Ads" },
+      { key: "client_secret", label: "Client secret", hidden: true, optional: true, hint: "Empty: the same as for Google Ads" },
+    ],
+    note: "Until Google has checked your Cloud project, YouTube can keep uploaded videos private. You then make them public in YouTube Studio.",
+  },
+  pictures: {
+    title: "Connect AI photos and film clips",
+    steps: [
+      <>Open <A href="https://aistudio.google.com/apikey">Google AI Studio</A>, sign in with the Google account of your company and create an API key.</>,
+      <>Switch on billing for its project; photos and clips are not part of the free use.</>,
+    ],
+    parts: [{ key: "api_key", label: "API key", hidden: true }],
+    note: "Google charges your account: about ₹5 for a photo and about ₹9 for each second of a film clip. Prices can change.",
+  },
+  voice: {
+    title: "Connect the voice for videos",
+    steps: [<>Create an account at <A href="https://dashboard.sarvam.ai">dashboard.sarvam.ai</A>, add credit and create an API key.</>],
+    parts: [{ key: "api_key", label: "API key", hidden: true }],
+    note: "Sarvam charges your account about ₹3 for 1,000 letters, so roughly ₹1 for a video.",
+  },
 };
 
 function A({ href, children }: { href: string; children: React.ReactNode }) {
@@ -227,7 +258,7 @@ function ConnectDialog({ provider, conn, onClose }: { provider: Provider; conn: 
               <ol className="space-y-2.5 text-[13px]">
                 {g.steps.map((s, i) => <li key={i} className="flex gap-3"><span className="tabular flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-medium">{i + 1}</span><span className="min-w-0 break-words">{s}</span></li>)}
               </ol>
-              {provider === "google" && <CopyLine label="Redirect address" value={conn.google_back} />}
+              {(provider === "google" || provider === "youtube") && <CopyLine label="Redirect address" value={conn.google_back} />}
               {provider === "sarvam" && <Assistant />}
               <div className="grid gap-4 sm:grid-cols-2">
                 {g.parts.map((p) => (
@@ -257,7 +288,7 @@ function ConnectDialog({ provider, conn, onClose }: { provider: Provider; conn: 
           )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
-            <Button type="submit" loading={save.isPending} disabled={choose ? lists.some((l) => !pick[l.key]) : missing}>{provider === "google" && !choose && !(old?.status === "connected") ? "Go on to Google" : "Check and connect"}</Button>
+            <Button type="submit" loading={save.isPending} disabled={choose ? lists.some((l) => !pick[l.key]) : missing}>{(provider === "google" || provider === "youtube") && !choose && !(old?.status === "connected") ? "Go on to Google" : "Check and connect"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

@@ -2,7 +2,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, FileText, LayoutDashboard, MessageCircle, PhoneCall, RefreshCw, Settings2, Users } from "lucide-react";
+import { BarChart3, FileText, LayoutDashboard, MessageCircle, PhoneCall, RefreshCw, Settings2, Sparkles, Users } from "lucide-react";
 import { toast } from "sonner";
 import { may, useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
@@ -15,6 +15,7 @@ import { Callout } from "@/components/ui/callout";
 
 const TABS = [
   { href: "/marketing", label: "Overview", icon: LayoutDashboard },
+  { href: "/marketing/create", label: "Create", icon: Sparkles },
   { href: "/marketing/leads", label: "Leads", icon: Users },
   { href: "/marketing/ads", label: "Ads", icon: BarChart3 },
   { href: "/marketing/calls", label: "AI calls", icon: PhoneCall },
@@ -46,7 +47,7 @@ export function MarketingFrame({ children }: { children: React.ReactNode }) {
     <PageContainer className="space-y-5">
       <PageHeader
         title="Marketing"
-        description="Your ads, the people who enquire, and every call and message to them."
+        description="Your posts and ads, the people who enquire, and every call and message to them."
         actions={
           connected && may(user, "marketing") && (
             <Button variant="outline" loading={sync.isPending} onClick={() => sync.mutate(undefined)}>

@@ -153,7 +153,7 @@ function Start({ edit, connected }: { edit: boolean; connected: boolean }) {
   );
 }
 
-const NAMES = { meta: "Facebook and Instagram", google: "Google and YouTube", whatsapp: "WhatsApp", sarvam: "the calling assistant" };
+const NAMES = { meta: "Facebook and Instagram", google: "Google and YouTube", whatsapp: "WhatsApp", sarvam: "the calling assistant", pictures: "AI photos and clips", voice: "the voice for videos", youtube: "the YouTube channel" };
 
 function Attention({ v }: { v?: Overview }) {
   const n = v?.now;

@@ -4,7 +4,7 @@ export type Stage = "new" | "contacted" | "qualified" | "site_visit" | "quoted" 
 export type Source =
   | "facebook" | "instagram" | "youtube" | "google" | "website" | "whatsapp"
   | "referral" | "walk_in" | "portal" | "import" | "manual";
-export type Provider = "meta" | "google" | "whatsapp" | "sarvam";
+export type Provider = "meta" | "google" | "whatsapp" | "sarvam" | "pictures" | "voice" | "youtube";
 export type CallStatus = "queued" | "dialing" | "connected" | "no_answer" | "busy" | "failed" | "cancelled";
 export type Outcome = "site_visit" | "interested" | "call_back" | "not_interested" | "wrong_number" | "do_not_call";
 export type Channel = "whatsapp" | "ad" | "post" | "video" | "email" | "sms" | "call";
@@ -246,6 +246,11 @@ export interface MarketingSettings {
   price_note: string;
   language: string;
   team: { name: string; phone: string }[];
+  /** For the designs of the studio. */
+  logo: string | null;
+  brand_color: string;
+  brand_accent: string;
+  rera: string;
   share_leads: boolean;
   calls_declared: boolean;
   auto_call: boolean;
