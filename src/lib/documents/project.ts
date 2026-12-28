@@ -76,7 +76,7 @@ export function materialTable(e: Estimate, codes?: Set<string>): string {
   }).join("")}<tr data-kind="sub"><td colspan="7">Sub total</td><td></td></tr><tr data-kind="linetax"><td colspan="7">GST</td><td></td></tr><tr data-kind="total"><td colspan="7">Total</td><td></td></tr><tr data-kind="words"><td colspan="8"></td></tr></table>`;
 }
 export function payTable(m: Money): string {
-  return `<table data-smart="1">${top([["sr", "No."], ["what", "Stage"], ["text", "Received (₹)"], ["amount", "Amount (₹)"]])}${m.payments.map((p) => cells("item", ["", p.title, money(Number(p.received)), money(Number(p.amount))])).join("")}<tr data-kind="total"><td colspan="3">Total</td><td></td></tr></table>`;
+  return `<table data-smart="1">${top([["sr", "No."], ["what", "Stage"], ["add", "Received (₹)"], ["amount", "Amount (₹)"]])}${m.payments.map((p) => cells("item", ["", p.title, money(Number(p.received)), money(Number(p.amount))])).join("")}<tr data-kind="total"><td colspan="2">Total</td><td></td><td></td></tr></table>`;
 }
 export const extraTable = (c: Change) => `<table data-smart="1">${top([["sr", "No."], ["what", "Work"], ["unit", "Unit"], ["qty", "Qty"], ["rate", "Rate (₹)"], ["amount", "Amount (₹)"]])}${c.items.map((i) => cells("item", ["", i.what, i.unit, qty(Number(i.qty)), money(Number(i.rate)), ""])).join("")}<tr data-kind="sub"><td colspan="5">Sub total</td><td></td></tr>${Number(c.gst_pct) ? `<tr data-kind="pct"><td colspan="5">GST ${Number(c.gst_pct)}%</td><td></td></tr>` : ""}<tr data-kind="total"><td colspan="5">Total</td><td></td></tr><tr data-kind="words"><td colspan="6"></td></tr></table>`;
 

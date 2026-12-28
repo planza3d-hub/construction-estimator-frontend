@@ -38,7 +38,7 @@ function widths(n: JSONContent) {
   }
   n.content?.forEach(widths);
 }
-const RIGHT = new Set(["qty", "rate", "disc", "gst", "amount", "share"]);
+const RIGHT = new Set(["qty", "rate", "disc", "gst", "amount", "share", "add", "nos", "len", "wid", "high"]);
 /** Figures stand on the right, as in every account book. */
 function align(n: JSONContent) {
   if (n.type === "table" && n.attrs?.smart) {
@@ -49,7 +49,7 @@ function align(n: JSONContent) {
       const cells = row.content ?? [];
       cells.forEach((c, k) => {
         const role = roles[col];
-        const figure = kind && kind !== "item" && kind !== "section" ? kind !== "words" && (k === cells.length - 1 || cells.length === 2) : RIGHT.has(role ?? "");
+        const figure = kind && kind !== "item" && kind !== "section" ? kind !== "words" && (k === cells.length - 1 || cells.length === 2 || (k > 0 && role === "add")) : RIGHT.has(role ?? "");
         const centre = (role === "sr" || role === "unit") && (i === 0 || kind === "item");
         for (const p of c.content ?? []) if (p.type === "paragraph" && (figure || centre) && !p.attrs?.textAlign) p.attrs = { ...p.attrs, textAlign: figure ? "right" : "center" };
         col += Number(c.attrs?.colspan ?? 1);
@@ -69,7 +69,7 @@ export function toPaper(html: string): JSONContent {
 /** One or more blocks for the place of another one. */
 export const toBlocks = (html: string): JSONContent[] => (toPaper(html).content ?? []).filter((n, i, all) => !(all.length > 1 && i === all.length - 1 && n.type === "paragraph" && !n.content));
 
-const DROP = /^(colspan|rowspan|data-(look|smart|base|role|kind|slots|field|contents|page-break|n|indent|side|fill))$/;
+const DROP = /^(colspan|rowspan|data-(look|smart|base|role|kind|slots|field|contents|page-break|n|indent|side|fill|fix))$/;
 /** The paper in the small HTML, short enough to send to Claude. `number`: with data-n on each block. */
 export function toHtml(doc: JSONContent, number = false): string {
   const box = document.createElement("div");

@@ -124,7 +124,7 @@ const PaperTable = Table.extend({
 });
 const Cell = TableCell.extend({ addAttributes() { return { ...this.parent?.(), ...cell }; } });
 const Header = TableHeader.extend({ addAttributes() { return { ...this.parent?.(), ...cell }; } });
-const Row = TableRow.extend({ addAttributes() { return { ...this.parent?.(), kind: data("kind") }; } });
+const Row = TableRow.extend({ addAttributes() { return { ...this.parent?.(), kind: data("kind"), fix: data("fix") }; } });
 
 /** `replace`: nodes that the editor shows in its own way. */
 export function parts(replace: { field?: Extensions[number]; signs?: Extensions[number]; contents?: Extensions[number]; picture?: Extensions[number]; tableView?: new (node: PmNode) => NodeView; edit?: boolean } = {}): Extensions {

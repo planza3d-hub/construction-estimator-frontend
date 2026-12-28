@@ -8,7 +8,8 @@ import type { AiChange, Company, Signed, Slot } from "@/lib/documents/types";
 import { fieldName, fill } from "@/lib/documents/fields";
 import { toBlocks } from "@/lib/documents/html";
 import { Contents, Field, Picture, Signs, parts } from "@/lib/documents/schema";
-import { baseOf, work, type Grid, type Role, type RowKind } from "@/lib/documents/smart";
+import { back, baseOf, scale, sharesOf, work, type Grid, type Role, type RowKind } from "@/lib/documents/smart";
+import { read } from "@/lib/documents/words";
 import { address } from "./files";
 import { Paging, type Geometry, type Heading, type Laid } from "./paging";
 
@@ -23,6 +24,10 @@ export class Live {
   onField: (key: string, at: DOMRect) => void = () => {};
   onSigns: (pos: number) => void = () => {};
   onSum: (total: number | null) => void = () => {};
+  /** A typed result changed the value of a field, such as the contract price. */
+  onValue: (key: string, value: string) => void = () => {};
+  /** "rates": a typed total changed the prices; "shares": the stages do not make 100 %. */
+  onNote: (what: "rates" | "shares", all: number | null, table: number, row: number) => void = () => {};
   onLaid: (l: Laid) => void = () => {};
   geometry: Geometry | null = null;
   private all = new Set<() => void>();
@@ -76,44 +81,225 @@ export function gridOfNode(table: PmNode): Grid {
       cells.push({ col, span, text: c.textContent });
       col += span;
     });
-    g.rows.push({ kind: (row.attrs.kind as RowKind) ?? (i > 0 ? "item" : null), cells });
+    g.rows.push({ kind: (row.attrs.kind as RowKind) ?? (i > 0 ? "item" : null), fix: row.attrs.fix as string | null, cells });
   });
   return g;
 }
 
-function sumUp(state: EditorState, live: Live): Transaction | null {
+interface Typing {
+  /** Where the cell begins. */
+  pos: number;
+  /** The paper before the first key: results are always worked back from there. */
+  before: PmNode;
+  /** Where the cell began in that paper. */
+  start: number;
+}
+const typingKey = new PluginKey<Typing | null>("typing");
+const cellPos = (s: EditorState): number | null => {
+  const { $from, $to } = s.selection;
+  for (let d = $from.depth; d > 1; d--) if ($from.node(d).type.spec.tableRole === "cell") return $to.pos <= $from.end(d) ? $from.before(d) : null;
+  return null;
+};
+/** The figure somebody is typing right now stays as it is typed until the cursor leaves it. */
+function typingPlugin(live: Live) {
+  return new Plugin<Typing | null>({
+    key: typingKey,
+    state: {
+      init: () => null,
+      apply(tr, was, old, state) {
+        if (tr.getMeta(typingKey) === "end") return null;
+        if (tr.getMeta("ours")) return was && { ...was, pos: tr.mapping.map(was.pos) };
+        if (tr.getMeta("history$") || tr.getMeta(proposalKey)) return null;
+        const at = cellPos(state);
+        if (at === null) return null;
+        if (was && tr.mapping.map(was.pos) === at) return { ...was, pos: at };
+        if (tr.docChanged && cellPos(old) === at && old.doc.nodeAt(at)?.textContent !== state.doc.nodeAt(at)?.textContent) return { pos: at, start: at, before: old.doc };
+        return null;
+      },
+    },
+    props: {
+      handleDOMEvents: { blur: (view) => { if (typingKey.getState(view.state)) view.dispatch(view.state.tr.setMeta(typingKey, "end")); return false; } },
+    },
+    view: () => ({
+      update(view, old) {
+        const was = typingKey.getState(old);
+        if (was && !typingKey.getState(view.state)) queueMicrotask(() => { if (!view.isDestroyed) typed(view.state, was, live); });
+      },
+    }),
+  });
+}
+
+const smartTables = (doc: PmNode) => {
   const tables: { node: PmNode; pos: number }[] = [];
-  state.doc.descendants((node, pos) => {
+  doc.descendants((node, pos) => {
     if (node.type.name === "table") { if (node.attrs.smart) tables.push({ node, pos }); return false; }
     return !node.isTextblock;
   });
-  const tr = state.tr;
-  let sum: number | null = null;
-  const changes: { from: number; to: number; text: string; cell: PmNode }[] = [];
+  return tables;
+};
+/** Table, row and cell that begin at a place. */
+function placeOf(tables: { node: PmNode; pos: number }[], pos: number) {
+  const t = tables.findIndex((x) => pos > x.pos && pos < x.pos + x.node.nodeSize);
+  if (t < 0) return null;
+  let at = tables[t].pos + 1;
+  for (let i = 0; i < tables[t].node.childCount; i++) {
+    const row = tables[t].node.child(i);
+    if (pos < at + row.nodeSize) { let c = at + 1; for (let k = 0; k < row.childCount; k++) { if (c === pos) return { t, i, k }; c += row.child(k).nodeSize; } return null; }
+    at += row.nodeSize;
+  }
+  return null;
+}
+/** Tell what a typed total has changed further up, and when stages do not make 100 %. */
+function typed(state: EditorState, was: Typing, live: Live) {
+  const tables = smartTables(state.doc), old = smartTables(was.before);
+  const at = placeOf(old, was.start);
+  if (!at || tables.length !== old.length) return;
+  const kind = old[at.t].node.child(at.i).attrs.kind;
+  const t = tables[at.t];
+  const all = sharesOf(gridOfNode(t.node));
+  if ((kind ?? "item") === "item") { if (all !== null && !old[at.t].node.eq(t.node)) live.onNote("shares", all, t.pos, at.i); return; }
+  if (kind !== "total" && kind !== "sub") return;
+  const rates = (n: PmNode) => { const g = gridOfNode(n), c = ["rate", "amount"].map((r) => g.roles.indexOf(r as Role)); return g.rows.filter((r) => r.kind === "item").map((r) => c.map((x) => r.cells.find((y) => y.col === x)?.text ?? "").join()).join("|"); };
+  if (tables.some((x, i) => !x.node.attrs.base && rates(x.node) !== rates(old[i].node))) live.onNote("rates", null, t.pos, at.i);
+}
+
+function sumUp(state: EditorState, live: Live, all = false): Transaction | null {
+  const tables = smartTables(state.doc);
+  const order = [...tables.filter((x) => !x.node.attrs.base), ...tables.filter((x) => x.node.attrs.base)];
+  const base = (t: PmNode) => baseOf(t.attrs.base, live.value);
+  const grids = new Map(tables.map((t) => [t, gridOfNode(t.node)]));
+  const bases = new Map(tables.map((t) => [t, base(t.node)]));
+  const puts = new Map<object, [number, number, string][]>();
+  const fixes: { pos: number; fix: string | null }[] = [];
+  const newBase: { pos: number; base: string }[] = [];
+  let value: [string, string] | null = null;
+  const run = () => {
+    let sum: number | null = null;
+    return new Map(order.map((t) => { const r = work(grids.get(t)!, bases.get(t)!, sum); if (!t.node.attrs.base && sum === null) sum = r.total; return [t, { r, sum }] as const; }));
+  };
+  const rowPos = (t: { node: PmNode; pos: number }, i: number) => { let p = t.pos + 1; for (let k = 0; k < i; k++) p += t.node.child(k).nodeSize; return p; };
+  const put = (t: { node: PmNode; pos: number }, list: [number, number, string][]) => {
+    puts.set(t, [...(puts.get(t) ?? []), ...list]);
+    for (const [i, k, text] of list) if (grids.get(t)!.rows[i]?.cells[k]) grids.get(t)!.rows[i].cells[k].text = text;
+  };
+
+  // a result that is being typed: first the figures that lead to it
+  let made = run();
+  const typing = typingKey.getState(state) ?? null, at = typing && placeOf(tables, typing.pos);
+  if (typing && at) {
+    const t = tables[at.t], text = t.node.child(at.i).child(at.k).textContent, v = read(text);
+    const result = made.get(t)!.r.set.find((x) => x[0] === at.i && x[1] === at.k)?.[2];
+    if (v !== null && result !== undefined && read(result) !== v) {
+      const was = smartTables(typing.before), before = was.length === tables.length && was[at.t].node.childCount === t.node.childCount ? was : tables;
+      const total = t.node.child(at.i).attrs.kind !== "item" && t.node.child(at.i).attrs.kind;
+      const b = back(total ? gridOfNode(before[at.t].node) : grids.get(t)!, bases.get(t)!, made.get(t)!.sum, at.i, at.k, v);
+      if (b) {
+        put(t, b.put);
+        if (b.fix) { fixes.push({ pos: rowPos(t, b.fix[0]), fix: b.fix[1] }); grids.get(t)!.rows[b.fix[0]].fix = b.fix[1]; }
+        // the paise that rounding leaves must not start it all over again
+        if (b.whole !== undefined && read(bases.get(t) === "sum" ? String(made.get(t)!.sum) : bases.get(t)!) !== b.whole) {
+          const own = t.node.attrs.base as string, first = order.find((x) => !x.node.attrs.base && made.get(x)!.r.total !== null);
+          if (own !== "sum" && /^[a-z]+\./.test(own)) { value = [own, String(b.whole)]; bases.set(t, String(b.whole)); }
+          else {
+            // a plan for the price table above: that one follows
+            const list = own === "sum" && first ? scale(gridOfNode(before[tables.indexOf(first)].node), b.whole, (r) => r.total) : null;
+            if (list && first) put(first, list);
+            else { newBase.push({ pos: t.pos, base: String(b.whole) }); bases.set(t, String(b.whole)); }
+          }
+        }
+        made = run();
+      }
+    }
+  }
+
+  const tr = state.tr.setMeta("ours", true);
   const kinds: number[] = [];
-  for (const t of [...tables.filter((x) => !x.node.attrs.base), ...tables.filter((x) => x.node.attrs.base)]) {
-    const g = gridOfNode(t.node);
-    const r = work(g, baseOf(t.node.attrs.base, live.value), sum);
-    if (!t.node.attrs.base && sum === null) sum = r.total;
+  const changes: { from: number; to: number; text: string; cell: PmNode }[] = [];
+  const cursor = cellPos(state);
+  for (const t of order) {
+    const { r } = made.get(t)!, last = new Map<string, [number, number, string, boolean]>();
+    for (const [i, k, text] of puts.get(t) ?? []) last.set(`${i},${k}`, [i, k, text, false]);
+    for (const [i, k, text] of r.tidy) last.set(`${i},${k}`, [i, k, text, true]);
+    for (const [i, k, text] of r.set) last.set(`${i},${k}`, [i, k, text, false]);
     const rowAt: number[] = [];
     t.node.forEach((row, offset, i) => { rowAt[i] = t.pos + 1 + offset; if (i > 0 && !row.attrs.kind) kinds.push(rowAt[i]); });
-    for (const [i, k, text, typed] of [...r.set, ...r.tidy.map((x) => [...x, true] as const)] as [number, number, string, boolean?][]) {
+    for (const [i, k, text] of last.values()) {
       const row = t.node.child(i), cell = row.child(k);
       if (cell.textContent === text || cell.firstChild?.type.name !== "paragraph") continue;
-      let at = rowAt[i] + 1;
-      for (let n = 0; n < k; n++) at += row.child(n).nodeSize;
+      let from = rowAt[i] + 1;
+      for (let n = 0; n < k; n++) from += row.child(n).nodeSize;
       // not while the cursor is still in the cell
-      if (typed && state.selection.from >= at && state.selection.from <= at + cell.nodeSize) continue;
-      changes.push({ from: at + 2, to: at + 2 + cell.firstChild.content.size, text, cell });
+      if (!all && from === cursor && (typing || read(cell.textContent) === read(text))) continue;
+      changes.push({ from: from + 2, to: from + 2 + cell.firstChild.content.size, text, cell });
     }
   }
   for (const pos of kinds) tr.setNodeMarkup(pos, null, { ...state.doc.nodeAt(pos)!.attrs, kind: "item" });
+  for (const f of fixes) if (state.doc.nodeAt(f.pos)!.attrs.fix !== f.fix) tr.setNodeMarkup(f.pos, null, { ...state.doc.nodeAt(f.pos)!.attrs, fix: f.fix });
+  for (const b of newBase) tr.setNodeMarkup(b.pos, null, { ...state.doc.nodeAt(b.pos)!.attrs, base: b.base });
   for (const c of changes.sort((a, b) => b.from - a.from)) {
     const marks = c.cell.firstChild!.firstChild?.marks ?? [];
     if (c.text) tr.replaceWith(c.from, c.to, state.schema.text(c.text, marks)); else tr.delete(c.from, c.to);
   }
-  live.onSum(sum);
+  if (value) { const [k, v] = value as [string, string]; queueMicrotask(() => live.onValue(k, v)); }
+  live.onSum(order.length ? (order.filter((x) => !x.node.attrs.base).map((x) => made.get(x)!.r.total).find((x) => x !== null) ?? null) : null);
   return tr.docChanged ? tr : null;
+}
+
+/** The other stages of a payment plan share, in proportion, what is missing to 100 % or too much. */
+export function fillShares(editor: Editor, pos: number, keep: number) {
+  const t = editor.state.doc.nodeAt(pos);
+  if (t?.type.name !== "table") return;
+  const g = gridOfNode(t), all = sharesOf(g), c = g.roles.indexOf("share");
+  const list = g.rows.flatMap((r, i) => { const k = r.kind === "item" ? r.cells.findIndex((x) => x.col === c) : -1, s = k < 0 ? null : read(r.cells[k].text); return s === null ? [] : [{ i, k, s }]; });
+  const others = list.filter((x) => x.i !== keep && x.s > 0), sum = others.reduce((n, x) => n + x.s, 0), aim = 100 - list.filter((x) => x.i === keep).reduce((n, x) => n + x.s, 0);
+  if (all === null || !others.length || aim < 0) return;
+  let left = Math.round(aim * 100);
+  const tr = editor.state.tr.setMeta(typingKey, "end");
+  others.forEach((x, n) => {
+    const v = n === others.length - 1 ? left : Math.round(((x.s * aim) / sum) * 100);
+    left -= v;
+    let at = pos + 1;
+    for (let m = 0; m < x.i; m++) at += t.child(m).nodeSize;
+    at += 1;
+    for (let m = 0; m < x.k; m++) at += t.child(x.i).child(m).nodeSize;
+    const p = t.child(x.i).child(x.k).firstChild!;
+    tr.replaceWith(tr.mapping.map(at + 2, -1), tr.mapping.map(at + 2 + p.content.size), editor.state.schema.text(String(v / 100), p.firstChild?.marks ?? []));
+  });
+  editor.view.dispatch(tr);
+}
+
+const isFigure = (g: Grid, i: number, k: number) => {
+  const row = g.rows[i], role = g.roles[row.cells[k].col];
+  return row.kind === "item" ? !!role && !["what", "text", "unit", "sr"].includes(role) : row.kind !== "section" && row.kind !== "words" && k > 0;
+};
+/** The cursor or the marked text is inside one figure of a price table. */
+export function inFigure(state: EditorState): boolean {
+  const pos = cellPos(state);
+  if (pos === null) return false;
+  const tables = smartTables(state.doc), at = placeOf(tables, pos);
+  return !!at && at.i > 0 && isFigure(gridOfNode(tables[at.t].node), at.i, at.k);
+}
+
+/** Enter in a figure goes to the line below, as in a spreadsheet. */
+function nextLine(editor: Editor): boolean {
+  const { state } = editor, pos = cellPos(state);
+  const tables = smartTables(state.doc), at = pos === null ? null : placeOf(tables, pos);
+  if (!at || at.i === 0) return false;
+  const { node, pos: start } = tables[at.t], g = gridOfNode(node), row = g.rows[at.i];
+  if (!isFigure(g, at.i, at.k)) return false;
+  const tr = state.tr.setMeta(typingKey, "end");
+  // from the last line, and in the sums, the cursor stays: the next key must not change a total by accident
+  let j = at.i + 1;
+  while (g.rows[j]?.kind === "section") j++;
+  const k = row.kind === "item" && g.rows[j]?.kind === "item" ? g.rows[j].cells.findIndex((c) => c.col === row.cells[at.k].col) : -1;
+  if (k < 0) { editor.view.dispatch(tr.setSelection(TextSelection.create(tr.doc, state.selection.to))); return true; }
+  let p = start + 1;
+  for (let n = 0; n < j; n++) p += node.child(n).nodeSize;
+  p += 1;
+  for (let n = 0; n < k; n++) p += node.child(j).child(n).nodeSize;
+  const end = p + node.child(j).child(k).nodeSize;
+  editor.view.dispatch(tr.setSelection(TextSelection.between(tr.doc.resolve(p + 1), tr.doc.resolve(end - 1))).scrollIntoView());
+  return true;
 }
 
 /** Work the tables out again after a field has changed. */
@@ -137,7 +323,8 @@ export function addLine(editor: Editor, kind: RowKind | null, where: "after" | "
   const isLine = (i: number) => i > 0 && (!smart || !table.child(i).attrs.kind || table.child(i).attrs.kind === "item");
   if (!isLine(like)) for (let i = 1; i < table.childCount; i++) if (isLine(i)) { like = i; if (i > index) break; }
   let row: PmNode;
-  const sum = (label: string) => tableRow.create({ kind }, [tableCell.create({ colspan: columns - 1 }, p("right", label)), tableCell.create(null, p("right"))]);
+  const adds = gridOfNode(table).roles;
+  const sum = (label: string) => adds.includes("add") && kind === "total" ? tableRow.create({ kind }, (() => { const n = adds.indexOf("add"); return [tableCell.create({ colspan: n }, p("right", label)), ...adds.slice(n).map(() => tableCell.create(null, p("right")))]; })()) : tableRow.create({ kind }, [tableCell.create({ colspan: columns - 1 }, p("right", label)), tableCell.create(null, p("right"))]);
   const names: Partial<Record<RowKind, string>> = { sub: "Sub total", pct: "GST 18%", linetax: "GST", fixed: "Less: advance received", round: "Rounding", total: "Total" };
   if (kind === "section") row = tableRow.create({ kind }, tableCell.create({ colspan: columns }, p(undefined, "New part")));
   else if (kind === "words") row = tableRow.create({ kind }, tableCell.create({ colspan: columns }, p()));
@@ -357,6 +544,7 @@ export function paperExtensions(live: Live, edit: boolean) {
         if (editor.isActive("listItem")) return true;
         return editor.chain().updateAttributes("paragraph", { indent: Math.min(8, ((editor.getAttributes("paragraph").indent as number) ?? 0) + 1) }).run();
       },
+      Enter: ({ editor }) => editor.isEditable && nextLine(editor),
       "Shift-Tab": ({ editor }) => {
         if (editor.isActive("table")) return editor.commands.goToPreviousCell();
         if (editor.commands.liftListItem("listItem")) return true;
@@ -367,8 +555,9 @@ export function paperExtensions(live: Live, edit: boolean) {
     addProseMirrorPlugins() {
       const s = DOMSerializer.fromSchema(this.editor.schema);
       return [
+        ...(edit ? [typingPlugin(live)] : []),
         new Plugin({
-          appendTransaction: (trs, _old, state) => (trs.some((t) => t.docChanged || t.selectionSet) ? sumUp(state, live) : null),
+          appendTransaction: (trs, _old, state) => (edit && trs.some((t) => t.docChanged || t.selectionSet || t.getMeta(typingKey)) ? sumUp(state, live, trs.some((t) => t.getMeta(typingKey) === "end")) : null),
           view: (view) => { queueMicrotask(() => { if (view.isDestroyed) return; const tr = sumUp(view.state, live); if (tr && edit) view.dispatch(tr.setMeta("addToHistory", false)); }); return {}; },
         }),
         new Plugin<Proposal[]>({

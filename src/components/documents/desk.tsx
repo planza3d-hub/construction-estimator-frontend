@@ -32,7 +32,7 @@ import { DeskContext, tableAt, useDesk, type Desk as DeskT, type Note, type Page
 import { address } from "./files";
 import { useCopy } from "./home";
 import { LetterheadDialog } from "./letterhead-dialog";
-import { find, hits, replaceHit, step as stepHit, type Live } from "./live";
+import { fillShares, find, hits, replaceHit, step as stepHit, type Live } from "./live";
 import { GAP, MM } from "./paging";
 import { ClausesPanel, FillPanel, OutlinePanel, PagePanel, RemarksPanel, SendPanel, VersionsPanel } from "./panels";
 import { Pick, StatusBadge } from "./pick";
@@ -157,10 +157,12 @@ function Desk({ first, company, firstSource }: { first: Doc; company: Company | 
   const open: DeskT["open"] = React.useCallback((p, more) => { setPanel(p); if (more?.part) setPart(more.part); setFieldAt(more?.field ?? null); }, []);
   const setPage = (p: Partial<Page>) => { setPageState((o) => ({ ...o, ...p })); touch(); };
   const setField = (k: string, v: string) => {
-    setSaved((o) => { const n = { ...o }; if (v) n[k] = v; else delete n[k]; return n; });
+    setSaved((o) => { if ((o[k] ?? "") === v) return o; const n = { ...o }; if (v) n[k] = v; else delete n[k]; return n; });
     setOwn((o) => (v ? (o.includes(k) ? o : [...o, k]) : o.filter((x) => x !== k)));
     touch();
   };
+  const write = React.useRef(setField);
+  React.useEffect(() => { write.current = setField; });
   const setParty = (p: Party) => { const f = Object.entries({ name: p.name, phone: p.phone, gstin: p.gstin, pan: p.pan, trade: p.trade }).filter(([, v]) => v).map(([k, v]) => [`party.${k}`, String(v)]); setSaved((o) => ({ ...o, ...Object.fromEntries(f) })); setOwn((o) => [...new Set([...o, ...f.map(([k]) => k)])]); touch(); };
   const print = async () => {
     await save();
@@ -181,6 +183,11 @@ function Desk({ first, company, firstSource }: { first: Doc; company: Company | 
   const ready = React.useCallback((editor: Editor, live: Live) => {
     live.onField = (key) => { setPanel("fill"); setFieldAt(null); requestAnimationFrame(() => setFieldAt(key)); };
     live.onSigns = (pos) => setSignsAt(pos);
+    live.onValue = (key, v) => write.current(key, v);
+    live.onNote = (what, all, table, row) => {
+      if (what === "rates") toast.info("The prices above now add up to this total.", { id: "sums", description: "Every price was changed in the same proportion.", action: { label: "Undo", onClick: () => { editor.chain().focus().undo().run(); } } });
+      else if (all !== null) toast.warning(`The stages add up to ${Math.round(all * 100) / 100} %, not 100 %.`, { id: "sums", description: all < 100 ? "A part of the price is not in any stage yet." : "Together they ask for more than the price.", action: { label: "Adjust others", onClick: () => fillShares(editor, table, row) } });
+    };
     setMade({ editor, live });
   }, []);
   // the list of fields and headings need not follow every letter

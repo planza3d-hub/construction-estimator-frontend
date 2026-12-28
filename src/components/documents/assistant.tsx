@@ -20,7 +20,7 @@ import type { AiFinding } from "@/lib/documents/types";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { useDesk } from "./desk-context";
-import { decide, goTo, proposals, propose, proposeBlocks } from "./live";
+import { decide, goTo, inFigure, proposals, propose, proposeBlocks } from "./live";
 
 const LANGUAGES = ["English", "ಕನ್ನಡ (Kannada)", "हिन्दी (Hindi)", "தமிழ் (Tamil)", "తెలుగు (Telugu)", "മലയാളം (Malayalam)", "मराठी (Marathi)", "ગુજરાતી (Gujarati)", "বাংলা (Bengali)", "ਪੰਜਾਬੀ (Punjabi)"];
 const LEVEL = { must: { name: "Fix before sending", cls: "bg-danger" }, should: { name: "Better to change", cls: "bg-warning" }, could: { name: "Idea", cls: "bg-info" } } as const;
@@ -163,7 +163,7 @@ export function MarkedMenu({ editor }: { editor: Editor }) {
   if (!edit) return null;
   return (
     <>
-      <BubbleMenu editor={editor} updateDelay={180} options={{ placement: "top", offset: 8, flip: true, shift: { padding: 8 } }} shouldShow={({ editor: e, state }) => e.isEditable && !state.selection.empty && !!state.selection.$from.parent.isTextblock && !proposals(e).length} className="z-40">
+      <BubbleMenu editor={editor} updateDelay={180} options={{ placement: "top", offset: 8, flip: true, shift: { padding: 8 } }} shouldShow={({ editor: e, state }) => e.isEditable && !state.selection.empty && !!state.selection.$from.parent.isTextblock && !proposals(e).length && !inFigure(state)} className="z-40">
         <div className="flex max-w-[34rem] flex-wrap items-center gap-0.5 rounded-xl border bg-popover p-1 text-popover-foreground shadow-xl" onMouseDown={(e) => { if (!(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLSelectElement)) e.preventDefault(); }}>
           {busy ? <p className="flex items-center gap-2 px-2 py-1 text-[13px]"><Loader2 className="size-4 animate-spin" /> Writing <button type="button" className="ml-2 rounded px-1.5 hover:bg-accent" onClick={() => { stop.current?.abort(); setBusy(false); }}>Stop</button></p> : (
             <>

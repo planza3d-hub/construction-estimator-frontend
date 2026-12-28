@@ -13,7 +13,7 @@ export interface Ready {
   html: string;
 }
 
-const HEAD: Record<Role, string> = { sr: "No.", what: "Description", hsn: "HSN / SAC", unit: "Unit", qty: "Qty", rate: "Rate (₹)", disc: "Disc. %", gst: "GST %", amount: "Amount (₹)", share: "Share %", text: "" };
+const HEAD: Record<Role, string> = { sr: "No.", what: "Description", hsn: "HSN / SAC", unit: "Unit", qty: "Qty", rate: "Rate (₹)", disc: "Disc. %", gst: "GST %", amount: "Amount (₹)", share: "Share %", text: "", add: "", nos: "Nos", len: "Length", wid: "Breadth", high: "Height" };
 type Col = Role | [Role, string];
 type Sum = [RowKind, string?];
 /** A price table: columns, lines (without number and amount), sums. */
@@ -50,14 +50,14 @@ ${table(["sr", "what", "unit", "qty", "rate", "amount"], [["Earthwork and founda
     html: `<h1>Your home, from plan to keys</h1><p>Dear {{client.name}},</p><p>Thank you for the time you gave us. This proposal shows how we would design and build your home at {{project.address}}, what it costs, and how we work.</p>
 <h2>What we understood</h2>${facts([["Project", "{{project.name}}"], ["Built-up area", "{{project.area}}"], ["Floors", "{{project.floors}}"], ["What matters to you", "{{x.what_matters_most}}"]])}
 <h2>What we do for you</h2>${list("<strong>Design:</strong> floor plan, 3D views, a walk through every room before a single brick is laid", "<strong>Build:</strong> foundation to finishing with our own engineer on site", "<strong>Show:</strong> photos and progress every week on your own page", "<strong>Stand by it:</strong> {{x.defect_months}} months in which we repair defects free of charge")}
-<h2>Your investment</h2>${table(["sr", "what", "unit", "qty", "rate", "amount"], [["Design and drawings", "sq ft", "2400", "60"], ["Construction, standard finish", "sq ft", "2400", "1950"], ["Kitchen and wardrobes", "sum", "1", "450000"]], [["sub", "Sub total"], ["pct", "GST 18%"], ["total", "Total"], ["words"]])}
+<h2>Your investment</h2>${table(["sr", "what", "unit", "qty", "rate", "amount"], [["Design and drawings", "sq ft", "2400", "60"], ["Construction, standard finish", "sq ft", "2400", "1950"], ["Kitchen and wardrobes", "sum", "1", "450000"]], [["sub", "Sub total"], ["pct", "GST 18%"], ["round", "Rounding"], ["total", "Total"], ["words"]])}
 <h2>How it goes on</h2>${steps("We meet and go through this proposal and the plan.", "You choose the finishes; we fix the final price.", "We sign the agreement and you get the date of the first day.", "Work starts, and you see every stage on your page.")}
 <table data-look="note"><tr><td><p>This offer holds until {{doc.due}}. Call {{company.phone}} with any question; you will talk to the person who builds your home.</p></td></tr></table>${signs(US, "client:Yes, let us start")}`,
   },
   {
     id: "boq", kind: "boq", name: "Bill of quantities", about: "Every item with quantity and rate, from your project", look: "blueprint",
     html: `<h1>Bill of quantities</h1>${facts([["Project", "{{project.name}}"], ["Site", "{{project.address}}"], ["Customer", "{{client.name}}"], ["Built-up area", "{{project.area}}"], ["Number and date", "{{doc.number}}, {{doc.date}}"]])}
-${table(["sr", "what", "unit", "qty", "rate", "amount"], ["Earthwork", ["Excavation for foundation in ordinary soil", "m³", "120", "420"], ["Filling back and compacting in layers", "m³", "62", "260"], "Concrete", ["Plain cement concrete M10 below footings", "m³", "14", "5900"], ["Reinforced concrete M25 in footings, columns, beams and slabs, without steel", "m³", "96", "8400"], ["Reinforcement steel Fe 550, cut, bent and placed", "kg", "9800", "84"], "Walls and plaster", ["Brick or block wall 230 mm in cement mortar 1:6", "m³", "88", "7200"], ["Cement plaster 12 mm inside", "m²", "640", "265"]], [["sub", "Sub total"], ["pct", "GST 18%"], ["total", "Total"], ["words"]])}
+${table(["sr", "what", "unit", "qty", "rate", "amount"], ["Earthwork", ["Excavation for foundation in ordinary soil", "m³", "120", "420"], ["Filling back and compacting in layers", "m³", "62", "260"], "Concrete", ["Plain cement concrete M10 below footings", "m³", "14", "5900"], ["Reinforced concrete M25 in footings, columns, beams and slabs, without steel", "m³", "96", "8400"], ["Reinforcement steel Fe 550, cut, bent and placed", "kg", "9800", "84"], "Walls and plaster", ["Brick or block wall 230 mm in cement mortar 1:6", "m³", "88", "7200"], ["Cement plaster 12 mm inside", "m²", "640", "265"]], [["sub", "Sub total"], ["pct", "GST 18%"], ["round", "Rounding"], ["total", "Total"], ["words"]])}
 <h2>Notes</h2>${steps("Quantities are worked out from the drawings. Paid is what is measured on site.", "Rates include material, labour, tools and scaffolding unless an item says otherwise.", "Items that are not listed are extra and are agreed in writing before the work.")}`,
   },
   {
@@ -105,14 +105,14 @@ ${signs(US, "client:Accepted by the supplier")}`,
   {
     id: "comparison", kind: "comparison", name: "Quotation comparison", about: "Three offers side by side with a decision", look: "blueprint",
     html: `<h1>Comparison of quotations</h1>${facts([["Material or work", "{{x.what_is_bought}}"], ["Project", "{{project.name}}"], ["Date", "{{doc.date}}"]])}
-<table><tr><th>What we compare</th><th>{{x.supplier_a}}</th><th>{{x.supplier_b}}</th><th>{{x.supplier_c}}</th></tr>${["Basic price", "GST", "Freight and unloading", "Total cost at site", "Make and grade", "Delivery time", "Payment terms", "Price holds until", "Our experience with them"].map((t) => `<tr><td><strong>${t}</strong></td><td></td><td></td><td></td></tr>`).join("")}</table>
+<table data-smart="1"><tr><th data-role="what">What we compare (₹)</th><th data-role="add">{{x.supplier_a}}</th><th data-role="add">{{x.supplier_b}}</th><th data-role="add">{{x.supplier_c}}</th></tr>${["Basic price", "GST", "Freight and unloading"].map((t) => `<tr data-kind="item"><td>${t}</td><td></td><td></td><td></td></tr>`).join("")}<tr data-kind="total"><td>Total cost at site</td><td></td><td></td><td></td></tr></table><h2>Terms</h2><table><tr><th>What we compare</th><th>{{x.supplier_a}}</th><th>{{x.supplier_b}}</th><th>{{x.supplier_c}}</th></tr>${["Make and grade", "Delivery time", "Payment terms", "Price holds until", "Our experience with them"].map((t) => `<tr><td><strong>${t}</strong></td><td></td><td></td><td></td></tr>`).join("")}</table>
 <h2>Recommendation</h2><p>We recommend {{x.chosen_supplier}}, because {{x.reason}}.</p>${signs("company:Prepared by", "company:Approved by")}`,
   },
   {
     id: "work_order", kind: "work_order", name: "Work order", about: "For labour and trade contractors, by rate",
     html: `<h1>Work order</h1>${two(`${who("Contractor", "party")}<p>PAN {{party.pan}}</p>`, facts([["Order no.", "{{doc.number}}"], ["Date", "{{doc.date}}"], ["Start", "{{x.start_date}}"], ["Finish by", "{{doc.due}}"], ["Site", "{{project.name}}"]]))}
 <p>Please carry out the following work at {{project.address}}. Material is given by {{x.who_gives_material}}.</p>
-${table(["sr", ["what", "Work"], "unit", "qty", "rate", "amount"], [["Block work 200 mm in cement mortar, labour only", "m³", "85", "950"], ["Inside plaster 12 mm, labour only", "m²", "620", "145"], ["Outside plaster 18 mm with scaffolding, labour only", "m²", "410", "210"]], [["sub", "Value of the work"], ["pct", "GST 18%"], ["total", "Total"], ["words"]])}
+${table(["sr", ["what", "Work"], "unit", "qty", "rate", "amount"], [["Block work 200 mm in cement mortar, labour only", "m³", "85", "950"], ["Inside plaster 12 mm, labour only", "m²", "620", "145"], ["Outside plaster 18 mm with scaffolding, labour only", "m²", "410", "210"]], [["sub", "Value of the work"], ["pct", "GST 18%"], ["round", "Rounding"], ["total", "Total"], ["words"]])}
 <h2>Conditions</h2>${steps("Paid is the work measured together on site, at the rates above. Bills every 15 days with the signed measurement sheet.", "5% of each bill is held back and paid {{x.retention_days}} days after the work is accepted. TDS is deducted as the law asks.", "Work that is not according to the drawing or not straight and level is done again at the contractor's cost.", "The contractor brings enough trained workers, pays them on time, and follows the rules for labour, insurance and safety. Helmets and belts are worn.", "Waste of material above {{x.allowed_waste_percent}}% is charged.", "Extra work only after a written order.", "For each week of delay that is the contractor's fault 1% of the value is deducted, at most 5%.")}${signs(US, "client:Accepted by the contractor")}`,
   },
   {
@@ -141,7 +141,7 @@ ${table(["sr", "what", "unit", "qty", "rate", "amount"], [["Advance for {{x.purp
   {
     id: "payment_request", kind: "payment_request", name: "Payment request", about: "Ask for the next stage, kindly and clearly", look: "terracotta",
     html: `<p>{{doc.date}}</p><p>To<br><strong>{{client.name}}</strong></p><p>{{client.address}}</p><h1>Stage payment is due</h1><p>Dear {{client.name}},</p><p>Good news from your site: <strong>{{x.finished_stage}}</strong> of {{project.name}} is finished. According to our agreement the next payment is now due.</p>
-${table(["sr", "what", "amount"], [["Payment for this stage", "0"], ["Extra work agreed in writing", "0"]], [["pct", "GST 18%"], ["fixed", "Less: already received"], ["total", "To pay by {{doc.due}}"], ["words"]])}
+${table(["sr", "what", "amount"], [["Payment for this stage", "0"], ["Extra work agreed in writing", "0"]], [["pct", "GST 18%"], ["fixed", "Less: already received"], ["round", "Rounding"], ["total", "To pay by {{doc.due}}"], ["words"]])}
 <h4>Pay to</h4><p>{{company.bank}}</p><p>Photos of the finished work are on your project page. Please call {{company.phone}} if you would like to see the site before paying.</p><p>Thank you for your trust.</p>${signs(US)}`,
   },
   {
@@ -152,12 +152,12 @@ ${table(["sr", ["what", "For"], "amount"], [["{{x.stage}}", "0"]], [["total", "R
   {
     id: "credit_note", kind: "credit_note", name: "Credit note", about: "Take back a part of an invoice",
     html: `<h1>Credit note</h1>${two(`<h4>To</h4><p><strong>{{client.name}}</strong></p><p>{{client.address}}</p><p>GSTIN {{client.gstin}}</p>`, facts([["Credit note no.", "{{doc.number}}"], ["Date", "{{doc.date}}"], ["Against invoice", "{{x.invoice_number}}"], ["Invoice date", "{{x.invoice_date}}"]]))}<p>Reason: {{x.reason}}</p>
-${table(["sr", "what", "hsn", "unit", "qty", "rate", "amount"], [["{{x.what_is_credited}}", "9954", "sum", "1", "0"]], [["sub", "Taxable value"], ["pct", "CGST 9%"], ["pct", "SGST 9%"], ["total", "Credit"], ["words"]])}${signs(US)}`,
+${table(["sr", "what", "hsn", "unit", "qty", "rate", "amount"], [["{{x.what_is_credited}}", "9954", "sum", "1", "0"]], [["sub", "Taxable value"], ["pct", "CGST 9%"], ["pct", "SGST 9%"], ["round", "Rounding"], ["total", "Credit"], ["words"]])}${signs(US)}`,
   },
   {
     id: "ra_bill", kind: "ra_bill", name: "Running bill (RA bill)", about: "Measured work with retention and TDS", look: "blueprint",
     html: `<h1>Running account bill</h1>${two(who("To", "client"), facts([["Bill no.", "{{doc.number}}"], ["Date", "{{doc.date}}"], ["RA bill", "{{x.ra_bill_number}}"], ["Work order", "{{x.work_order_number}}"], ["Period", "{{x.period}}"]]))}
-${table(["sr", ["what", "Item"], "unit", ["text", "Until last bill"], ["qty", "This bill"], "rate", "amount"], [["RCC M25 in slabs", "m³", "42", "18.5", "8400"], ["Reinforcement steel", "kg", "4100", "1850", "84"], ["Block work 200 mm", "m³", "0", "26", "7200"]], [["sub", "Value of this bill"], ["pct", "CGST 9%"], ["pct", "SGST 9%"], ["pct", "Less: retention 5%"], ["pct", "Less: TDS 1%"], ["fixed", "Less: advance recovered"], ["total", "To pay"], ["words"]])}
+${table(["sr", ["what", "Item"], "unit", ["text", "Until last bill"], ["qty", "This bill"], "rate", "amount"], [["RCC M25 in slabs", "m³", "42", "18.5", "8400"], ["Reinforcement steel", "kg", "4100", "1850", "84"], ["Block work 200 mm", "m³", "0", "26", "7200"]], [["sub", "Value of this bill"], ["pct", "CGST 9%"], ["pct", "SGST 9%"], ["pct", "Less: retention 5%"], ["pct", "Less: TDS 1%"], ["fixed", "Less: advance recovered"], ["round", "Rounding"], ["total", "To pay"], ["words"]])}
 <p>Measured together on {{x.date_of_measurement}}. The measurement sheets are attached.</p>${signs(US, "client:Checked and accepted")}`,
   },
   {
@@ -168,7 +168,7 @@ ${table(["sr", ["what", "Item"], "unit", ["text", "Until last bill"], ["qty", "T
   {
     id: "extra_work", kind: "extra_work", name: "Extra work order", about: "A change with its price and extra days", look: "terracotta",
     html: `<h1>Extra work</h1>${facts([["Number and date", "{{doc.number}}, {{doc.date}}"], ["Project", "{{project.name}}"], ["Customer", "{{client.name}}"], ["Asked for by", "{{x.asked_by}}"]])}<h2>What changes</h2><p>{{x.description_of_the_change}}</p>
-${table(["sr", "what", "unit", "qty", "rate", "amount"], [["{{x.extra_item}}", "sq ft", "0", "0"]], [["sub", "Sub total"], ["pct", "GST 18%"], ["total", "Price of the change"], ["words"]])}<p>The time for the project becomes <strong>{{x.extra_days}} days</strong> longer. The work starts after both sides have signed. All other terms of the agreement stay the same.</p>${signs(US, "client:Approved by the customer")}`,
+${table(["sr", "what", "unit", "qty", "rate", "amount"], [["{{x.extra_item}}", "sq ft", "0", "0"]], [["sub", "Sub total"], ["pct", "GST 18%"], ["round", "Rounding"], ["total", "Price of the change"], ["words"]])}<p>The time for the project becomes <strong>{{x.extra_days}} days</strong> longer. The work starts after both sides have signed. All other terms of the agreement stay the same.</p>${signs(US, "client:Approved by the customer")}`,
   },
   {
     id: "challan", kind: "challan", name: "Delivery challan", about: "Material on its way, with vehicle", look: "plain",
@@ -178,12 +178,12 @@ ${table(["sr", "what", "unit", "qty", "rate", "amount"], [["{{x.extra_item}}", "
   {
     id: "measurement", kind: "measurement", name: "Measurement sheet", about: "Numbers and sizes taken on site", look: "blueprint",
     html: `<h1>Measurement sheet</h1>${facts([["Project", "{{project.name}}"], ["Contractor", "{{party.name}}"], ["Work order", "{{x.work_order_number}}"], ["Measured on", "{{doc.date}}"]])}
-<table><tr><th>Item and place</th><th>Nos</th><th>Length</th><th>Breadth</th><th>Height</th><th>Quantity</th><th>Unit</th></tr>${Array.from({ length: 12 }, () => "<tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>").join("")}</table><p>Measured together and found correct.</p>${signs("company:Site engineer", "client:Contractor")}`,
+<table data-smart="1"><tr><th data-role="what">Item and place</th><th data-role="nos">Nos</th><th data-role="len">Length</th><th data-role="wid">Breadth</th><th data-role="high">Height</th><th data-role="qty">Quantity</th><th data-role="unit">Unit</th></tr>${Array.from({ length: 12 }, () => "<tr data-kind=\"item\"><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>").join("")}</table><p>Measured together and found correct.</p>${signs("company:Site engineer", "client:Contractor")}`,
   },
   {
     id: "site_report", kind: "site_report", name: "Daily site report", about: "Weather, people, work, material", look: "site",
     html: `<h1>Daily site report</h1>${facts([["Project", "{{project.name}}"], ["Date", "{{doc.date}}"], ["Weather", "{{x.weather}}"], ["Written by", "{{x.site_engineer}}"]])}
-<h2>People on site</h2><table><tr><th>Trade</th><th>Contractor</th><th>Skilled</th><th>Helpers</th></tr>${["Mason", "Bar bender", "Carpenter", "Electrician"].map((t) => `<tr><td>${t}</td><td></td><td></td><td></td></tr>`).join("")}</table>
+<h2>People on site</h2><table data-smart="1"><tr><th data-role="what">Trade</th><th data-role="text">Contractor</th><th data-role="add">Skilled</th><th data-role="add">Helpers</th></tr>${["Mason", "Bar bender", "Carpenter", "Electrician"].map((t) => `<tr data-kind="item"><td>${t}</td><td></td><td></td><td></td></tr>`).join("")}<tr data-kind="total"><td colspan="2">Together</td><td></td><td></td></tr></table>
 <h2>Work done today</h2>${list("{{x.work_done}}")}<h2>Material received</h2><table><tr><th>Material</th><th>Quantity</th><th>Supplier and challan</th></tr><tr><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td></tr></table>
 <h2>Problems and delays</h2><p>{{x.problems}}</p><h2>Plan for tomorrow</h2><p>{{x.plan_for_tomorrow}}</p>${signs("company:Site engineer")}`,
   },
