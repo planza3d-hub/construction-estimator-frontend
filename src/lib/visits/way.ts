@@ -14,9 +14,6 @@ export function lookOf([x, y, z, w]: Q4): { yaw: number; pitch: number } {
 export const turnTo = (from: number, to: number) => { const d = (to - from) % (Math.PI * 2); return d > Math.PI ? d - Math.PI * 2 : d < -Math.PI ? d + Math.PI * 2 : d; };
 export const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 
-/** How far (m) from the filmed way one may stand: beyond that the picture gets poor. */
-export const AWAY = 0.55;
-
 export class Way {
   readonly steps: Step[];
   private near: { to: number; far: number }[][] | null = null;
@@ -86,10 +83,18 @@ export class Way {
     }
     return best;
   }
-  /** Keeps a place close to the way. */
-  hold(x: number, z: number, y: number, t?: number) {
+  /** Which way along the film leads there, and seconds of film for each metre. */
+  along(t: number, x: number, z: number, on: boolean): { way: 1 | -1; pace: number } {
+    const a = this.at(t - 0.4), b = this.at(t + 0.4), same = a.shot === b.shot, dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz);
+    // turning on the spot in the film: go on slowly in the order it was walked
+    if (!same || l < 0.05) return { way: on ? 1 : -1, pace: 1.6 };
+    const to = (dx * x + dz * z) / l;
+    return { way: Math.abs(to) < 0.25 ? (on ? 1 : -1) : to > 0 ? 1 : -1, pace: Math.min(3, 0.8 / l) };
+  }
+  /** Keeps a place close to the way. `away`: how far (m) one may stand from it; beyond that the picture gets poor. */
+  hold(x: number, z: number, y: number, t?: number, away = 0.55) {
     const n = this.nearest(x, z, y, t);
-    if (n.far > AWAY) { const k = AWAY / n.far; return { ...n, px: n.x + (x - n.x) * k, pz: n.z + (z - n.z) * k }; }
+    if (n.far > away) { const k = away / n.far; return { ...n, px: n.x + (x - n.x) * k, pz: n.z + (z - n.z) * k }; }
     return { ...n, px: x, pz: z };
   }
 

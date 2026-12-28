@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Box, Check, Clapperboard, Eye, Footprints, Link2, Loader2, MapPinPlus, MousePointer2, Play, RefreshCw, Sparkles, Trash2, TriangleAlert, UploadCloud, Users } from "lucide-react";
+import { ArrowLeft, Box, Check, Clapperboard, Eye, Footprints, LayoutGrid, Link2, Loader2, MapPinPlus, MousePointer2, Play, RefreshCw, Sparkles, Trash2, TriangleAlert, UploadCloud, Users } from "lucide-react";
 import { toast } from "sonner";
 import { errorMessage } from "@/lib/api";
 import { may, useAuth } from "@/lib/auth";
@@ -21,7 +21,7 @@ import { goodColour, onAccent, roomsOf } from "@/lib/visits/look";
 import type { Home, HomeData, Link as LinkT, LiveWord, P3, Quality, Room, Scan, Spot } from "@/lib/visits/types";
 import { AddFilm, FilmingGuide, QUALITIES, size } from "./add-film";
 import { DetailsTab, LinksTab, QuestionsTab, RoomsTab, type Save } from "./desk-tabs";
-import { Arrows, DoorButton, NamesAbove, PlanMap, Pinned, RoomStrip, Stage, TourBar, glass, piecesOf, useEngine } from "./viewer";
+import { AllRooms, Arrows, DoorButton, NamesAbove, PlanMap, Pinned, RoomStrip, Stage, TourBar, glass, piecesOf, sharpOf, useEngine } from "./viewer";
 
 export function VisitDesk() {
   const { id } = useParams<{ id: string }>();
@@ -191,6 +191,7 @@ function Room3D({ home, scans, data, can, tab, setTab, open, save, draft, links,
     return () => engine.picks(null);
   }, [engine, pick]);
   const picture = (r: Room) => { const s = scans.find((x) => x.id === r.scan); return s && r.still ? file(s.id, r.still, s.result.v) : null; };
+  const board = now.mode === "above" && !!engine?.real;
   const point = () => setPick(pick ? null : { words: "Touch something to show it to your customer", got: (at) => { const h = engine!.here(); void visits.say(host!.id, { point: { scan: h.scan, part: h.part, at } }); setPick(null); } });
   return (
     <>
@@ -200,11 +201,12 @@ function Room3D({ home, scans, data, can, tab, setTab, open, save, draft, links,
           {named && <NamesAbove engine={engine} now={now} rooms={rooms} />}
         </Stage>
         {!now.ready && !now.error && <div className="absolute inset-0 grid place-items-center text-sm text-white/85"><span className="flex items-center gap-2"><Loader2 className="size-4 animate-spin" /> Opening the home, {Math.round((now.loading ?? 1) * 95)}%</span></div>}
+        {now.ready && <AllRooms engine={engine} now={now} rooms={rooms} picture={(r) => sharpOf(pieces, r) ?? picture(r)} />}
         {now.ready && (
           <div className="pointer-events-none absolute inset-0 z-10 flex flex-col p-3 [&_button]:pointer-events-auto [&_input]:pointer-events-auto [&_nav]:pointer-events-auto [&_svg[role=img]]:pointer-events-auto">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div role="group" aria-label="How to look" className={cn("flex gap-0.5 rounded-xl p-1 [&_svg]:size-4", glass)}>
-                {([["tour", "Guided tour", <Play key="p" />], ["walk", "Walk", <Footprints key="f" />], ["above", "From above", <Box key="b" />]] as const).map(([m, l, icon]) => <button key={m} type="button" aria-pressed={now.mode === m} onClick={() => (m === "tour" ? engine?.play(true) : m === "walk" ? engine?.walk() : engine?.above())} className={cn("flex h-9 items-center gap-2 rounded-lg px-3 text-[13px] font-medium transition", now.mode === m ? "bg-[var(--accent-c)] text-[var(--on-accent)]" : "hover:bg-white/15")}>{icon}<span className="max-sm:sr-only">{l}</span></button>)}
+                {([["tour", "Guided tour", <Play key="p" />], ["walk", "Walk", <Footprints key="f" />], ["above", engine?.real ? "All rooms" : "From above", engine?.real ? <LayoutGrid key="b" /> : <Box key="b" />]] as const).map(([m, l, icon]) => <button key={m} type="button" aria-pressed={now.mode === m} onClick={() => (m === "tour" ? engine?.play(true) : m === "walk" ? engine?.walk() : engine?.above())} className={cn("flex h-9 items-center gap-2 rounded-lg px-3 text-[13px] font-medium transition", now.mode === m ? "bg-[var(--accent-c)] text-[var(--on-accent)]" : "hover:bg-white/15")}>{icon}<span className="max-sm:sr-only">{l}</span></button>)}
               </div>
               {pick && <p className="flex items-center gap-2 rounded-xl bg-[var(--accent-c)] px-3 py-2 text-sm font-medium text-[var(--on-accent)]"><MapPinPlus className="size-4" /> {pick.words} <button type="button" onClick={() => setPick(null)} className="rounded-md bg-black/15 px-2 py-0.5 text-xs font-semibold">Cancel</button></p>}
               {host && !pick && <div className="flex flex-wrap items-center gap-2 rounded-xl bg-[#4aa8ff] px-3 py-2 text-sm font-medium text-black"><Users className="size-4" /> {live.there ? `${host.for_name} walks with you` : `Waiting for ${host.for_name} to open the link`}
@@ -212,9 +214,9 @@ function Room3D({ home, scans, data, can, tab, setTab, open, save, draft, links,
                 <button type="button" onClick={() => setHost(null)} className="rounded-md bg-black/80 px-2 py-1 text-xs font-semibold text-white hover:bg-black">End</button></div>}
             </div>
             <div className="mt-auto flex items-end justify-between gap-3">
-              <div>{now.mode !== "tour" && <Arrows engine={engine} />}</div>
+              <div>{now.mode !== "tour" && !board && <Arrows engine={engine} />}</div>
               <DoorButton engine={engine} now={now} rooms={rooms} />
-              <PlanMap engine={engine} now={now} rooms={named ? rooms : []} guest={live.guest} />
+              {!board && <PlanMap engine={engine} now={now} rooms={named ? rooms : []} guest={live.guest} />}
             </div>
             <div className="mt-2 flex flex-col items-center gap-2">{now.mode === "tour" && <TourBar engine={engine} now={now} rooms={rooms} className="max-w-3xl" />}<RoomStrip rooms={rooms} now={now} engine={engine} picture={picture} /></div>
           </div>

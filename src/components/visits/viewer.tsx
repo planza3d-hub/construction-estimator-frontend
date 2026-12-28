@@ -13,7 +13,7 @@ const none = () => () => {};
 const idle = () => IDLE;
 
 export function piecesOf(scans: { id: string; result: ScanResult | null }[], file: (scan: string, name: string, v: string) => string): Piece[] {
-  return scans.flatMap((s) => (s.result ? s.result.parts.map((r, part) => ({ scan: s.id, part, url: file(s.id, r.file, s.result!.v), r })) : []));
+  return scans.flatMap((s) => (s.result ? s.result.parts.map((r, part) => ({ scan: s.id, part, url: file(s.id, r.file, s.result!.v), file: (name: string) => file(s.id, name, s.result!.v), r })) : []));
 }
 
 /** Starts the 3D view on a canvas. `pieces` must stay the same object while the home is the same. */
@@ -96,6 +96,7 @@ export function PlanMap({ engine, now, rooms, guest, folded, className }: { engi
       <svg viewBox={`${x0} ${z0} ${size} ${size}`} role="img" aria-label="Map of the home. Touch it to go there." className="block aspect-square w-full cursor-pointer bg-black/40"
         onClick={(e) => { const m = e.currentTarget.getScreenCTM(); if (!m) return; const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse()), n = way.nearest(p.x, p.y), s = way.at(n.t); engine.spot({ scan: piece.scan, part: piece.part, p: [n.x, n.y, n.z], yaw: s.yaw, pitch: 0 }); }}>
         {map && <image href={map.url} x={map.x0} y={map.z0} width={map.size} height={map.size} />}
+        {!map && <path d={line} fill="none" stroke="white" strokeOpacity={0.13} strokeWidth={1.1} strokeLinejoin="round" strokeLinecap="round" />}
         <path d={line} fill="none" stroke="white" strokeOpacity={0.45} strokeWidth={u * 0.8} strokeLinejoin="round" strokeDasharray={`${u * 1.6} ${u * 1.8}`} />
         {rooms.filter((r) => r.scan === piece.scan && r.part === piece.part).map((r) => { const s = way.at(r.best); return <circle key={r.id} cx={s.x} cy={s.z} r={u * 1.7} fill={r.id === now.room ? "var(--accent-c)" : "white"} stroke="#14181c" strokeWidth={u * 0.5}><title>{r.name}</title></circle>; })}
         {guest && guest.scan === piece.scan && guest.part === piece.part && <g><path d={cone(guest.yaw, guest.p[0], guest.p[2], u * 13)} fill="#4aa8ff" fillOpacity={0.5} /><circle cx={guest.p[0]} cy={guest.p[2]} r={u * 2.6} fill="#4aa8ff" stroke="white" strokeWidth={u * 0.7} /></g>}
@@ -167,9 +168,45 @@ export function Pinned({ engine, piece, at, reach, children, className }: { engi
   return <div ref={box} className={cn("invisible absolute left-0 top-0 will-change-transform", className)}><div className="absolute -translate-x-1/2 -translate-y-1/2">{children}</div></div>;
 }
 
+/** Every room as a large picture of the film: a touch goes in. */
+export function AllRooms({ engine, now, rooms, picture, liked, className }: { engine: Engine | null; now: Now; rooms: Room[]; picture: (r: Room, large?: boolean) => string | null; liked?: Set<string>; className?: string }) {
+  if (!engine?.real || now.mode !== "above" || now.veil) return null;
+  return (
+    <div className={cn("absolute inset-0 z-[5] overflow-y-auto overscroll-contain bg-[#101316]/90 px-4 pb-44 pt-20 backdrop-blur-xl [scrollbar-width:thin] sm:px-8", className)}>
+      <div className="mx-auto max-w-6xl">
+        <h2 className="visit-in text-2xl font-semibold tracking-tight sm:text-3xl">All rooms</h2>
+        <p className="visit-in mt-1 text-sm text-white/75">Touch a room to stand in it.</p>
+        <div className="mt-5 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
+          {rooms.map((r, i) => {
+            const src = picture(r, true);
+            return (
+              <button key={r.id} type="button" onClick={() => engine.room(r.id)} style={{ animationDelay: `${Math.min(i, 9) * 45}ms`, animationFillMode: "backwards" }}
+                className={cn("visit-in group @container relative aspect-[16/10] overflow-hidden rounded-2xl bg-white/5 text-left shadow-xl outline-none ring-1 ring-white/10 transition hover:-translate-y-0.5 hover:ring-2 hover:ring-[var(--accent-c)] focus-visible:ring-2 focus-visible:ring-[var(--accent-c)]", i === 0 && rooms.length % 2 === 1 && "max-lg:col-span-2")}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                {src && <img src={src} alt="" loading={i < 6 ? "eager" : "lazy"} decoding="async" className="absolute inset-0 size-full object-cover transition duration-700 ease-out group-hover:scale-105" />}
+                <span className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-transparent" />
+                {r.id === now.room && <span className="absolute left-3 top-3 rounded-full bg-[var(--accent-c)] px-2.5 py-1 text-xs font-semibold text-[var(--on-accent)]">You are here</span>}
+                <span className="absolute inset-x-0 bottom-0 flex items-end gap-2 p-3 sm:p-4"><span className="min-w-0 flex-1"><span className="block truncate text-base font-semibold sm:text-lg">{liked?.has(r.id) ? "♥ " : ""}{r.name}</span>{r.note && <span className="mt-0.5 hidden text-xs leading-snug text-white/80 @min-[17rem]:line-clamp-2">{r.note}</span>}</span><ArrowRight className="mb-1 size-5 shrink-0 opacity-0 transition group-hover:translate-x-0.5 group-hover:opacity-100 max-sm:hidden" /></span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+/** The film's own picture nearest to the best second of a room. */
+export function sharpOf(pieces: Piece[], r: Room): string | null {
+  const p = pieces.find((x) => x.scan === r.scan && x.part === r.part);
+  if (!p?.r.lens) return null;
+  let b = p.r.path[0];
+  for (const s of p.r.path) if (Math.abs(s.t - r.best) < Math.abs(b.t - r.best)) b = s;
+  return b.f ? p.file(`s-${b.f}.jpg`) : null;
+}
+
 /** Seen from above, every room carries its name; a touch goes in. */
 export function NamesAbove({ engine, now, rooms }: { engine: Engine | null; now: Now; rooms: Room[] }) {
-  if (!engine || now.mode !== "above" || now.veil) return null;
+  if (!engine || engine.real || now.mode !== "above" || now.veil) return null;
   return rooms.map((r) => {
     const i = engine.pieces.findIndex((p) => p.scan === r.scan && p.part === r.part);
     if (i !== now.piece) return null;

@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Box, CalendarHeart, Clapperboard, Footprints, Heart, Info, Link2Off, Loader2, Maximize, MessageCircleQuestion, Minimize, MoreHorizontal, Phone, Play, Ruler, Share2, Users, Volume2, VolumeX, X } from "lucide-react";
+import { ArrowRight, Box, CalendarHeart, Clapperboard, Footprints, Heart, Info, LayoutGrid, Link2Off, Loader2, Maximize, MessageCircleQuestion, Minimize, MoreHorizontal, Phone, Play, Ruler, Share2, Users, Volume2, VolumeX, X } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError, errorMessage } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -12,7 +12,7 @@ import { tour } from "@/lib/visits/api";
 import { goodColour, onAccent, posterOf, roomsOf, waNumber } from "@/lib/visits/look";
 import type { LiveWord, OpenHome, P3, Room, Tag } from "@/lib/visits/types";
 import { dist } from "@/lib/visits/way";
-import { Arrows, DoorButton, NamesAbove, PlanMap, Pinned, RoomStrip, Stage, TourBar, glass, piecesOf, useEngine } from "./viewer";
+import { AllRooms, Arrows, DoorButton, NamesAbove, PlanMap, Pinned, RoomStrip, Stage, TourBar, glass, piecesOf, sharpOf, useEngine } from "./viewer";
 import { AskPanel, InfoPanel, VisitPanel } from "./visitor-panels";
 
 export function TourPage() {
@@ -81,6 +81,7 @@ function Visit({ k, h, again }: { k: string; h: OpenHome; again: () => void }) {
     try { if (navigator.share) await navigator.share({ title: h.title, url: location.href }); else { await navigator.clipboard.writeText(location.href); toast.success("The link is copied. Send it to your family."); } } catch { /* closed again */ }
   };
   const mode = (m: "tour" | "walk" | "above") => { setFilm(false); if (m === "tour") engine?.play(true); else if (m === "walk") engine?.walk(); else engine?.above(); };
+  const board = now.mode === "above" && !!engine?.real;
   const watch = () => { engine?.play(false); setFilm(true); setVoice(false); };
   const phone = d.contact?.phone, wa = d.contact?.whatsapp || d.contact?.phone;
   const scan = pieces[now.piece]?.scan ?? h.scans[0].id, res = h.scans.find((s) => s.id === scan)!.result;
@@ -103,10 +104,12 @@ function Visit({ k, h, again }: { k: string; h: OpenHome; again: () => void }) {
 
       {film && <Film src={file(scan, res.watch, res.v)} poster={file(scan, res.poster, res.v)} at={now.t} onClose={(t) => { setFilm(false); const i = pieces.findIndex((p, n) => p.scan === scan && engine && t <= engine.ways[n].to + 0.5); if (t > 0.5 && i >= 0) engine?.seek(i, t); }} />}
 
+      {inside && !film && <AllRooms engine={engine} now={now} rooms={rooms} picture={(r) => sharpOf(pieces, r) ?? picture(r)} liked={liked} />}
+
       {inside && (
         <div className="pointer-events-none absolute inset-0 z-10 flex flex-col p-3 max-sm:p-2 [&>*]:pointer-events-none [&_a]:pointer-events-auto [&_button]:pointer-events-auto [&_input]:pointer-events-auto [&_nav]:pointer-events-auto [&_svg[role=img]]:pointer-events-auto [&_video]:pointer-events-auto">
           {h.own && <p className="mx-auto mb-2 rounded-full bg-[#4aa8ff] px-4 py-1 text-xs font-semibold text-black">This is what your customer sees. Your visit is not counted.</p>}
-          <header className="flex items-start gap-2">
+          <header className="relative z-10 flex items-start gap-2">
             <Company h={h} />
             <div className="ml-auto flex items-center gap-1.5">
               {!film && <div className={cn("flex items-center gap-0.5 rounded-xl p-1", glass)}>
@@ -132,7 +135,7 @@ function Visit({ k, h, again }: { k: string; h: OpenHome; again: () => void }) {
           </header>
 
           {!film && <div className="mt-3 flex flex-col items-start gap-2">
-            {room && named && (
+            {room && named && !board && (
               <section key={room.id} aria-live="polite" className={cn("visit-in w-72 max-w-full rounded-2xl p-3.5 max-sm:w-60 max-sm:p-2.5", glass)}>
                 <div className="flex items-start gap-2"><h2 className="min-w-0 flex-1 text-lg font-semibold leading-tight max-sm:text-base">{room.name}</h2>
                   <button type="button" aria-pressed={liked.has(room.id)} aria-label={liked.has(room.id) ? `You like the ${room.name}` : `I like the ${room.name}`} onClick={() => void like(room)} className="grid size-8 shrink-0 place-items-center rounded-full bg-white/12 transition hover:bg-white/25"><Heart className={cn("size-4 transition", liked.has(room.id) && "scale-110 fill-[#ff5b6e] text-[#ff5b6e]")} /></button></div>
@@ -141,14 +144,14 @@ function Visit({ k, h, again }: { k: string; h: OpenHome; again: () => void }) {
             )}
             {live.on && <p className="flex items-center gap-2 rounded-xl bg-[#4aa8ff] px-3 py-2 text-sm font-medium text-black"><Users className="size-4" /> {live.by || "The company"} {live.follow ? "is showing you around" : "is here with you"} <button type="button" onClick={live.flip} className="rounded-md bg-black/15 px-2 py-0.5 text-xs font-semibold hover:bg-black/25">{live.follow ? "Look by myself" : "Follow"}</button></p>}
             {rule !== null && <p className={cn("flex items-center gap-2 rounded-xl px-3 py-2 text-sm", glass)}><Ruler className="size-4 text-[#f7ce51]" /> {rule === "wait" ? "Touch where to start" : !rule.b ? "Now touch where to end" : "Touch again for a new length"} <button type="button" onClick={() => setRule(null)} className="rounded-md bg-white/15 px-2 py-0.5 text-xs font-semibold hover:bg-white/30">Done</button></p>}
-            {now.unseen && rule === null && <p className={cn("visit-in rounded-xl px-3 py-2 text-xs text-white/85", glass)}>This side was not filmed. Turn back for the clear view.</p>}
+            {now.unseen && !engine?.real && rule === null && <p className={cn("visit-in rounded-xl px-3 py-2 text-xs text-white/85", glass)}>This side was not filmed. Turn back for the clear view.</p>}
           </div>}
 
           {!film && <div className="mt-auto flex items-end justify-between gap-3">
-            <div className="shrink-0">{now.mode !== "tour" && <Arrows engine={engine} className="max-sm:[&_button]:size-10" />}</div>
+            <div className="shrink-0">{now.mode !== "tour" && !board && <Arrows engine={engine} className="max-sm:[&_button]:size-10" />}</div>
             <div className="mb-1 flex min-w-0 flex-col items-center gap-2"><DoorButton engine={engine} now={now} rooms={rooms} />
-              {now.mode === "above" && <p className={cn("rounded-full px-3 py-1.5 text-center text-xs", glass)}>Touch a place to stand there</p>}</div>
-            <PlanMap engine={engine} now={now} rooms={named ? rooms : []} folded={typeof window !== "undefined" && window.innerWidth < 640} />
+              {now.mode === "above" && !board && <p className={cn("rounded-full px-3 py-1.5 text-center text-xs", glass)}>Touch a place to stand there</p>}</div>
+            {!board && <PlanMap engine={engine} now={now} rooms={named ? rooms : []} folded={typeof window !== "undefined" && (window.innerWidth < 640 || window.innerHeight < 500)} />}
           </div>}
 
           <footer className="mt-2 flex flex-col items-center gap-2">
@@ -157,7 +160,7 @@ function Visit({ k, h, again }: { k: string; h: OpenHome; again: () => void }) {
               <div role="group" aria-label="How to look" className={cn("flex shrink-0 gap-0.5 rounded-2xl p-1.5", glass)}>
                 <Way icon={<Play />} label="Guided tour" on={!film && now.mode === "tour"} onClick={() => mode("tour")} />
                 <Way icon={<Footprints />} label="Walk" on={!film && now.mode === "walk"} onClick={() => mode("walk")} />
-                <Way icon={<Box />} label="From above" on={!film && now.mode === "above"} onClick={() => mode("above")} />
+                <Way icon={engine?.real ? <LayoutGrid /> : <Box />} label={engine?.real ? "All rooms" : "From above"} on={!film && now.mode === "above"} onClick={() => mode("above")} />
                 {!d.hide?.film && <Way icon={<Clapperboard />} label="Video" on={film} onClick={watch} />}
               </div>
               {!film && <RoomStrip rooms={rooms} now={now} engine={engine} picture={picture} liked={liked} />}

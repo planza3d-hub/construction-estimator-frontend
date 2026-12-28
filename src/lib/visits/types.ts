@@ -12,7 +12,11 @@ export interface PartResult {
   fov: number;
   shape: number;
   /** The way that was walked: second of the film, place, look. */
-  path: { t: number; p: P3; q: Q4 }[];
+  path: { t: number; p: P3; q: Q4; /** Name of its picture. */ f?: string }[];
+  /** The straight view and the film's own lens (focal lengths, middle, bends), as shares of the picture. */
+  lens?: { flat: [number, number, number, number]; film: number[] };
+  /** Distances for each picture: across and down. */
+  deep?: [number, number];
 }
 export interface Still { file: string; part: number; at: number }
 export interface ScanResult { v: string; seconds: number; pictures: number; placed: number; parts: PartResult[]; stills: Still[]; poster: string; watch: string }

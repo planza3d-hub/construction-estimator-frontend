@@ -3,9 +3,10 @@
 import * as T from "three";
 import { SparkRenderer, SplatMesh, dyno } from "@sparkjsdev/spark";
 import type { P3, PartResult, Room, Spot } from "@/lib/visits/types";
+import { Photos } from "./photos";
 import { Way, mix, roomAt, steady, turnTo } from "@/lib/visits/way";
 
-export interface Piece { scan: string; part: number; url: string; r: PartResult }
+export interface Piece { scan: string; part: number; url: string; file: (name: string) => string; r: PartResult }
 export type Mode = "tour" | "walk" | "above";
 export interface Now {
   /** The first place can be seen. */
@@ -48,6 +49,7 @@ export class Engine {
   private cam = new T.PerspectiveCamera(60, 1, EYE, FAR);
   private meshes = new Map<number, Promise<SplatMesh>>();
   private shown: SplatMesh | null = null;
+  private photos: Photos | null = null;
   /** Height where the home is cut open, and the box that is kept around it. */
   private cut = { high: dyno.dynoFloat(1e4), low: dyno.dynoVec3(new T.Vector3(-1e4, -1e4, -1e4)), top: dyno.dynoVec3(new T.Vector3(1e4, 1e4, 1e4)), big: dyno.dynoFloat(1e4) };
   private pos = new T.Vector3();
@@ -88,7 +90,7 @@ export class Engine {
     this.scene.add(this.spark);
     // the graphics inside most office computers
     const g = this.gl.getContext(), info = g.getExtension("WEBGL_debug_renderer_info");
-    if (!this.small && /Intel|UHD|Iris|SwiftShader|Radeon\(TM\) Graphics|Vega/i.test(String(g.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : g.RENDERER)))) { this.ease(); this.ratio = Math.min(this.ratio, 0.8); }
+    if (!this.small && /Intel|UHD|Iris|SwiftShader|Radeon\(TM\) Graphics|Vega/i.test(String(g.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : g.RENDERER)))) { this.ease(); this.ratio = Math.min(this.ratio, this.real ? 1.25 : 0.8); }
     const o = new ResizeObserver(() => this.size());
     o.observe(canvas.parentElement!);
     this.off.push(() => o.disconnect());
@@ -114,6 +116,9 @@ export class Engine {
     this.now = { ...this.now, ...n };
     this.seen.forEach((f) => f());
   }
+
+  /** The film's own pictures are there: rooms are shown with them, and one stays where they are sharp. */
+  get real() { return !!this.pieces[0]?.r.lens; }
 
   // ---------- places ----------
   private load(i: number, tell?: (k: number) => void): Promise<SplatMesh> {
@@ -146,8 +151,14 @@ export class Engine {
     this.shown = m;
     this.scene.add(m);
     const way = this.ways[i];
+    if (!this.photos || this.now.piece !== i) {
+      this.photos?.dispose();
+      this.photos = new Photos(this.pieces[i].r, this.pieces[i].file, this.easy || this.small);
+      this.photos.onNew = () => this.awake(500);
+    }
+    this.photos.cut();
     this.now = { ...this.now, piece: i };
-    if (!this.maps.has(i)) await this.draw(i);
+    if (!this.real && !this.maps.has(i)) await this.draw(i);
     if (this.dead || turn !== this.busy) return;
     const s = way.at(t ?? way.from);
     if (spot) { this.pos.set(...spot.p); this.yaw = spot.yaw; this.pitch = spot.pitch; } else { this.pos.set(s.x, s.y, s.z); this.yaw = s.yaw; this.pitch = s.pitch * 0.6; }
@@ -156,9 +167,12 @@ export class Engine {
     this.lid(false);
     const now = spot ? way.nearest(this.pos.x, this.pos.z, this.pos.y).t : s.t;
     this.tell({ piece: i, t: now, mode: mode ?? (this.now.mode === "above" ? "walk" : this.now.mode) });
+    this.size(false);
     this.awake(1500);
+    this.move(0, performance.now());
     // the drawing order is worked out beside the page: wait until it is there
-    await this.settle();
+    await Promise.all([this.settle(), Promise.race([this.photos.begin(this.cam), rest(6000)])]);
+    await this.settle(6);
     if (this.dead || turn !== this.busy) return;
     this.tell({ veil: false, loading: null, ready: true });
     // the next part is fetched while this one is looked at; phones keep two
@@ -230,7 +244,7 @@ export class Engine {
     if (!on) return this.tell({ playing: false });
     this.lead = null;
     const begin = () => { this.aside = { yaw: 0, pitch: 0, at: 0 }; this.tell({ mode: "tour", playing: true, led: false }); this.awake(); };
-    if (this.now.mode === "above") return void this.enter(this.now.piece, undefined, "tour", this.now.t).then(begin);
+    if (this.now.mode === "above" && !this.real) return void this.enter(this.now.piece, undefined, "tour", this.now.t).then(begin);
     if (this.now.mode === "tour") {
       if (this.now.piece === this.pieces.length - 1 && this.now.t >= way.to - 0.05) return void this.enter(0, undefined, "tour").then(begin);
       return begin();
@@ -243,13 +257,14 @@ export class Engine {
   speed(x: number) { this.tell({ speed: x }); }
   /** Walk freely from here. */
   walk() {
-    if (this.now.mode === "above") return void this.enter(this.now.piece, undefined, "walk", this.now.t);
+    if (this.now.mode === "above" && !this.real) return void this.enter(this.now.piece, undefined, "walk", this.now.t);
     this.lead = null;
     this.tell({ mode: "walk", playing: false, led: false });
     this.awake();
   }
   above() {
     this.trip = null; this.lead = null;
+    if (this.real) return this.tell({ mode: "above", playing: false, led: false });
     const b = this.ways[this.now.piece].bounds();
     this.orbit = { yaw: 0.5, tilt: 1.02, far: Math.max(5, Math.max(b.x1 - b.x0, b.z1 - b.z0) * 0.95 + 3), x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2 };
     this.lid(true);
@@ -325,11 +340,12 @@ export class Engine {
   /** The picture of now lies over the new place and fades away, like in a film. */
   private jump(there: () => void) {
     const c = this.over, box = this.canvas;
-    this.gl.render(this.scene, this.cam);
+    this.paint(0, false);
     c.width = box.width; c.height = box.height;
     c.getContext("2d")?.drawImage(box, 0, 0);
     c.style.transition = "none"; c.style.opacity = "1";
     there();
+    this.photos?.cut();
     this.awake(1200);
     // the drawing order of the new place comes a moment later
     clearTimeout(this.fading);
@@ -360,7 +376,8 @@ export class Engine {
   /** The point under the finger, on the thing itself. */
   point(x: number, y: number): P3 | null {
     if (!this.shown) return null;
-    const mesh = this.shown, middle = this.ray(x, y).ray;
+    const mesh = this.shown, middle = this.ray(x, y).ray, d = this.photos?.hit(this.ray(x, y));
+    if (d) { const p = middle.at(d, new T.Vector3()); return [p.x, p.y, p.z].map((v) => Math.round(v * 1000) / 1000) as P3; }
     const far = (dx: number, dy: number) => {
       const hits: { distance: number; point: T.Vector3; object: T.Object3D }[] = [];
       mesh.raycast(this.ray(x + dx, y + dy), hits);
@@ -393,7 +410,7 @@ export class Engine {
     const k = ray.direction.y < -0.06 ? (floor - ray.origin.y) / ray.direction.y : Infinity;
     const flat = Math.hypot(ray.direction.x, ray.direction.z) || 1, far = Math.min(k * flat, 7) || 2.5;
     const gx = this.pos.x + (ray.direction.x / flat) * Math.min(far, k === Infinity ? 2.6 : far), gz = this.pos.z + (ray.direction.z / flat) * Math.min(far, k === Infinity ? 2.6 : far);
-    const h = way.hold(gx, gz, this.pos.y, this.now.t), to = new T.Vector3(h.px, h.y, h.pz);
+    const h = way.hold(gx, gz, this.pos.y, this.now.t, this.real ? 0.1 : undefined), to = new T.Vector3(h.px, h.y, h.pz);
     if (to.distanceTo(this.pos) < 0.25) return;
     this.go(h.i, null, 0, to);
   }
@@ -405,6 +422,7 @@ export class Engine {
     const on = <K extends keyof HTMLElementEventMap>(e: K, f: (e: HTMLElementEventMap[K]) => void) => { c.addEventListener(e, f, { passive: false }); this.off.push(() => c.removeEventListener(e, f)); };
     on("pointerdown", (e) => {
       c.setPointerCapture(e.pointerId);
+      this.held = true;
       down.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (down.size === 1) { start = { x: e.clientX, y: e.clientY, at: performance.now() }; moved = false; this.spin = { yaw: 0, pitch: 0 }; }
       else { moved = true; pinch = 0; }
@@ -430,6 +448,7 @@ export class Engine {
     });
     const up = (e: PointerEvent) => {
       if (!down.delete(e.pointerId)) return;
+      this.held = down.size > 0;
       if (e.type === "pointercancel") return;
       if (!moved && performance.now() - start.at < 450) { this.spin = { yaw: 0, pitch: 0 }; this.tap(e.clientX, e.clientY); }
       this.awake(900);
@@ -487,15 +506,55 @@ export class Engine {
     const b = this.canvas.parentElement;
     if (!b || this.drawing || !b.clientWidth || !b.clientHeight) return;
     const w = b.clientWidth, h = b.clientHeight, r = this.pieces[this.now.piece]?.r;
-    this.gl.setPixelRatio(this.sharp ? Math.min(devicePixelRatio || 1, 1.25) : this.ratio);
+    this.gl.setPixelRatio(this.sharp ? Math.min(devicePixelRatio || 1, this.real ? 2 : 1.25) : this.ratio);
     this.gl.setSize(w, h, false);
     this.cam.aspect = w / h;
     // about as wide as the film saw; a phone held upright sees more up and down
-    const base = w >= h ? Math.max(50, Math.min(66, (r?.fov ?? 58) + 4)) : 76;
+    const seen = Math.tan(T.MathUtils.degToRad((r?.fov ?? 58) / 2)), deg = (v: number) => T.MathUtils.radToDeg(Math.atan(v)) * 2;
+    // with real pictures never wider than the lens: everything on the screen is sharp
+    const base = r?.lens ? Math.max(44, deg(Math.min(seen, (seen * r.shape) / (w / h)) * 0.93)) : w >= h ? Math.max(50, Math.min(66, (r?.fov ?? 58) + 4)) : 76;
     this.cam.fov = Math.min(95, base * this.zoom);
     this.cam.updateProjectionMatrix();
     if (wake) this.awake();
   }
+
+  /** The points first, then the film's pictures over them. */
+  private paint(dt: number, still: boolean) {
+    const p = this.now.mode === "above" && !this.real ? null : this.photos;
+    if (p) {
+      const t = this.now.t, v = this.now.playing ? this.now.speed : 1;
+      if (p.update(this.cam, dt, still, this.now.playing ? [t + 0.4 * v, t + 0.8 * v, t + 1.2 * v] : still ? [t - 0.5, t + 0.5] : [])) this.awake(300);
+    }
+    if (p?.any) this.behind(); else this.gl.render(this.scene, this.cam);
+    p?.draw(this.gl, this.cam);
+  }
+
+  /** Behind the film's pictures the points may be coarse: they are drawn small and
+   *  stretched, so that weak graphics keep their strength for the pictures. */
+  private behind() {
+    const full = this.gl.getPixelRatio(), k = Math.min(1, this.coarse / full), w = Math.max(2, Math.round(this.canvas.width * k)), h = Math.max(2, Math.round(this.canvas.height * k));
+    if (k > 0.95) return this.gl.render(this.scene, this.cam);
+    if (!this.pane || this.pane.t.image.width !== w || this.pane.t.image.height !== h) {
+      this.pane?.t.dispose(); this.pane?.m.dispose();
+      const t = new T.FramebufferTexture(w, h);
+      t.minFilter = t.magFilter = T.LinearFilter;
+      const m = new T.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { map: { value: t } }, vertexShader: "varying vec2 v; void main() { v = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }", fragmentShader: "uniform sampler2D map; varying vec2 v; void main() { gl_FragColor = vec4(texture2D(map, v).rgb, 1.0); }" });
+      const q = new T.Mesh(new T.PlaneGeometry(2, 2), m), scene = new T.Scene();
+      q.frustumCulled = false;
+      scene.add(q);
+      this.pane = { t, m, scene };
+    }
+    // in a corner of the screen, not in a picture of its own: there Spark mixes its colours differently
+    const { t, scene } = this.pane;
+    this.gl.setViewport(0, 0, w / full, h / full);
+    this.gl.render(this.scene, this.cam);
+    this.gl.copyFramebufferToTexture(t, new T.Vector2(0, 0));
+    this.gl.setViewport(0, 0, this.canvas.width / full, this.canvas.height / full);
+    this.gl.render(scene, this.cam);
+  }
+  private pane: { t: T.FramebufferTexture; m: T.ShaderMaterial; scene: T.Scene } | null = null;
+  /** How fine the points are drawn. */
+  private get coarse() { return this.easy ? (this.sharp ? 0.8 : 0.4) : 1; }
 
   private step = (at: number) => {
     if (this.dead) return;
@@ -507,22 +566,23 @@ export class Engine {
     if (this.drawing || !this.shown || document.hidden) return;
     if (!busy && at > this.wake) {
       // standing still: once more in full
-      if (this.easy && !this.sharp && this.now.ready && !this.now.veil && this.now.mode !== "above") { this.fine(true); this.size(false); this.gl.render(this.scene, this.cam); this.plates(); }
+      if (this.easy && !this.sharp && this.now.ready && !this.now.veil && this.now.mode !== "above") { this.fine(true); this.size(false); this.paint(0, true); this.plates(); }
       return;
     }
     if (this.sharp) { this.fine(false); this.size(false); }
     if (busy) this.awake(400);
     this.move(dt, at);
-    this.gl.render(this.scene, this.cam);
+    this.paint(dt, !busy);
     this.plates();
     // too slow for this machine: draw a little coarser, never the other way back and forth
     this.slow = this.slow * 0.95 + dt * 0.05;
-    if (this.now.ready && !this.now.veil && this.slow > 0.028 && busy && (!this.easy || this.ratio > 0.5)) { if (!this.easy) this.ease(); else this.ratio = Math.max(0.5, this.ratio * 0.85); this.slow = 0.016; this.size(); }
+    if (this.now.ready && !this.now.veil && this.slow > 0.028 && busy && (!this.easy || this.ratio > (this.real ? 0.8 : 0.5))) { if (!this.easy) this.ease(); else this.ratio = Math.max(this.real ? 0.8 : 0.5, this.ratio * 0.85); this.slow = 0.016; this.size(); }
     if (at - this.told > 90) { this.told = at; this.report(!!busy); }
   };
 
   private move(dt: number, at: number) {
     const way = this.ways[this.now.piece];
+    if (this.now.mode === "above" && this.real) return;
     if (this.now.mode === "above") {
       const o = this.orbit, k = this.key();
       o.yaw -= (this.push.turn + k.turn + k.side) * dt * 1.4 + this.spin.yaw * dt * 2;
@@ -574,14 +634,43 @@ export class Engine {
     this.fade(dt);
     const ahead = this.push.ahead + k.ahead + this.wheel * 2, side = this.push.side + k.side;
     this.wheel *= Math.exp(-dt * 5);
-    if (Math.abs(ahead) < 0.01 && Math.abs(side) < 0.01) return;
+    if (Math.abs(ahead) < 0.01 && Math.abs(side) < 0.01) return this.rest(dt);
+    this.hand = performance.now();
     const v = 1.35 * dt, s = Math.sin(this.yaw), c = Math.cos(this.yaw);
     const x = this.pos.x + (-s * ahead + c * side) * v, z = this.pos.z + (-c * ahead - s * side) * v;
-    const h = way.hold(x, z, this.pos.y, this.now.t);
+    const h = way.hold(x, z, this.pos.y, this.now.t, this.real ? 0.1 : undefined);
+    // where the filmed way bends, the arrow leads along it and the look follows
+    if (this.real && Math.abs(ahead) > 0.01 && Math.hypot(h.px - this.pos.x, h.pz - this.pos.z) < v * 0.6) {
+      const d = way.along(h.t, -s * ahead, -c * ahead, ahead > 0), g = way.at(h.t + d.way * v * d.pace), f = 1 - Math.exp(-dt * 8);
+      this.pos.set(mix(this.pos.x, g.x, f), mix(this.pos.y, g.y, f), mix(this.pos.z, g.z, f));
+      if (!this.push.turn && !k.turn && !this.held) this.yaw += turnTo(this.yaw, g.yaw) * (1 - Math.exp(-dt * 2));
+      this.now = { ...this.now, t: g.t };
+      return;
+    }
     // along the edge of what was filmed one is led on, not stopped
     this.pos.set(h.px, mix(this.pos.y, h.y, 1 - Math.exp(-dt * 6)), h.pz);
     this.now = { ...this.now, t: h.t };
   }
+
+  /** Hands off: glide the last bit to where this look was filmed, and never keep
+   *  looking at a side that nobody filmed. */
+  private rest(dt: number) {
+    const now = performance.now();
+    if (this.held || this.push.turn || this.keys.size || Math.abs(this.spin.yaw) > 0.05) this.hand = now;
+    if (!this.photos?.any || this.onPick || now - this.hand < 350) { if (this.photos?.any && !this.onPick) this.awake(700); return; }
+    const b = this.photos.best(this.pos, this.yaw, this.pitch);
+    if (!b) return;
+    const k = 1 - Math.exp(-dt * 3.2), far = this.pos.distanceTo(b.at), turn = turnTo(this.yaw, b.yaw), off = Math.max(Math.abs(turn), Math.abs(this.pitch - b.pitch) * 0.8), bare = off > (this.back ? 0.04 : 0.2);
+    this.back = bare;
+    if (far < 0.004 && !bare) return;
+    this.pos.lerp(b.at, k);
+    if (bare) { this.yaw += turn * k; this.pitch = mix(this.pitch, b.pitch, k); }
+    this.awake(300);
+  }
+  private hand = 0;
+  /** The look goes back to what was filmed. */
+  private back = false;
+  private held = false;
 
   private ride(dt: number) {
     const r = this.trip!;
@@ -626,6 +715,8 @@ export class Engine {
 
   dispose() {
     this.dead = true;
+    this.photos?.dispose();
+    this.pane?.t.dispose(); this.pane?.m.dispose();
     cancelAnimationFrame(this.frame);
     this.off.forEach((f) => f());
     this.seen.clear();
