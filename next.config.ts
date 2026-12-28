@@ -9,7 +9,7 @@ const apart =
   site && app
     ? [
         { source: "/", missing: [onSite], destination: "/dashboard", permanent: false },
-        { source: "/:page(dashboard|login|planner|design|concepts|projects|sites|customer|documents|sign|marketing|rates|norms|settings|report)/:rest*", has: [onSite], destination: `${app}/:page/:rest*`, permanent: false },
+        { source: "/:page(dashboard|login|planner|design|concepts|projects|sites|customer|documents|sign|visits|visit|marketing|rates|norms|settings|report)/:rest*", has: [onSite], destination: `${app}/:page/:rest*`, permanent: false },
       ]
     : [];
 

@@ -337,3 +337,18 @@
     #14181c;
 }
 .dark .side-menu { box-shadow: inset -1px 0 0 rgb(255 255 255 / 0.08); }
+
+/* Property visits: the line of the guided tour. */
+.tour-line { appearance: none; height: 1.5rem; background: transparent; cursor: pointer; }
+.tour-line::-webkit-slider-runnable-track { height: .5rem; border-radius: 99px; background: linear-gradient(90deg, var(--accent-c) var(--k), rgb(255 255 255 / .28) var(--k)); }
+.tour-line::-moz-range-track { height: .5rem; border-radius: 99px; background: linear-gradient(90deg, var(--accent-c) var(--k), rgb(255 255 255 / .28) var(--k)); }
+.tour-line::-webkit-slider-thumb { appearance: none; width: 1.1rem; height: 1.1rem; margin-top: -.3rem; border-radius: 99px; background: #fff; box-shadow: 0 1px 6px rgb(0 0 0 / .5); }
+.tour-line::-moz-range-thumb { width: 1.1rem; height: 1.1rem; border: 0; border-radius: 99px; background: #fff; box-shadow: 0 1px 6px rgb(0 0 0 / .5); }
+@keyframes visit-in { from { opacity: 0; transform: translateY(8px); } }
+@keyframes visit-side { from { opacity: 0; transform: translate(var(--sx, 40px), var(--sy, 0)); } }
+@keyframes visit-drift { from { transform: scale(1.02); } to { transform: scale(1.14) translateX(-1.5%); } }
+.visit-in { animation: visit-in .45s cubic-bezier(.2, .8, .2, 1); }
+.visit-side { animation: visit-side .35s cubic-bezier(.2, .8, .2, 1); }
+@media (max-width: 640px) { .visit-side { --sx: 0; --sy: 60px; } }
+.visit-drift { animation: visit-drift 26s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .visit-in, .visit-side, .visit-drift { animation: none; } }
