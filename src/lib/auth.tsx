@@ -82,15 +82,15 @@ export function useAuth(): AuthState {
 }
 
 /** What each role may do. The server decides (crates/auth-token); this only hides what would be refused. */
-export type Do = "projects" | "rates" | "see_cost" | "marketing" | "see_marketing" | "site" | "orders" | "pay_bills" | "payments" | "changes" | "customer";
-const EVERYTHING: Do[] = ["projects", "rates", "see_cost", "marketing", "see_marketing", "site", "orders", "pay_bills", "payments", "changes", "customer"];
+export type Do = "projects" | "rates" | "see_cost" | "marketing" | "see_marketing" | "site" | "orders" | "pay_bills" | "payments" | "changes" | "customer" | "documents";
+const EVERYTHING: Do[] = ["projects", "rates", "see_cost", "marketing", "see_marketing", "site", "orders", "pay_bills", "payments", "changes", "customer", "documents"];
 const MAY: Record<UserRole, Do[]> = {
   admin: EVERYTHING,
   estimator: EVERYTHING.filter((d) => d !== "pay_bills"),
-  site_engineer: ["site"],
-  purchase: ["rates", "see_cost", "orders"],
-  accounts: ["see_cost", "pay_bills", "payments"],
-  sales: ["see_cost", "marketing", "see_marketing", "changes", "customer"],
+  site_engineer: ["site", "documents"],
+  purchase: ["rates", "see_cost", "orders", "documents"],
+  accounts: ["see_cost", "pay_bills", "payments", "documents"],
+  sales: ["see_cost", "marketing", "see_marketing", "changes", "customer", "documents"],
   viewer: ["see_cost", "see_marketing"],
 };
 

@@ -92,7 +92,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
           </div>
         )}
       </div>
-      <div className={cn("min-h-0 overflow-y-auto px-3 pt-2 [scrollbar-width:thin]", collapsed && "px-2")}>
+      <div className={cn("min-h-0 overflow-y-auto px-3 pt-2 [scrollbar-width:thin]", collapsed && "px-2 [scrollbar-width:none]")}>
         <NewProject collapsed={collapsed} />
         <SidebarNav collapsed={collapsed} />
       </div>

@@ -4,7 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Menu } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { tokenStore } from "@/lib/api";
-import { APP_NAME, COPY_LABEL } from "@/lib/utils";
+import { APP_NAME, COPY_LABEL, cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -32,7 +32,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   );
   const [collapsedState, setCollapsed] = React.useState<boolean | null>(null);
   // the studio needs the width: there the menu starts folded
-  const studio = /^\/design\/./.test(pathname);
+  const paper = /^\/documents\/[^/]+$/.test(pathname);
+  const studio = paper || /^\/design\/./.test(pathname);
   const [studioMenu, setStudioMenu] = React.useState(false);
   const collapsed = studio ? !studioMenu : (collapsedState ?? initialCollapsed);
   const [mobileOpen, setMobileOpen] = React.useState(false);
@@ -60,7 +61,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </a>
       <Sidebar collapsed={collapsed} onToggle={toggle} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b bg-background/80 px-4 backdrop-blur-md sm:px-6">
+        <header className={cn("sticky top-0 z-30 flex h-14 items-center gap-3 border-b bg-background/80 px-4 backdrop-blur-md sm:px-6", paper && "lg:hidden")}>
           <Button variant="ghost" size="icon-sm" className="lg:hidden" aria-label="Open menu" onClick={() => setMobileOpen(true)}>
             <Menu />
           </Button>
