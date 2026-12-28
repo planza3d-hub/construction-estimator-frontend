@@ -3,7 +3,7 @@
 // plinth, slabs, roof + parapet, site objects, sky and sun.
 import * as React from "react";
 import dynamic from "next/dynamic";
-import { Armchair, Box as BoxIcon, Building2, Camera, ChevronDown, ChevronUp, Columns3, Eye, Footprints, HardHat, Layers, Lightbulb, LightbulbOff, Maximize, Minimize, Orbit, Palette, Pause, Play, Sun, Wand2 } from "lucide-react";
+import { Aperture, Armchair, Box as BoxIcon, Building2, Camera, ChevronDown, ChevronUp, Columns3, Eye, Footprints, HardHat, Layers, Lightbulb, LightbulbOff, Maximize, Minimize, Orbit, Palette, Pause, Play, Sun, Wand2 } from "lucide-react";
 import type { FloorPlan, FrontDesign, ProjectIntake, StructuralModel } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -20,6 +20,7 @@ import { sampleHome } from "@/lib/design/sample-home";
 import { storeys } from "@/lib/design/storeys";
 import { applyFront } from "@/lib/design/front-apply";
 import { FrontPanel } from "./front-panel";
+import { RealPhoto, type TakePhoto } from "./real-photo";
 
 const Scene = dynamic(() => import("./building-scene"), {
   ssr: false,
@@ -171,6 +172,9 @@ export function Building3D({
   const [webgl] = React.useState(() => (typeof window === "undefined" ? true : hasWebGL()));
   const shot = React.useRef<BuildingSceneProps["shotRef"]["current"]>(null);
 
+  const takePhoto = React.useRef<TakePhoto>(null);
+  const [photo, setPhoto] = React.useState<{ view: string | null } | null>(null);
+
   const [seenLen, setSeenLen] = React.useState(list.length);
   if (seenLen !== list.length) {
     setSeenLen(list.length);
@@ -227,6 +231,7 @@ export function Building3D({
         orbit={orbit}
         frameToken={token}
         shotRef={shot}
+        photoRef={takePhoto}
         structure={structure}
         stage={structView && !walking ? stage : undefined}
         walkNav={walkNav}
@@ -281,6 +286,8 @@ export function Building3D({
           shot={(scale) => shot.current?.(scale)}
         />
       )}
+
+      {photo && <RealPhoto take={(w, r) => takePhoto.current?.(w, r) ?? null} view={photo.view} title={title} onClose={() => setPhoto(null)} />}
 
       {/* view toolbar */}
       <div className={beside}>
@@ -383,6 +390,19 @@ export function Building3D({
             </Button>
           </Tooltip>
         )}
+        <Tooltip content="A photo of this view with real light, like from a camera">
+          <Button
+            variant="soft"
+            size="sm"
+            className="h-7 px-2.5 text-xs"
+            onClick={() => {
+              setOrbit(false);
+              setPhoto({ view: shot.current?.(1) ?? null });
+            }}
+          >
+            <Aperture /> Real photo
+          </Button>
+        </Tooltip>
         <Tooltip content="Save image (HD)">
           <Button variant="ghost" size="icon-sm" aria-label="Save image" onClick={() => snapshot(2)}>
             <Camera />

@@ -175,3 +175,39 @@ export async function small(url: string, width: number, type = "image/jpeg"): Pr
   const blob = await new Promise<Blob>((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error("no picture"))), type, 0.85));
   return { url: c.toDataURL(type, 0.8), blob };
 }
+
+const TILES = { x: 12, y: 8 };
+/** The colours really in the pictures, tile by tile, so that Claude need not judge them by eye. */
+export async function tones(pictures: { name: string; blob: Blob }[]): Promise<string> {
+  const c = document.createElement("canvas");
+  // eight samples a side for each tile; the browser averages down to them
+  c.width = TILES.x * 8;
+  c.height = TILES.y * 8;
+  const g = c.getContext("2d", { willReadFrequently: true })!;
+  const out: string[] = [];
+  for (const { name, blob } of pictures) {
+    const img = await createImageBitmap(blob, { resizeWidth: c.width * 2, resizeHeight: c.height * 2, resizeQuality: "high" }).catch(() => null);
+    if (!img) continue;
+    g.drawImage(img, 0, 0, c.width, c.height);
+    img.close();
+    const d = g.getImageData(0, 0, c.width, c.height).data;
+    out.push(`${name}:\n${tileColours(d, c.width, TILES.x, TILES.y).map((r) => r.join(" ")).join("\n")}`);
+  }
+  return out.join("\n");
+}
+
+/** Mean colour of every tile of an RGBA picture, row by row. */
+export function tileColours(d: ArrayLike<number>, width: number, nx: number, ny: number): string[][] {
+  const [tw, th] = [width / nx, d.length / 4 / width / ny];
+  return Array.from({ length: ny }, (_, j) =>
+    Array.from({ length: nx }, (_, i) => {
+      const sum = [0, 0, 0];
+      for (let y = j * th; y < (j + 1) * th; y++) for (let x = i * tw; x < (i + 1) * tw; x++) for (let k = 0; k < 3; k++) sum[k] += d[(y * width + x) * 4 + k];
+      return `#${sum.map((v) => Math.round(v / (tw * th)).toString(16).padStart(2, "0")).join("")}`;
+    }),
+  );
+}
+
+/** Colours of the references and of the 3D view, as sent along with them. */
+export const tonesOf = (references: Blob[], view?: Blob | null) =>
+  tones([...references.map((blob, i) => ({ name: `Reference picture ${i + 1}`, blob })), ...(view ? [{ name: "The 3D view", blob: view }] : [])]);

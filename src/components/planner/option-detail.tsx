@@ -135,6 +135,7 @@ export function OptionDetail({
   choice,
   letter,
   brief,
+  farLimit,
   unit,
   busy,
   onRoomChange,
@@ -144,6 +145,8 @@ export function OptionDetail({
   choice: Choice;
   letter: string;
   brief: Brief;
+  /** What is allowed here; null = not known. */
+  farLimit: number | null;
   unit: Unit;
   busy: boolean;
   onRoomChange: (r: WishRoom, c: { by?: number; side?: Side }, name: string) => void;
@@ -254,6 +257,15 @@ export function OptionDetail({
           <dl className="grid grid-cols-2 gap-px bg-border">
             <Fact label="Built-up area" value={areaText(choice.built_up, unit)} />
             <Fact label="Plot covered" value={`${choice.cover}%`} />
+            {choice.far !== undefined && (
+              <div className="col-span-2 bg-card p-3">
+                <dt className="text-xs text-muted-foreground">FAR used</dt>
+                <dd className="tabular mt-0.5 text-lg font-semibold">
+                  {choice.far.toFixed(2)}
+                  {farLimit !== null && <span className="text-[13px] font-normal text-muted-foreground"> of {farLimit} allowed</span>}
+                </dd>
+              </div>
+            )}
             {may(user, "see_cost") && (
               <div className="col-span-2 bg-card p-3">
                 <dt className="text-xs text-muted-foreground">Approximate cost</dt>

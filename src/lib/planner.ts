@@ -37,6 +37,11 @@ export interface Brief {
   state_code: string;
   city: string;
   setbacks: Setbacks | null;
+  /** Of the road in front, m; null = not given. */
+  road_width: number | null;
+  /** Own floor area ratio and largest ground cover (%), instead of the usual ones. */
+  far: number | null;
+  cover: number | null;
   floors: number;
   home_per_floor: boolean;
   bedrooms: number;
@@ -60,7 +65,23 @@ export interface Brief {
   wishes: Wish[];
 }
 
+/** How much a place lets one build on the plot. */
+export interface AreaLimit {
+  /** Floor area ÷ plot area; null = no such limit there. */
+  far: number | null;
+  /** % of the plot. */
+  cover: number | null;
+  place: string;
+  source: string;
+  link: string;
+  /** The road counts there and was not given: a 9 m one was assumed. */
+  road_assumed: boolean;
+  /** Stairs and lifts are not counted. */
+  stairs_free: boolean;
+}
 export interface Usual {
+  /** null = we hold no figure for this place. */
+  limit: AreaLimit | null;
   setbacks: Setbacks;
   place: string;
   source: string;
@@ -87,6 +108,8 @@ export interface Choice {
   built_up: number;
   /** Per cent of the plot under the house. */
   cover: number;
+  /** Counted floor area ÷ plot area. */
+  far?: number;
   checks: { text: string; ok: boolean }[];
   notes: string[];
   vastu: VastuPoint[];
@@ -106,6 +129,8 @@ export interface Suggestion {
   advice: Advice[];
   tried: number;
   left_out?: string | null;
+  /** Rooms that could not get bigger or smaller as asked, in words. */
+  not_done?: string[];
 }
 export interface Understood {
   brief: Brief;
@@ -152,6 +177,9 @@ export const DEFAULT_BRIEF: Brief = {
   state_code: "",
   city: "",
   setbacks: null,
+  road_width: null,
+  far: null,
+  cover: null,
   floors: 2,
   home_per_floor: false,
   bedrooms: 3,
@@ -183,6 +211,20 @@ export type Auto = (typeof AUTO)[number];
 /** Ground inside the setbacks, m². */
 export const groundFor = (b: Pick<Brief, "plot_width" | "plot_depth">, s: Setbacks): number => Math.max(0, b.plot_width - s.left - s.right) * Math.max(0, b.plot_depth - s.front - s.back);
 
+/** What counts here: the client's own figures before the usual ones. Areas in m², covered parking not counted. */
+export function limitsFor(b: Brief, usual: Usual | undefined): Limits {
+  const plot = b.plot_width * b.plot_depth;
+  const far = b.far ?? usual?.limit?.far ?? null;
+  const cover = b.cover ?? usual?.limit?.cover ?? null;
+  return { far, cover, total: far === null ? null : far * plot, ground: cover === null ? null : (cover / 100) * plot };
+}
+export interface Limits {
+  far: number | null;
+  cover: number | null;
+  total: number | null;
+  ground: number | null;
+}
+
 /** Share of the plot a comfortable house covers: small plots are used up, large ones keep a garden. */
 const COVER: [number, number][] = [[800, 0.78], [1500, 0.68], [2400, 0.55], [4000, 0.48], [6500, 0.4]];
 function coverFor(sqft: number): number {
@@ -195,6 +237,8 @@ function coverFor(sqft: number): number {
 
 /** What the rooms of one family fill without becoming halls, by floors (sq ft). */
 const FILLS = [4000, 6800, 6900, 7300];
+/** The same with the rooms that large homes have besides: theatre, gym, library, dressing rooms. */
+const FILLS_LARGE = [5600, 10000, 10400, 11000];
 
 export interface HomeSize {
   label: string;
@@ -202,17 +246,18 @@ export interface HomeSize {
   area: number;
 }
 /** Sizes that suit this very plot. */
-export function homeSizes(b: Brief, s: Setbacks): { most: number; sizes: HomeSize[] } {
-  const ground = groundFor(b, s);
+export function homeSizes(b: Brief, s: Setbacks, l?: Limits): { most: number; sizes: HomeSize[] } {
+  const ground = Math.min(groundFor(b, s), l?.ground ?? Infinity);
   const plot = b.plot_width * b.plot_depth;
+  const lawful = l?.total ? (l.total / b.floors) * 0.99 : Infinity;
   // whole steps of 50 sq ft
   const step = (m2: number) => Math.max(50, Math.floor(m2ToSqft(m2 * b.floors) / 50) * 50) / m2ToSqft(1);
   const fills = sqftToM2(b.home_per_floor ? 3400 : FILLS[Math.min(b.floors, 4) - 1] / b.floors);
-  const usual = Math.min(ground * 0.95, plot * coverFor(m2ToSqft(plot)), fills * 0.88);
-  const large = Math.min(ground * 0.97, usual * 1.35, fills);
+  const usual = Math.min(ground * 0.95, plot * coverFor(m2ToSqft(plot)), fills * 0.88, lawful);
+  const large = Math.min(ground * 0.97, usual * 1.35, b.home_per_floor ? fills : sqftToM2(FILLS_LARGE[Math.min(b.floors, 4) - 1] / b.floors), lawful);
   const sizes = [{ label: "Compact", area: step(usual * 0.7) }, { label: "Comfortable", area: step(usual) }];
   if (large > usual * 1.08) sizes.push({ label: "Large", area: step(large) });
-  return { most: ground * b.floors, sizes };
+  return { most: Math.min(ground * b.floors, l?.total ?? Infinity), sizes };
 }
 
 /** The rooms that usually go into a home of this size. */
@@ -220,26 +265,29 @@ export function roomsFor(b: Brief): Partial<Brief> {
   if (b.built_up === null) return {};
   const a = m2ToSqft(b.built_up) / (b.home_per_floor ? b.floors : 1);
   const usual = [700, 1150, 2200, 3400, 5600, 7500].filter((x) => a >= x).length + 1;
-  const bedrooms = Math.min(usual, b.floors === 1 || b.home_per_floor ? 4 : b.floors === 2 ? 6 : 8);
+  // a tiny narrow plot: the stairs take most of what a second bathroom would need
+  const tiny = b.plot_width < 5.2 && b.plot_width * b.plot_depth < 65;
+  const bedrooms = Math.min(usual, tiny ? 2 : 8, b.floors === 1 || b.home_per_floor ? 4 : b.floors === 2 ? 6 : 8);
   return {
     bedrooms,
-    bathrooms: bedrooms + (a >= 2400 ? 1 : 0),
-    balconies: b.floors === 1 ? 0 : a >= 3500 ? 3 : a >= 2000 ? 2 : 1,
+    bathrooms: tiny ? 1 : bedrooms + (a >= 2400 ? 1 : 0),
+    balconies: b.floors === 1 || tiny ? 0 : a >= 3500 ? 3 : a >= 2000 ? 2 : 1,
     study: a >= 2400,
     family: b.floors > 1 && a >= 2600,
     store: a >= 3000,
     sitout: a >= 2200,
-    pooja: a >= 900,
-    utility: a >= 900,
+    // a narrow house needs its width for the stairs and the way past them
+    pooja: a >= (b.plot_width < 5.6 ? 1300 : 900),
+    utility: a >= (b.plot_width < 5.6 ? 1300 : 900),
     // a car takes 150 sq ft of the ground floor
     parking: m2ToSqft(b.built_up / b.floors) < 600 ? "bikes" : m2ToSqft(b.built_up) >= 4500 && b.plot_width >= 13 ? "two_cars" : "car",
   };
 }
 
 /** The brief as shown and sent: everything not set by the client follows the plot. */
-export function fillBrief(b: Brief, own: readonly Auto[], s: Setbacks | undefined): Brief {
+export function fillBrief(b: Brief, own: readonly Auto[], s: Setbacks | undefined, l?: Limits): Brief {
   let out = b;
-  if (!own.includes("built_up")) out = { ...out, built_up: s ? homeSizes(out, s).sizes[1].area : null };
+  if (!own.includes("built_up")) out = { ...out, built_up: s ? homeSizes(out, s, l).sizes[1].area : null };
   const rooms = Object.entries(roomsFor(out)).filter(([k]) => !own.includes(k as Auto));
   out = { ...out, ...Object.fromEntries(rooms) };
   // own bedrooms: the bathrooms go along until they are chosen too
@@ -248,8 +296,8 @@ export function fillBrief(b: Brief, own: readonly Auto[], s: Setbacks | undefine
 }
 
 /** What the client (or Claude for the client) set by hand in `b`, on top of `own`. */
-export function ownIn(b: Brief, own: readonly Auto[], s: Setbacks | undefined): Auto[] {
-  const auto = fillBrief(b, own, s);
+export function ownIn(b: Brief, own: readonly Auto[], s: Setbacks | undefined, l?: Limits): Auto[] {
+  const auto = fillBrief(b, own, s, l);
   return AUTO.filter((k) => own.includes(k) || auto[k] !== b[k]);
 }
 
@@ -271,7 +319,7 @@ export const sideDir = (facing: Dir, side: Side): Dir => DIRS[(DIRS.indexOf(faci
 
 /** What is wrong with the figures, before the server is asked. */
 export function briefProblem(b: Brief): string | null {
-  if (!(b.plot_width >= 4.5 && b.plot_width <= 60) || !(b.plot_depth >= 6 && b.plot_depth <= 90)) return "Give a plot between 15 and 195 ft wide and between 20 and 295 ft deep.";
+  if (!(b.plot_width >= 3.6 && b.plot_width <= 60) || !(b.plot_depth >= 6 && b.plot_depth <= 90)) return "Give a plot between 12 and 195 ft wide and between 20 and 295 ft deep.";
   if (b.built_up !== null && !(b.built_up >= 20)) return "Give the area to build, or choose one of the sizes.";
   return null;
 }

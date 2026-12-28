@@ -291,7 +291,7 @@ export function FrontPanel({
           const v = await look(3200, true);
           if (v && alive.current) {
             const c = await api.designs.front.compare({ images: images.map((p) => p.blob), views: [v], house, design: first.design, wish: asked || (images.length ? "" : first.design.summary) }).catch(() => null);
-            if (c?.differences.length && alive.current) show({ ...first, design: { ...c.design, made_for: first.design.made_for }, changes: [c.design.summary, "Checked against " + (images.length ? "your picture" : "your words") + " and corrected."], ideas: c.ideas.length ? c.ideas : first.ideas }, true);
+            if (c?.differences.length && alive.current) show({ ...first, design: { ...c.design, made_for: first.design.made_for }, changes: [c.design.summary, "Checked against " + (images.length ? "your picture" : "your words") + " and corrected."], missed: c.not_covered, ideas: c.ideas.length ? c.ideas : first.ideas }, true);
           }
         }
       }
@@ -325,7 +325,7 @@ export function FrontPanel({
       if (!v) return;
       const r = await api.designs.front.compare({ images: pictures.map((p) => p.blob), views: [v], house: describeFront(sheet), design: fitted?.design ?? design, wish: now.asked ?? "" });
       if (!r.differences.length) toast.success("It matches your picture");
-      else show({ design: r.design, name: "Closer to your picture", pictures, changes: r.differences.map((d) => `Corrected: ${d}`), missed: [], ideas: r.ideas, read: true });
+      else show({ design: r.design, name: "Closer to your picture", pictures, changes: r.differences.map((d) => `Corrected: ${d}`), missed: r.not_covered, ideas: now.ideas, read: true });
     } catch (e) {
       toast.error("Couldn't compare", { description: errorMessage(e) });
     } finally {
@@ -638,6 +638,7 @@ export function FrontPanel({
       {sheet && (draft || saved) && (
         <footer className="space-y-2 border-t p-3">
           {draft && fitted && <Cost plans={plans} design={{ ...fitted.design, measured: fitted.measured }} intake={intake} />}
+          {draft && fitted?.usualWall && <p className="text-[11px] text-muted-foreground">The compound wall and gate are not in the cost: your plan has none yet. Add them from the design library.</p>}
           <div className="flex gap-1.5">
             {draft ? (
               <>

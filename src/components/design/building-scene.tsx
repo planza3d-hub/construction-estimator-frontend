@@ -2,6 +2,8 @@
 // WebGL scene for the whole building (browser only; see building-3d.tsx).
 import * as React from "react";
 import * as THREE from "three";
+import { Photo } from "@/components/plan3d/photo/photo";
+import type { TakePhoto } from "./real-photo";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { CameraControls, Sky } from "@react-three/drei";
 import type { FloorPlan, FrontSide, PlacedObject, Point, StructuralModel } from "@/lib/types";
@@ -43,6 +45,8 @@ export interface BuildingSceneProps {
   orbit: boolean;
   frameToken: number;
   shotRef: React.RefObject<((scale: number) => string | null) | null>;
+  /** Starts a calculated photo of the view (see plan3d/photo). */
+  photoRef?: React.RefObject<TakePhoto | null>;
   /** Walk mode: storey index to walk on, and whether room lights are on. */
   walkFloor?: number;
   lightsOn?: boolean;
@@ -87,6 +91,7 @@ function useMats(wallColour: string, inside: boolean, frameColour = "#2f3236", t
     });
     // from outside, panes mirror the sky; from inside you look through clear glass
     const clearGlass = new THREE.MeshStandardMaterial({ color: "#dfeaec", roughness: 0.04, transparent: true, opacity: 0.1, envMapIntensity: 0.6, depthWrite: false });
+    clearGlass.userData.pane = true;
     const glass = inside ? clearGlass : mirrorGlass;
     const frame = new THREE.MeshStandardMaterial({ color: frameColour, roughness: 0.32, metalness: frameColour === "#2f3236" ? 0.75 : 0.25, envMapIntensity: 1.2 });
     const door = surfaceMaterial("wood", { color: "#d6cbc2", roughness: 0.45 });
@@ -427,7 +432,8 @@ function StoreyMesh({ s, mats, heights, finishes, isTop, ceiling, roof, inside3d
   const terrace = React.useMemo(() => (roof ? plan.rooms.filter((r) => r.polygon.length >= 3).map((r) => grown(r.polygon, 0.125)) : []), [roof, plan.rooms]);
 
   const merged = React.useMemo(() => {
-    const out = pieces.map((p) => boxPart(p, clad.has(p.key) ? libraryMaterial("stone", "#cbb89c") : wallMat(mats, p)));
+    const out = pieces.map((p) => (clad.has(p.key) ? // the stone stands a little proud of the plastered ends of the side walls
+      boxPart({ ...p, depth: p.depth + 0.016 }, libraryMaterial("stone", "#cbb89c")) : boxPart(p, wallMat(mats, p))));
     for (const p of details) out.push(boxPart(p, p.part === "furniture" ? mats.curtain : p.part === "frame" ? mats.frame : mats.concrete));
     for (const p of skirting) out.push(boxPart(p, mats.skirting));
     if (!isTop || ceiling || roof) for (const p of band) out.push(boxPart(p, mats.band, wallH - SLAB - 0.04));
@@ -712,7 +718,7 @@ function Rig({ side, box, house, preset, frameToken, orbit }: { side: FrontSide;
   return <CameraControls ref={ref} makeDefault minDistance={3} maxDistance={350} maxPolarAngle={Math.PI / 2.05} smoothTime={0.4} />;
 }
 
-function Shooter({ shotRef, renderRef }: { shotRef: BuildingSceneProps["shotRef"]; renderRef: React.RefObject<(() => void) | null> }) {
+function Shooter({ shotRef, photoRef, inside, renderRef }: { shotRef: BuildingSceneProps["shotRef"]; photoRef: BuildingSceneProps["photoRef"]; inside: boolean; renderRef: React.RefObject<(() => void) | null> }) {
   const { gl, scene, camera, size } = useThree();
   const draw = React.useCallback(() => (renderRef.current ? renderRef.current() : gl.render(scene, camera)), [renderRef, gl, scene, camera]);
   React.useEffect(() => {
@@ -730,6 +736,14 @@ function Shooter({ shotRef, renderRef }: { shotRef: BuildingSceneProps["shotRef"
       shotRef.current = null;
     };
   }, [gl, scene, camera, size.width, shotRef, draw]);
+  React.useEffect(() => {
+    if (!photoRef) return;
+    photoRef.current = (width, rays) =>
+      camera instanceof THREE.PerspectiveCamera && size.width > 0 ? new Photo(gl, scene, camera, { width, height: Math.round((width * size.height) / size.width / 2) * 2, inside, rays }) : null;
+    return () => {
+      photoRef.current = null;
+    };
+  }, [gl, scene, camera, size.width, size.height, photoRef, inside]);
   return null;
 }
 
@@ -831,7 +845,7 @@ export default function BuildingScene(props: BuildingSceneProps) {
       <Lights dir={sun} lamp={lamp} hour={props.hour} cx={cx} cz={cz} span={span} top={top} inside={inside} />
       {(stage === undefined || stage >= 4) && (
         <group rotation={[0, TURNED[side], 0]}>
-          <Surroundings bounds={street} walled={walled} inside={inside} night={night} />
+          <Surroundings bounds={street} walled={walled} bare={!!front?.usualWall} inside={inside} night={night} />
         </group>
       )}
       {front && (stage === undefined || stage >= 4) && <Front3D front={front} night={night} inside={inside} below={storeys.length < allStoreys.length ? (storeys[visibleTop]?.z ?? 0) + (storeys[visibleTop]?.ftf ?? 0) : undefined} />}
@@ -869,7 +883,7 @@ export default function BuildingScene(props: BuildingSceneProps) {
         <Rig side={side} box={box} house={house} preset={props.preset} frameToken={props.frameToken} orbit={props.orbit} />
       )}
       <AmbientOcclusion enabled idle renderRef={renderRef} onPreparing={preparing} />
-      <Shooter shotRef={props.shotRef} renderRef={renderRef} />
+      <Shooter shotRef={props.shotRef} photoRef={props.photoRef} inside={inside} renderRef={renderRef} />
     </Canvas>
     </>
   );

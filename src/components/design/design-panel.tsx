@@ -168,7 +168,7 @@ export function DesignPanel({
   const { user } = useAuth();
   const may = canEdit(user);
   const stands = nav.pose?.room ?? null;
-  const [busy, setBusy] = React.useState<{ what: "files" | "ask" | "compare" | "keep"; part?: number } | null>(null);
+  const [busy, setBusy] = React.useState<{ what: "files" | "ask" | "check" | "compare" | "keep"; part?: number } | null>(null);
   const [queued, setQueued] = React.useState(false);
   // The panel is always about the room you are in: walk into another one and it
   // follows. It waits while you are on the way (not to flash every room passed)
@@ -318,20 +318,22 @@ export function DesignPanel({
   };
 
   /** Shows a new version in the room. */
-  const show = (v: Omit<Version, "id" | "design"> & { design: Omit<RoomDesign, "room_id"> }, go: boolean) => {
+  const show = (v: Omit<Version, "id" | "design"> & { design: Omit<RoomDesign, "room_id"> }, go: boolean, instead?: number) => {
     if (!room) return;
     // a bathroom or dining room starts with its usual pieces
-    const usual = group === "other" && !design && !v.design.custom?.length ? usualPieces(plan, room) : null;
+    const usual = group === "other" && !design && instead === undefined && !v.design.custom?.length ? usualPieces(plan, room) : null;
     const next = tidyDesign({ ...v.design, ...(usual ? { custom: usual } : {}), room_id: room.id });
     if (room.kind !== "kitchen") delete next.kitchen;
     const { left, tight, plan: after } = applyDesign(plan, next, clear);
     const s = sessions.get(key) ?? session;
-    const id = s.serial + 1;
+    const id = instead ?? s.serial + 1;
     const cramped = left.length ? `No free place that keeps doors and walking space clear: ${left.join(", ").toLowerCase()}.` : null;
     const narrow = tight.length ? `Placed, but the room is tight there and a door or the way through may be blocked: ${tight.join(", ").toLowerCase()}.` : null;
     // said once, not again with every change
     const said = s.versions.some((x) => cramped && x.missed.includes(cramped));
-    put({ versions: [...s.versions, { ...v, id, design: next, missed: [...v.missed, ...(cramped && !said ? [cramped] : []), ...(narrow && !s.versions.some((x) => x.missed.includes(narrow)) ? [narrow] : [])] }].slice(-30), at: Math.min(s.versions.length, 29), serial: id });
+    const made = { ...v, id, design: next, missed: [...v.missed, ...(cramped && !said ? [cramped] : []), ...(narrow && !s.versions.some((x) => x.missed.includes(narrow)) ? [narrow] : [])] };
+    if (instead === undefined) put({ versions: [...s.versions, made].slice(-30), at: Math.min(s.versions.length, 29), serial: id });
+    else put({ ...s, versions: s.versions.map((x) => (x.id === instead ? made : x)) });
     setDraft({ planId: plan.id, design: next });
     setNote(null);
     setLooks(false);
@@ -340,6 +342,7 @@ export function DesignPanel({
     else lookAt(next, after);
     photograph(id);
     bottom();
+    return { id, design: next };
   };
 
   const start = (l: Look) => show({ design: l.design, name: l.name, pictures: [], changes: [l.design.summary], missed: [], ideas: EXAMPLES[group].next }, true);
@@ -353,6 +356,20 @@ export function DesignPanel({
   const view = async () => {
     const url = shot(1);
     return url ? (await small(url, 1280)).blob : null;
+  };
+
+  /** The finished room from its best corner; null when the visitor went elsewhere. */
+  const finished = async () => {
+    const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+    await wait(2600);
+    if (!alive.current || !room) return null;
+    nav.goRoom?.(room.id);
+    for (let i = 0; i < 40 && alive.current; i++) {
+      await wait(250);
+      if (!nav.moving) break;
+    }
+    await wait(1200);
+    return alive.current && nav.pose?.room === room.id ? view() : null;
   };
 
   const ask = async (text = wish) => {
@@ -398,7 +415,17 @@ export function DesignPanel({
         show({ design: r.design, name, asked, pictures: images, changes: r.changes, missed: r.not_covered, ideas: r.ideas }, false);
       } else {
         const r = await api.designs.read(images.map((p) => p.blob), about(), asked);
-        show({ design: r.design, name, asked, pictures: images, changes: [r.design.summary], missed: r.not_covered, ideas: r.ideas, read: images.length > 0 }, true);
+        const v = { design: r.design, name, asked, pictures: images, changes: [r.design.summary], missed: r.not_covered, ideas: r.ideas, read: images.length > 0 };
+        const first = show(v, true);
+        setWish("");
+        setAttached([]);
+        if (first && images.length) {
+          // a second look at the finished room beside the picture; the first version can be seen meanwhile
+          setBusy({ what: "check" });
+          const seen = await finished();
+          const c = seen && (await api.designs.compare(images.map((p) => p.blob), [seen], first.design, asked).catch(() => null));
+          if (c && c.differences.length && alive.current) show({ ...v, design: c.design, changes: [c.design.summary, "Checked against your picture and corrected."], missed: c.not_covered }, false, first.id);
+        }
       }
       setWish("");
       setAttached([]);
@@ -426,9 +453,9 @@ export function DesignPanel({
     try {
       const v = await view();
       if (!v) return;
-      const r = await api.designs.compare(pictures.map((p) => p.blob), [v], design);
+      const r = await api.designs.compare(pictures.map((p) => p.blob), [v], design, versions.slice(0, at + 1).flatMap((x) => (x.asked ? [x.asked] : [])).join("\n").slice(-1500));
       if (!r.differences.length) toast.success("It matches your picture");
-      else show({ design: r.design, name: "Closer to your picture", pictures, changes: r.differences.map((d) => `Corrected: ${d}`), missed: [], ideas: r.ideas, read: true }, false);
+      else show({ design: r.design, name: "Closer to your picture", pictures, changes: r.differences.map((d) => `Corrected: ${d}`), missed: r.not_covered, ideas: now.ideas, read: true }, false);
     } catch (e) {
       toast.error("Couldn't compare", { description: errorMessage(e) });
     } finally {
@@ -628,9 +655,9 @@ export function DesignPanel({
               </div>
             )}
 
-            {(busy?.what === "ask" || busy?.what === "compare") && (
+            {(busy?.what === "ask" || busy?.what === "check" || busy?.what === "compare") && (
               <p className="flex items-center gap-1.5 text-muted-foreground" role="status" data-answer>
-                <Loader2 className="size-3.5 animate-spin" /> {busy.what === "compare" ? "Comparing your room with your picture…" : attached.length ? "Looking at your picture and planning the room… This can take a minute or two." : "Working on it… New pieces are drawn part by part, which can take a minute or two."}
+                <Loader2 className="size-3.5 animate-spin" /> {busy.what === "check" ? "Your first version is there. Comparing it with your picture…" : busy.what === "compare" ? "Comparing your room with your picture…" : attached.length ? "Looking at your picture and planning the room… This can take a minute." : "Working on it… New pieces are drawn part by part, which can take a minute or two."}
               </p>
             )}
 

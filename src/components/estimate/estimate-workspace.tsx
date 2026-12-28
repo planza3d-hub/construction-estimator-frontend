@@ -53,9 +53,9 @@ export function EstimateWorkspace({ projectId }: { projectId: string }) {
 
   const select = (id: string) => router.replace(`${pathname}?rev=${id}`, { scroll: false });
 
-  const onGenerate = () => {
+  const onGenerate = (name = label.trim()) => {
     setLabelOpen(false);
-    generate.mutate(label.trim() || undefined, {
+    generate.mutate(name || undefined, {
       onSuccess: (est) => {
         setLabel("");
         toast.success(`Cost ready – revision ${est.revision}`);
@@ -136,7 +136,7 @@ export function EstimateWorkspace({ projectId }: { projectId: string }) {
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <Select
             aria-label="Revision"
-            className="sm:w-96"
+            className="min-w-0 sm:max-w-96"
             value={selectedId}
             onChange={(v) => v && select(v)}
             options={summaries.map((s) => ({
@@ -208,7 +208,7 @@ export function EstimateWorkspace({ projectId }: { projectId: string }) {
       ) : estimate.isError ? (
         <ErrorState error={estimate.error} onRetry={() => estimate.refetch()} />
       ) : (
-        <EstimateView estimate={estimate.data} />
+        <EstimateView estimate={estimate.data} latest={summaries[0]?.id === selectedId} recalculate={editable ? () => onGenerate("With our prices") : undefined} />
       )}
       {boq.dialog}
     </div>

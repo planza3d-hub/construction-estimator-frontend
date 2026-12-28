@@ -109,6 +109,7 @@ export function sharedTextures(): Record<string, THREE.Texture> {
       }
     }),
   };
+  for (const [name, t] of Object.entries(texCache)) t.name = name; // known by name in the calculated photo
   return texCache;
 }
 
@@ -330,7 +331,7 @@ export function Objects3D({ objects, cut = Infinity, aroundOf }: { objects: Plac
     <>
       <SharedMerged name={name} make={make} />
       {plants.map((o) => (
-        <LibraryModel key={o.id} name="potted_plant_02" position={[o.x, o.elevation ?? 0, -o.y]} turn={(o.x * 7 + o.y * 3) % 6} height={o.height && o.height < 1.1 ? o.height : 0.95} />
+        <LibraryModel key={o.id} name="potted_plant_02" position={[o.x, o.elevation ?? 0, -o.y]} turn={(o.x * 7 + o.y * 3) % 6} height={o.height && o.height < 1.1 ? o.height : 0.95} pot={o.color ?? undefined} />
       ))}
     </>
   );

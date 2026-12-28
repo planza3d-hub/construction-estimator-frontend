@@ -918,6 +918,8 @@ export interface MaterialLine {
   rate: Money | null;
   rate_unit: string | null;
   rate_source: string | null;
+  /** The price came with the software; absent on old estimates. */
+  rate_is_sample?: boolean;
   amount: Money | null;
   gst_pct: number;
   gst: Money | null;
@@ -1008,6 +1010,8 @@ export interface Estimate {
   missing_rates: { code: string; name: string }[];
   norms_version: string;
   rates_version: string;
+  /** Prices of this day were used. */
+  rate_date?: IsoDate;
 }
 
 export interface CompareMaterial {

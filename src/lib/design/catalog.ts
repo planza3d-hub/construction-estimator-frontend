@@ -1393,7 +1393,7 @@ export const CATALOG: CatalogItem[] = [
   },
 
   // ---------------------------------------------------------- stairs & services
-  { id: "stair-straight", name: "Staircase – straight", category: "services", w: 1.0, d: 4.2, h: 3.0, tags: "stairs steps flight", symbol: (w, d) => stairSym(w, d, 16), model: (w, d, h) => stairModel(w, d, h, 16) },
+  { id: "stair-straight", name: "Staircase – straight", category: "services", w: 1.0, d: 4.2, h: 3.0, tags: "stairs steps flight", symbol: (w, d) => stairSym(w, d, 17), model: (w, d, h) => stairModel(w, d, h, 17) },
   {
     id: "stair-dogleg",
     name: "Staircase – dog-legged",

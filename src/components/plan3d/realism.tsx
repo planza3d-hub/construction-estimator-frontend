@@ -220,6 +220,7 @@ export function realSurfaces(): Record<string, Surface> {
         ctx.fillRect(x, y, 4, 4);
       }
   });
+  grass.name = "grass";
   surfaces = {
     grain: { map: grain, metres: 0.9 },
     weave: { map: weave, bump: weave, metres: 0.22 },

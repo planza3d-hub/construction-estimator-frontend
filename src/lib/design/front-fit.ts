@@ -33,7 +33,12 @@ export interface FittedFront {
   measured: { code: string; quantity: number }[];
   /** The plan's own balcony walls and front parapet are replaced. */
   replaces: { rails: boolean; parapet: boolean; shades: boolean };
+  /** The plan has no compound wall; the one shown stands for the wall that is usual there and is not in the cost. */
+  usualWall: boolean;
 }
+
+/** Ground kept free around a building that has no compound wall of its own. */
+export const YARD = 3;
 
 const DARK = "#2a2b2d";
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -805,22 +810,47 @@ export function fitFront(design0: FrontDesign, storeys: Storey[], heights: Heigh
 
   // ---- gate and compound wall
   const G = design.gate;
-  for (const o of sheet.storeys[0].plan.objects ?? []) {
+  interface Stretch {
+    gate: boolean;
+    p: { u: number; v: number };
+    /** Direction of its length, turned to the street. */
+    turn: number;
+    L: number;
+    H: number;
+    depth: number;
+  }
+  const items = sheet.storeys[0].plan.objects ?? [];
+  const stretches: Stretch[] = items.flatMap((o) => {
     const gate = o.item === "gate-double" || o.item === "gate-wicket" || o.item === "gate-sliding";
-    if (!gate && o.item !== "compound-wall") continue;
+    if (!gate && o.item !== "compound-wall") return [];
     const p = sheet.turn.to(o);
     const a = (o.rotation * Math.PI) / 180;
-    // direction of its length, turned to the street
     const e = sheet.turn.to({ x: o.x + Math.cos(a), y: o.y + Math.sin(a) });
-    const turn = Math.atan2(e.v - p.v, e.u - p.u);
-    const [L, H] = [o.width, o.height ?? (gate ? 1.8 : 1.5)];
+    return [{ gate, p, turn: Math.atan2(e.v - p.v, e.u - p.u), L: o.width, H: o.height ?? (gate ? 1.8 : 1.5), depth: o.depth }];
+  });
+  const usualWall = !stretches.length && !items.some((o) => o.item === "fence");
+  if (usualWall) {
+    const ends = sheet.storeys.flatMap((s) => s.plan.walls.flatMap((w) => [sheet.turn.to(w.start), sheet.turn.to(w.end)]));
+    const [u0, u1] = [Math.min(...ends.map((p) => p.u)) - YARD, Math.max(...ends.map((p) => p.u)) + YARD];
+    const [v0, v1] = [Math.min(...ends.map((p) => p.v)) - YARD, Math.max(...ends.map((p) => p.v)) + YARD];
+    const way = 3.6;
+    // the gate stands before the main door, else before the middle of the ground floor
+    const low = sheet.storeys[0].plan.walls.flatMap((w) => [sheet.turn.to(w.start).u, sheet.turn.to(w.end).u]);
+    const mid = clamp(main ? (main.x0 + main.x1) / 2 : (Math.min(...low) + Math.max(...low)) / 2, u0 + way / 2 + 0.5, u1 - way / 2 - 0.5);
+    const wall = (u: number, v: number, L: number, turn = 0) => stretches.push({ gate: false, p: { u, v }, turn, L, H: 1.25, depth: 0.15 });
+    wall((u0 + u1) / 2, v1, u1 - u0);
+    for (const u of [u0, u1]) wall(u, (v0 + v1) / 2, v1 - v0, Math.PI / 2);
+    for (const [a, b] of [[u0, mid - way / 2], [mid + way / 2, u1]]) wall((a + b) / 2, v0, b - a);
+    stretches.push({ gate: true, p: { u: mid, v: v0 }, turn: 0, L: way, H: 1.4, depth: 0.1 });
+  }
+  for (const { gate, p, turn, L, H, depth } of stretches) {
     const put = (at: number, len: number, z0: number, z1: number, d: number, material: string, color: string, level = false) => {
       const [x, v] = [p.u + Math.cos(turn) * at, p.v + Math.sin(turn) * at];
       shapes.push({ s: "box", x0: x - len / 2, x1: x + len / 2, v0: v - d / 2, v1: v + d / 2, z0, z1, turn, material, color, of: gate ? "Gate" : "Compound wall", level });
     };
     if (!gate) {
-      put(0, L, 0, H, o.depth, design.compound.material, design.compound.color);
-      put(0, L + 0.02, H, H + 0.06, o.depth + 0.08, "paint", design.trim);
+      put(0, L, 0, H, depth, design.compound.material, design.compound.color);
+      put(0, L + 0.02, H, H + 0.06, depth + 0.08, "paint", design.trim);
       continue;
     }
     const post = Math.min(0.3, L * 0.12);
@@ -848,7 +878,7 @@ export function fitFront(design0: FrontDesign, storeys: Storey[], heights: Heigh
   }
 
   const measured = [...sum].map(([code, q]) => ({ code, quantity: Math.round(q * 100) / 100 })).filter((q) => q.quantity > 0).sort((a, b) => a.code.localeCompare(b.code));
-  return { sheet, design, shapes, lamps: lamps.sort((a, b) => b.power - a.power).slice(0, 8), measured, replaces: { rails, parapet, shades: true } };
+  return { sheet, design, shapes, lamps: lamps.sort((a, b) => b.power - a.power).slice(0, 8), measured, replaces: { rails, parapet, shades: true }, usualWall };
 }
 
 /** Highest point of the front. */

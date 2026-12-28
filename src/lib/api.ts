@@ -1,4 +1,5 @@
 // Typed HTTP client for the Rust backend (docs/api.md, v1).
+import { tonesOf } from "@/lib/design/reference-pictures";
 import type {
   AnalyzeResponse,
   CompareResponse,
@@ -358,8 +359,8 @@ export const api = {
     /** Whether reference pictures can be read (a Claude key is set). */
     status: () => request<{ ready: boolean; max_pictures: number }>("/designs/status"),
     /** Claude turns the pictures into a design. Costs money on every call. */
-    read: (images: Blob[], room: string, wish = "") => {
-      const fd = form({ room, wish });
+    read: async (images: Blob[], room: string, wish = "") => {
+      const fd = form({ room, wish, tones: await tonesOf(images) });
       images.forEach((b) => fd.append("image", b, "reference.jpg"));
       return request<DesignReply>("/designs/read", { method: "POST", form: fd });
     },
@@ -371,16 +372,17 @@ export const api = {
       return request<DesignReply>("/designs/revise", { method: "POST", form: fd });
     },
     /** Claude compares the 3D room with the pictures and corrects the design. */
-    compare: (images: Blob[], views: Blob[], design: RoomDesign) => {
-      const fd = form({ design: JSON.stringify({ ...design, room_id: "", references: [] }) });
+    /** `wish` = what the customer asked for; it goes before the picture. */
+    compare: async (images: Blob[], views: Blob[], design: RoomDesign, wish = "") => {
+      const fd = form({ wish, design: JSON.stringify({ ...design, room_id: "", references: [] }), tones: await tonesOf(images, views[0]) });
       images.forEach((b) => fd.append("image", b, "reference.jpg"));
       views.forEach((b) => fd.append("view", b, "room.jpg"));
       return request<DesignReply>("/designs/compare", { method: "POST", form: fd });
     },
     /** The street side. `view` = the house as it stands, straight on; `house` = its measures. */
     front: {
-      read: (ask: { images: Blob[]; view: Blob | null; house: string; wish: string }) => {
-        const fd = form({ room: ask.house, wish: ask.wish || (ask.images.length ? "" : "A beautiful front") });
+      read: async (ask: { images: Blob[]; view: Blob | null; house: string; wish: string }) => {
+        const fd = form({ tones: await tonesOf(ask.images), room: ask.house, wish: ask.wish || (ask.images.length ? "" : "A beautiful front") });
         ask.images.forEach((b) => fd.append("image", b, "reference.jpg"));
         if (ask.view) fd.append("view", ask.view, "house.jpg");
         return request<FrontReply>("/designs/front/read", { method: "POST", form: fd });
@@ -392,8 +394,8 @@ export const api = {
         return request<FrontReply>("/designs/front/revise", { method: "POST", form: fd });
       },
       /** Claude looks at the built front, next to the pictures if there are any, and corrects it. */
-      compare: (ask: { images: Blob[]; views: Blob[]; house: string; design: FrontDesign; wish: string }) => {
-        const fd = form({ room: ask.house, design: JSON.stringify(ask.design), wish: ask.wish });
+      compare: async (ask: { images: Blob[]; views: Blob[]; house: string; design: FrontDesign; wish: string }) => {
+        const fd = form({ tones: ask.images.length ? await tonesOf(ask.images, ask.views[0]) : "", room: ask.house, design: JSON.stringify(ask.design), wish: ask.wish });
         ask.images.forEach((b) => fd.append("image", b, "reference.jpg"));
         ask.views.forEach((b) => fd.append("view", b, "front.jpg"));
         return request<FrontReply>("/designs/front/compare", { method: "POST", form: fd });
@@ -425,6 +427,9 @@ export const api = {
       }),
     list: (projectId: string) => request<EstimateSummary[]>(`/projects/${projectId}/estimates`),
     get: (estimateId: string) => request<Estimate>(`/estimates/${estimateId}`),
+    /** What the finished house really took, by group (lib/cost-check). */
+    finished: (projectId: string) => request<Record<string, number>>(`/projects/${projectId}/finished`),
+    keepFinished: (projectId: string, body: Record<string, number>) => request<Record<string, number>>(`/projects/${projectId}/finished`, { method: "PUT", body }),
     exportXlsx: (estimateId: string) =>
       request<Blob>(`/estimates/${estimateId}/export.xlsx`, { blob: true }),
     compare: (a: string, b: string) => request<CompareResponse>("/estimates/compare", { query: { a, b } }),

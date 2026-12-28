@@ -21,7 +21,7 @@ import { BriefForm } from "@/components/planner/brief-form";
 import { OptionCard, OptionDetail } from "@/components/planner/option-detail";
 import { SiteSketch } from "@/components/planner/plan-drawing";
 import {
-  areaText, briefProblem, fillBrief, groundFor, ownIn, type Auto, briefText, DEFAULT_BRIEF, intakeFor, keepBrief, loadBrief, plotText, roomChange, wishText, withWish,
+  areaText, briefProblem, fillBrief, groundFor, limitsFor, ownIn, type Auto, briefText, DEFAULT_BRIEF, intakeFor, keepBrief, loadBrief, plotText, roomChange, wishText, withWish,
   type Advice, type Brief, type Choice, type Saved, type Suggestion, type Unit, type WishRoom,
 } from "@/lib/planner";
 
@@ -75,12 +75,13 @@ export default function PlanMaker() {
   const top = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => void (kept = { rounds, at }), [rounds, at]);
 
-  const place = { state_code: typed.state_code, city: typed.city, plot_width: typed.plot_width, plot_depth: typed.plot_depth, floors: typed.floors, facing: typed.facing };
+  const place = { state_code: typed.state_code, city: typed.city, plot_width: typed.plot_width, plot_depth: typed.plot_depth, floors: typed.floors, facing: typed.facing, road_width: typed.road_width };
   const badPlot = briefProblem({ ...typed, built_up: null });
   const rules = useQuery({ queryKey: qk.planner.rules(place), queryFn: () => api.planner.rules(place), enabled: !badPlot, staleTime: Infinity, placeholderData: keepPreviousData });
   const ruled = typed.setbacks ?? rules.data?.setbacks;
   const problem = badPlot ?? (ruled && groundFor(typed, ruled) <= 0 ? "The setbacks leave no room for a house. Make them smaller." : null);
-  const brief = React.useMemo(() => fillBrief(typed, own, ruled), [typed, own, ruled]);
+  const limits = React.useMemo(() => limitsFor(typed, rules.data), [typed, rules.data]);
+  const brief = React.useMemo(() => fillBrief(typed, own, ruled, limits), [typed, own, ruled, limits]);
   const take = (b: Brief, by: Auto[]) => {
     setTyped(b);
     setOwn(by);
@@ -103,7 +104,7 @@ export default function PlanMaker() {
       }
       const result = await api.planner.suggest(b, seed, ask.from);
       if (ask.others && !result.choices.length) throw new Error("No other plans turned up this time. Try once more, or change a wish.");
-      return { seed, brief: b, own: ownIn(b, ask.own ?? own, result.setbacks), result, picked: result.choices[0]?.id ?? "", understood, notPossible, done: ask.room && result.choices[0] ? roomChange(ask.room, result.choices[0], unit) : undefined };
+      return { seed, brief: b, own: ownIn(b, ask.own ?? own, result.setbacks, limitsFor(b, result.usual)), result, picked: result.choices[0]?.id ?? "", understood, notPossible, done: ask.room && result.choices[0] ? roomChange(ask.room, result.choices[0], unit) : undefined };
     },
     onSuccess: (r) => {
       const list = [...rounds.slice(0, at + 1), r].slice(-12);
@@ -153,7 +154,7 @@ export default function PlanMaker() {
           }}
         >
           <div className="min-h-0 flex-1 lg:overflow-y-auto">
-            <BriefForm brief={brief} set={(c, by) => take({ ...brief, ...c }, by ?? own)} own={own} setbacks={ruled} unit={unit} setUnit={setUnit} usual={rules.data} words={words} setWords={setWords} wordsReady={!!status.data?.words} vastuNote={status.data?.vastu_note} />
+            <BriefForm brief={brief} set={(c, by) => take({ ...brief, ...c }, by ?? own)} own={own} setbacks={ruled} unit={unit} setUnit={setUnit} usual={rules.data} limits={limits} words={words} setWords={setWords} wordsReady={!!status.data?.words} vastuNote={status.data?.vastu_note} />
           </div>
           <div className="sticky bottom-0 border-t bg-card p-4">
             {problem && <p className="mb-2 text-xs font-medium text-danger" role="alert">{problem}</p>}
@@ -228,9 +229,15 @@ export default function PlanMaker() {
                   ))}
                 </ul>
               )}
-              {round.done && <Callout tone={round.done.includes(" stays at ") ? "info" : "success"} title={round.done} />}
+              {!!round.result.not_done?.length && (
+                <Callout tone="warning" title="Not everything you asked for was possible">
+                  <ul className="space-y-0.5">{round.result.not_done.map((t) => <li key={t}>{t}</li>)}</ul>
+                  <p className="mt-1">Your plan from before is kept: use the arrows at the top to go back to it.</p>
+                </Callout>
+              )}
+              {round.done && !round.result.not_done?.length && <Callout tone={round.done.includes(" stays at ") ? "info" : "success"} title={round.done} />}
               {round.understood.length > 0 && (
-                <Callout tone="success" title="Done from your words" icon={<Sparkles />}>
+                <Callout tone="success" title={round.result.not_done?.length ? "What we understood" : "Done from your words"} icon={<Sparkles />}>
                   <ul className="space-y-0.5">{round.understood.map((t) => <li key={t}>{t}</li>)}</ul>
                 </Callout>
               )}
@@ -257,6 +264,7 @@ export default function PlanMaker() {
                         choice={choice}
                         letter={letter}
                         brief={round.brief}
+                        farLimit={limitsFor(round.brief, round.result.usual).far}
                         unit={unit}
                         busy={make.isPending || !mayMake}
                         onRoomChange={(r, c, name) => {

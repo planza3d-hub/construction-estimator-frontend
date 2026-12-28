@@ -7,7 +7,26 @@ import { libraryLoaded } from "./library";
 
 type V3 = [number, number, number];
 
-function Loaded({ name, position, turn = 0, height, hang, cast = true }: LibraryModelProps) {
+/** The scanned pot in another colour: its light and dark places stay, the soil keeps its own colour. */
+function painted(m: THREE.MeshStandardMaterial, color: string): THREE.MeshStandardMaterial {
+  const out = m.clone();
+  const want = { value: new THREE.Color(color) };
+  out.onBeforeCompile = (s) => {
+    s.uniforms.potColor = want;
+    s.fragmentShader = s.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform vec3 potColor;")
+      .replace(
+        "#include <map_fragment>",
+        // terracotta is strongly red, soil is not; 0.2 is how bright the scanned clay is on average
+        "#include <map_fragment>\nfloat clay = smoothstep( 0.1, 0.24, diffuseColor.r - diffuseColor.b );\ndiffuseColor.rgb = mix( diffuseColor.rgb, potColor * clamp( dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) / 0.2, 0.0, 1.15 ), clay );",
+      );
+  };
+  out.customProgramCacheKey = () => "painted-pot";
+  out.userData.pot = color; // for the calculated photo
+  return out;
+}
+
+function Loaded({ name, position, turn = 0, height, hang, cast = true, pot }: LibraryModelProps) {
   const { scene } = useGLTF(`/library/models/${name}/${name}.gltf`);
   const object = React.useMemo(() => {
     const o = scene.clone(true);
@@ -22,9 +41,10 @@ function Loaded({ name, position, turn = 0, height, hang, cast = true }: Library
       if (!(c instanceof THREE.Mesh)) return;
       c.castShadow = cast;
       c.receiveShadow = true;
+      if (pot && c.material instanceof THREE.MeshStandardMaterial && c.material.name.endsWith("_pot")) c.material = painted(c.material, pot);
     });
     return o;
-  }, [scene, height, hang, cast]);
+  }, [scene, height, hang, cast, pot]);
   React.useEffect(() => libraryLoaded(), [object]);
   return (
     <group position={position} rotation={[0, turn, 0]}>
@@ -41,6 +61,8 @@ interface LibraryModelProps {
   /** Hang from the top instead of standing on the base. */
   hang?: boolean;
   cast?: boolean;
+  /** Colour of a plant's pot; the scanned one when left out. */
+  pot?: string;
 }
 
 /** Nothing is shown when the model cannot be loaded; the room stays usable. */

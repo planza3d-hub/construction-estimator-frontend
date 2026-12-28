@@ -1,6 +1,6 @@
 "use client";
 import * as React from "react";
-import { Boxes, ClipboardList, HardHat, PieChart } from "lucide-react";
+import { Boxes, ClipboardCheck, ClipboardList, HardHat, PieChart } from "lucide-react";
 import { toNumber, formatArea, formatDateTime, formatINRCompact } from "@/lib/format";
 import type { Estimate } from "@/lib/types";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -12,9 +12,12 @@ import { MaterialTable } from "./material-table";
 import { LabourTable } from "./labour-table";
 import { BoqAccordion } from "./boq-accordion";
 import { EstimateIssues } from "./estimate-issues";
+import { YourPrices } from "./your-prices";
+import { FinishedCheck } from "./finished-check";
 import { workHeadOrder, workHeadTitle } from "./work-heads";
 
-export function EstimateView({ estimate }: { estimate: Estimate }) {
+/** `latest`: older figures are history, their prices are not asked for. */
+export function EstimateView({ estimate, latest, recalculate }: { estimate: Estimate; latest: boolean; recalculate?: () => void }) {
   const [breakdownBy, setBreakdownBy] = React.useState<"head" | "floor">("head");
   const missing = React.useMemo(() => new Set(estimate.missing_rates.map((m) => m.code)), [estimate.missing_rates]);
 
@@ -48,6 +51,7 @@ export function EstimateView({ estimate }: { estimate: Estimate }) {
   return (
     <div className="space-y-6">
       <EstimateKpis estimate={estimate} />
+      {latest && <YourPrices key={estimate.id} estimate={estimate} recalculate={recalculate} />}
       <EstimateIssues estimate={estimate} />
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-5">
@@ -125,6 +129,9 @@ export function EstimateView({ estimate }: { estimate: Estimate }) {
           <TabsTrigger value="basis">
             <PieChart /> Basis
           </TabsTrigger>
+          <TabsTrigger value="check">
+            <ClipboardCheck /> Check with a finished house
+          </TabsTrigger>
         </TabsList>
         <TabsContent value="materials">
           <Card className="overflow-hidden">
@@ -139,6 +146,11 @@ export function EstimateView({ estimate }: { estimate: Estimate }) {
         <TabsContent value="boq">
           <Card className="overflow-hidden">
             <BoqAccordion boq={estimate.boq} byWorkHead={estimate.by_work_head} materials={estimate.materials} />
+          </Card>
+        </TabsContent>
+        <TabsContent value="check">
+          <Card className="overflow-hidden">
+            <FinishedCheck estimate={estimate} />
           </Card>
         </TabsContent>
         <TabsContent value="basis">

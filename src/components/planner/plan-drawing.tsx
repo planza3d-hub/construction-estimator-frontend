@@ -115,6 +115,12 @@ export function SiteSketch({ plot, setbacks, unit, floors, home = null }: { plot
   // the house in the middle of the ground it may use, as large as one floor will be
   const share = home && fits ? Math.sqrt(Math.min(1, home / floors / (bw * bd))) : 0;
   const [hw, hd] = [bw * share, bd * share];
+  const title = home ? `${areaText(home, unit)} home` : `${short(bw, unit)} × ${short(bd, unit)} ${unit}`;
+  const under = home ? (floors > 1 ? `about ${areaText(home / floors, unit)} on each floor` : "on one floor") : `space for the house${floors > 1 ? `, ${floors} floors` : ""}`;
+  // on a narrow plot the words run along the house, and never past its walls
+  const turned = bw < 6 * k && bd > bw;
+  const room = (turned ? bd : bw) * 0.92;
+  const size = (text: string, most: number) => Math.min(most * k, room / (text.length * 0.56));
   return (
     <Frame
       plot={plot}
@@ -122,14 +128,14 @@ export function SiteSketch({ plot, setbacks, unit, floors, home = null }: { plot
       over={
         <g textAnchor="middle" fill={INK}>
           {fits && (
-            <>
-              <text x={mid.x} y={-mid.y - 0.25 * k} fontSize={0.62 * k} fontWeight={700} dominantBaseline="central">
-                {home ? `${areaText(home, unit)} home` : `${short(bw, unit)} × ${short(bd, unit)} ${unit}`}
+            <g transform={`translate(${mid.x} ${-mid.y}) rotate(${turned ? -90 : 0})`}>
+              <text y={-0.25 * k} fontSize={size(title, 0.62)} fontWeight={700} dominantBaseline="central">
+                {title}
               </text>
-              <text x={mid.x} y={-mid.y + 0.5 * k} fontSize={0.4 * k} fill="#5d646b" dominantBaseline="central">
-                {home ? (floors > 1 ? `about ${areaText(home / floors, unit)} on each floor` : "on one floor") : `space for the house${floors > 1 ? `, ${floors} floors` : ""}`}
+              <text y={0.5 * k} fontSize={size(under, 0.4)} fill="#5d646b" dominantBaseline="central">
+                {under}
               </text>
-            </>
+            </g>
           )}
           {SIDES.filter((s) => setbacks[s] > 0.3).map((s) => (
             <text

@@ -7,6 +7,7 @@ import { foliageGeometry, lampBehind, sizedBox, surfaceMaterial } from "@/compon
 import { sharedTextures } from "@/components/plan3d/objects3d";
 import { placeMatrix, type MeshPart } from "@/components/plan3d/merge";
 import { Merged } from "@/components/plan3d/merged";
+import { YARD } from "@/lib/design/front-fit";
 
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
 const trunkGeom = new THREE.CylinderGeometry(0.7, 1, 1, 8);
@@ -31,7 +32,7 @@ function makeMats() {
     frame: [paint("#f0eeea", 0.6)],
     roof: [surfaceMaterial("concrete", { color: "#c4bcae", roughness: 0.95 }, 0.3)],
     tank: [paint("#26282b", 0.55)],
-    leaf: ["#d6e0ae", "#c0cf98", "#e2e6b4"].map((color) => new THREE.MeshStandardMaterial({ color, map: sharedTextures().leaf, roughness: 0.95, envMapIntensity: 0.5 })),
+    leaf: ["#d6e0ae", "#c0cf98", "#e2e6b4"].map((color) => new THREE.MeshStandardMaterial({ color, map: sharedTextures().leaf, roughness: 0.95, envMapIntensity: 0.5, userData: { leaf: 0.13 } })),
     trunk: [paint("#6b5440", 1)],
     road: [surfaceMaterial("concrete", { color: "#6d6e71", roughness: 0.96 }, 0.5)],
     line: [paint("#e9e6dc")],
@@ -50,12 +51,10 @@ export interface Bounds {
   y1: number;
 }
 
-/** Ground kept free around a building that has no compound wall of its own. */
-const YARD = 3;
 const PATH = 1.6;
 const ROAD = 7;
 
-function layout(b: Bounds, walled: boolean, inside: boolean, mats: ReturnType<typeof makeMats>): MeshPart[] {
+function layout(b: Bounds, walled: boolean, bare: boolean, inside: boolean, mats: ReturnType<typeof makeMats>): MeshPart[] {
   const r = seeded(4211);
   const out: MeshPart[] = [];
   const box = (x: number, y: number, z: number, w: number, h: number, d: number, material: THREE.Material, rot = 0, cast = true) => {
@@ -71,7 +70,7 @@ function layout(b: Bounds, walled: boolean, inside: boolean, mats: ReturnType<ty
   const cx = (x0 + x1) / 2;
   const far = 150;
 
-  if (!walled) {
+  if (!walled && !bare) {
     const [w, d] = [x1 - x0, y1 - y0];
     box(cx, y1, 0, w, 1.25, 0.15, mats.compound[0]);
     for (const x of [x0, x1]) box(x, (y0 + y1) / 2, 0, 0.15, 1.25, d, mats.compound[0]);
@@ -198,13 +197,13 @@ function layout(b: Bounds, walled: boolean, inside: boolean, mats: ReturnType<ty
   return out;
 }
 
-export function Surroundings({ bounds, walled = false, inside = false, night = 0 }: { bounds: Bounds; /** Seen from the rooms. */ inside?: boolean; /** The plan has a compound wall of its own. */ walled?: boolean; night?: number }) {
+export function Surroundings({ bounds, walled = false, bare = false, inside = false, night = 0 }: { bounds: Bounds; /** Seen from the rooms. */ inside?: boolean; /** The plan has a compound wall of its own. */ walled?: boolean; /** The designed front brings the usual wall with it. */ bare?: boolean; night?: number }) {
   const mats = React.useMemo(() => makeMats(), []);
   React.useEffect(() => () => Object.values(mats).forEach((l) => l.forEach((m) => m.dispose())), [mats]);
   React.useEffect(() => {
     lampBehind(mats.window[1], 1.1 * night);
     lampBehind(mats.lamp[0], 6 * night);
   }, [mats, night]);
-  const parts = React.useMemo(() => layout(bounds, walled, inside, mats), [bounds, walled, inside, mats]);
+  const parts = React.useMemo(() => layout(bounds, walled, bare, inside, mats), [bounds, walled, bare, inside, mats]);
   return <Merged parts={parts} />;
 }

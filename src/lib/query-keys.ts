@@ -20,6 +20,7 @@ export const qk = {
   },
 
   estimate: (id: string) => ["estimates", id] as const,
+  finished: (projectId: string) => ["finished", projectId] as const,
   compare: (a: string, b: string) => ["estimates", "compare", a, b] as const,
 
   planner: {
