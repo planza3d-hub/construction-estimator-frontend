@@ -121,7 +121,7 @@ function Home({ id }: { id: string }) {
         </div>
       </section>
       <section className="space-y-3">
-        <h2 className="text-lg font-semibold tracking-tight">Eight looks on this house</h2>
+        <h2 className="text-lg font-semibold tracking-tight">{made.looks.length} looks on this house</h2>
         <ul className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
           {made.looks.map(({ look, front }) => (
             <li key={look.id}>

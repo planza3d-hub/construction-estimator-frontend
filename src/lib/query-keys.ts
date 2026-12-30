@@ -29,6 +29,12 @@ export const qk = {
     cost: (choice: string, at: unknown) => ["planner", "cost", choice, at] as const,
   },
 
+  trends: {
+    pulse: (days: number) => ["trends", "pulse", days] as const,
+    rooms: (days: number) => ["trends", "rooms", days] as const,
+    looks: (ask: object) => ["trends", "looks", ask] as const,
+  },
+
   rates: {
     all: ["rates"] as const,
     list: (state: string | null, city: string | null, source: string | null) =>

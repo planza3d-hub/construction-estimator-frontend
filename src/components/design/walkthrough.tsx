@@ -275,6 +275,32 @@ function roomView(plan: FloorPlan, ob: Obstacles, room: FloorPlan["rooms"][numbe
   return bestSpot(plan, ob, inside, room.polygon, bare);
 }
 
+/** In front of one piece of the room, far enough to see it whole. */
+function viewOf(plan: FloorPlan, ob: Obstacles, room: FloorPlan["rooms"][number], main: string[]) {
+  const o = (plan.objects ?? []).find((x) => (main.includes(x.item) || main.includes(x.label ?? "") || main.some((m) => x.item.startsWith(`${m}-`))) && pointInPolygon(x, room.polygon));
+  if (!o) return null;
+  const a = (o.rotation * Math.PI) / 180;
+  const ahead = { x: Math.sin(a), y: -Math.cos(a) };
+  const xs = room.polygon.map((q) => q.x);
+  const ys = room.polygon.map((q) => q.y);
+  let best: { p: Point; score: number } | null = null;
+  for (let x = Math.min(...xs) + 0.1; x < Math.max(...xs); x += 0.12)
+    for (let y = Math.min(...ys) + 0.1; y < Math.max(...ys); y += 0.12) {
+      const p = { x, y };
+      const d = Math.hypot(x - o.x, y - o.y);
+      const front = ((x - o.x) * ahead.x + (y - o.y) * ahead.y) / (d || 1);
+      if (front < 0.6 || !pointInPolygon(p, room.polygon) || blocked(p, ob)) continue;
+      // a little from the side looks better than head-on
+      const score = Math.min(d, 3.4) - Math.max(0, d - 4) - Math.abs(front - 0.9);
+      if (!best || score > best.score) best = { p, score };
+    }
+  if (!best) return null;
+  const { p } = best;
+  const d = Math.hypot(o.x - p.x, o.y - p.y);
+  const middle = (o.elevation ?? 0) + (o.height ?? catalogItem(o.item)?.h ?? 1) / 2;
+  return { p, yaw: yawOf({ x: o.x - p.x, y: o.y - p.y }), pitch: Math.min(0.1, Math.max(-0.45, -Math.atan2(EYE - middle, d) * 0.8)) };
+}
+
 /** Where to stand on arrival: just inside the main door (ground floor), else the largest room. */
 function spawn(plan: FloorPlan, ground: boolean, ob: Obstacles): { p: Point; yaw: number } {
   if (ground) {
@@ -620,6 +646,8 @@ export function Walker({ storey, token, nav }: { storey: Storey; token: number; 
 
   // arrive on the storey; when only the plan changed (a design was tried), stay in the room
   const arrived = React.useRef("");
+  /** Where the visitor was put, to turn to the main piece once it stands there. */
+  const put = React.useRef<{ p: Point; yaw: number } | null>(null);
   React.useEffect(() => {
     const key = `${storey.index}|${token}`;
     const same = arrived.current === key;
@@ -629,6 +657,14 @@ export function Walker({ storey, token, nav }: { storey: Storey; token: number; 
       now.route = null;
       now.endYaw = null;
       nav?.set({ moving: false });
+      const to = nav?.arrive;
+      const waits = to?.main?.length && put.current?.p === now.p && put.current.yaw === now.yaw && storey.plan.id === to.plan ? storey.plan.rooms.find((r) => r.id === to.room) : undefined;
+      const seen = waits && viewOf(storey.plan, ob, waits, to!.main!);
+      if (seen) {
+        Object.assign(now, { ...seen, push: 0 });
+        put.current = null;
+        return;
+      }
       if (!blocked(now.p, ob)) return;
       const room = storey.plan.rooms.find((r) => r.polygon.length >= 3 && pointInPolygon(now.p, r.polygon));
       const view = room && roomView(storey.plan, ob, room);
@@ -640,10 +676,13 @@ export function Walker({ storey, token, nav }: { storey: Storey; token: number; 
         return;
       }
     }
-    const s = spawn(storey.plan, storey.index === 0, ob);
+    const asked = nav?.arrive?.plan === storey.plan.id ? storey.plan.rooms.find((r) => r.id === nav?.arrive?.room && r.polygon.length >= 3) : undefined;
+    const into = asked && (viewOf(storey.plan, ob, asked, nav?.arrive?.main ?? []) ?? roomView(storey.plan, ob, asked) ?? { p: polygonCentroid(asked.polygon), yaw: NaN });
+    const s = nav?.start ?? into ?? spawn(storey.plan, storey.index === 0, ob);
     now.p = s.p;
     now.yaw = Number.isNaN(s.yaw) ? bestView(s.p, ob) : s.yaw;
-    now.pitch = -0.05;
+    now.pitch = nav?.start?.pitch ?? (into && "pitch" in into ? (into.pitch as number) : into && !Number.isNaN(into.yaw) ? viewPitch(into.p, into.yaw, storey.plan, ob) : -0.05);
+    put.current = into ? { p: now.p, yaw: now.yaw } : null;
     now.push = 0;
     now.fov = WALK_FOV;
     now.route = null;

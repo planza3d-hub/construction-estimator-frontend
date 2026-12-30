@@ -485,7 +485,14 @@ export interface RoomDesign {
     glow: boolean;
   };
   floor: DesignFinish | null;
-  ceiling: { style: "plain" | "cove" | "tray" | "round"; color: string; glow: boolean; spots: boolean };
+  ceiling: {
+    style: "plain" | "cove" | "tray" | "round" | "coffer" | "slats" | "beams" | "panel" | "lines";
+    color: string;
+    glow: boolean;
+    spots: boolean;
+    /** Wood of the slats or beams. */
+    finish?: DesignFinish | null;
+  };
   light: { tone: "warm" | "neutral" | "cool"; fixture: "none" | "pendant" | "chandelier" | "globes"; level?: "dim" | "normal" | "bright" };
   curtain: { style: "none" | "sheer" | "drapes" | "layered" | "blinds" | "slats"; color: string };
   /** Colour of the loose cushions. */

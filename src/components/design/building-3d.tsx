@@ -12,6 +12,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { heightsFromIntake } from "@/components/plan3d/model";
 import type { BuildingSceneProps, ViewPreset } from "./building-scene";
 import { STAGES, type Stage } from "./structure-3d";
+import { trendOf } from "@/lib/trends/designs";
 import { WalkNav } from "./walk-nav";
 import { HoverTag, MiniMap, RoomBar, RoomFacts, RoomShort, WalkNotice, WalkPad } from "./walk-hud";
 import { applyDesign } from "@/lib/design/room-design";
@@ -61,6 +62,10 @@ export function Building3D({
   projectId,
   onPlanEdit,
   concept,
+  conceptFloor,
+  trend,
+  colours,
+  like,
   visitor,
   startFront,
 }: {
@@ -75,6 +80,12 @@ export function Building3D({
   onPlanEdit?: (planId: string, change: (p: FloorPlan) => FloorPlan) => Promise<void>;
   /** Start inside this room (id) with the concept panel open. */
   concept?: string | null;
+  /** The plan (id) that room is on. */
+  conceptFloor?: string | null;
+  /** Design of the trends page (id) to put on that room, and its colour combination. */
+  trend?: string | null;
+  colours?: string | null;
+  like?: string | null;
   /** The customer looks around: nothing to design, no structure. */
   visitor?: boolean;
   /** Start before the house with the front elevation panel open; the id of a look puts it on. */
@@ -109,7 +120,10 @@ export function Building3D({
   const [orbit, setOrbit] = React.useState(false);
   const [token, setToken] = React.useState(0);
   const [paletteOpen, setPaletteOpen] = React.useState(false);
-  const [walkFloor, setWalkFloor] = React.useState(() => Math.max(0, list.findIndex((s) => s.plan.rooms.some((r) => r.id === concept))));
+  const [walkFloor, setWalkFloor] = React.useState(() => {
+    const on = list.findIndex((s) => s.plan.id === conceptFloor);
+    return on >= 0 ? on : Math.max(0, list.findIndex((s) => s.plan.rooms.some((r) => r.id === concept)));
+  });
   const [lightsOn, setLightsOn] = React.useState(true);
   const walking = preset === "walk";
   // rooms without furniture get samples while walking; the plan and the BOQ never see them
@@ -133,7 +147,16 @@ export function Building3D({
     document.addEventListener("fullscreenchange", on);
     return () => document.removeEventListener("fullscreenchange", on);
   }, []);
-  const [walkNav] = React.useState(() => new WalkNav());
+  const [walkNav] = React.useState(() => {
+    const nav = new WalkNav();
+    const on = concept ? (list.find((s) => s.plan.id === conceptFloor) ?? list.find((s) => s.plan.rooms.some((r) => r.id === concept))) : null;
+    if (concept && on) {
+      const t = trendOf(trend);
+      const main = !t || t.kind === "front" ? [] : t.pieces?.length ? [t.pieces[0].name] : t.kind === "tv" ? ["tv-unit"] : t.kind === "wardrobe" ? ["wardrobe"] : [];
+      nav.arrive = { plan: on.plan.id, room: concept, main };
+    }
+    return nav;
+  });
   // walk to the room asked for as soon as the visitor stands in the building
   React.useEffect(() => {
     if (!concept) return;
@@ -249,6 +272,9 @@ export function Building3D({
               clear={clear}
               nav={walkNav}
               first={concept}
+              trend={trend}
+              colours={colours}
+              like={like}
               plan={kept.find((p) => p.id === list[Math.min(walkFloor, list.length - 1)].plan.id) ?? kept[0]}
               plans={kept}
               shownPlans={plans}
@@ -270,6 +296,7 @@ export function Building3D({
 
       {!walking && fronting && (
         <FrontPanel
+              priced={!trend}
           plans={kept}
           intake={intake}
           heights={heights}

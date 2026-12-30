@@ -286,4 +286,89 @@ export const FRONT_LOOKS: FrontLook[] = [
       });
     },
   },
+  {
+    id: "sukiya",
+    name: "Japanese louvres",
+    about: "Fine timber louvres over dark, quiet walls",
+    colours: ["#c49a68", "#3a3936", "#e6dfd2", "#8c8a84", "#ffdca8"],
+    make: (s) => {
+      const r = read(s);
+      return base(s, {
+        summary: "Dark plaster below, a veil of fine oak louvres above, and a thin flat roof edge that seems to float.",
+        wall: fin("texture_paint", "#e6dfd2"),
+        ground: fin("texture_paint", "#4a4844"),
+        trim: "#2f2e2c",
+        plinth: fin("granite", "#3a3936"),
+        windows: { frame: "#2b2a28", bars: "none", surround: "none", surround_color: "#2f2e2c", shade: "none" },
+        door: { style: "slats", material: "oak", color: "#c49a68" },
+        railing: { style: "lines", color: "#2b2a28" },
+        gate: { style: "slats", material: "oak", color: "#b58a58" },
+        compound: fin("texture_paint", "#4a4844"),
+        elements: [
+          el("Oak louvres", "fins", "straight", { x0: r.tower.x0 + 0.12, x1: r.tower.x1 - 0.12, z0: r.main + 0.05, z1: r.roof + 0.1 }, "oak", "#c49a68", { out: 0.16, size: 0.035, pitch: 0.1 }),
+          el("Timber boards", "cladding", "boards", { ...r.rest, z0: r.main + 0.05, z1: r.roof - 0.1 }, "oak", "#b98d5b", { out: 0.05 }),
+          ...(r.upper ? [el("Floor line", "band", "plain", { x0: 0, x1: r.W, z0: r.g1 - 0.14, z1: r.g1 + 0.04 }, "metal", "#2b2a28", { out: 0.22 })] : []),
+          el("Roof edge", "band", "plain", { x0: 0, x1: r.W, z0: r.top - 0.1, z1: r.top + 0.06 }, "metal", "#2b2a28", { out: 0.42 }),
+          ...porch(r, { glow: true, second: "#c49a68", out: 1.1 }, "metal", "#2b2a28"),
+          lamps(r),
+        ],
+      });
+    },
+  },
+  {
+    id: "kasbah",
+    name: "Desert clay",
+    about: "Earth plaster, tall arches and pierced screens that glow",
+    colours: ["#c98d68", "#b4704e", "#ecd6b8", "#6b4026", "#2f6f73"],
+    make: (s) => {
+      const r = read(s);
+      return base(s, {
+        summary: "Earth-coloured plaster with deep arches, pierced screens and carved timber, softly lit after dark.",
+        wall: fin("texture_paint", "#cf9670"),
+        trim: "#ecd6b8",
+        plinth: fin("stone", "#9c6a4c"),
+        windows: { frame: "#5d3822", bars: "none", surround: "arch", surround_color: "#ecd6b8", shade: "none" },
+        door: { style: "panel", material: "teak", color: "#6b4026" },
+        railing: { style: "jaali", color: "#b4704e" },
+        parapet: { style: "solid", color: "#b4704e" },
+        gate: { style: "jaali", material: "metal", color: "#4a3022" },
+        compound: fin("texture_paint", "#c1845f"),
+        elements: [
+          el("Clay tower", "cladding", "plain", { ...r.tower, z0: 0, z1: r.top + 0.35 }, "texture_paint", "#b4704e", { out: 0.16 }),
+          ...[r.car, r.door].filter((w): w is NonNullable<typeof w> => !!w).map((w, i) => el(i ? "Entrance arch" : "Large arch", "arch", "round", { x0: Math.max(0, w.x0 - 0.3), x1: Math.min(r.W, w.x1 + 0.3), z0: 0, z1: Math.min(r.g1 - 0.2, w.z1 + 0.4) }, "texture_paint", "#ecd6b8", { out: 0.18, size: 0.3 })),
+          el("Pierced screen", "screen", "circles", { x0: r.tower.x0 + 0.45, x1: r.tower.x1 - 0.45, z0: r.main + 0.55, z1: r.roof - 0.35 }, "teak", "#6b4026", { out: 0.24, pitch: 0.24, glow: true }),
+          el("Roof line", "band", "plain", { ...r.rest, z0: r.top - 0.12, z1: r.top + 0.02 }, "texture_paint", "#ecd6b8", { out: 0.12 }),
+          lamps(r, "lantern", "#3b2a1e"),
+        ],
+      });
+    },
+  },
+  {
+    id: "coyoacan",
+    name: "Bold colour",
+    about: "Blush and burnt clay planes, deep shade, a timber pergola",
+    colours: ["#dca08c", "#a8492f", "#f1dfc6", "#7c4a2d", "#5f7f45"],
+    make: (s) => {
+      const r = read(s);
+      return base(s, {
+        summary: "Two flat planes of colour, blush and burnt clay, with deep reveals, timber and planting.",
+        wall: fin("texture_paint", "#dfa692"),
+        trim: "#f1dfc6",
+        plinth: fin("stone", "#8a5a48"),
+        windows: { frame: "#4a2f22", bars: "none", surround: "box", surround_color: "#f1dfc6", shade: "none" },
+        door: { style: "panel", material: "teak", color: "#7c4a2d" },
+        railing: { style: "bars", color: "#4a2f22" },
+        parapet: { style: "solid", color: "#4a2f22" },
+        gate: { style: "slats", material: "teak", color: "#7c4a2d" },
+        compound: fin("texture_paint", "#a8492f"),
+        elements: [
+          el("Clay plane", "cladding", "plain", { ...r.tower, z0: 0, z1: r.top + 0.5 }, "texture_paint", "#a8492f", { out: 0.3 }),
+          ...(r.decks.length || !r.upper ? [] : [el("Pergola", "pergola", "beams", { x0: r.rest.x0 + 0.2, x1: r.rest.x1 - 0.2, z0: r.g1 - 0.25, z1: r.g1 - 0.05 }, "teak", "#7c4a2d", { out: 1.2, pitch: 0.4, size: 0.08 })]),
+          el("Planter", "planter", "box", { x0: r.tower.x0 + 0.15, x1: r.tower.x1 - 0.15, z0: 0, z1: 0.5 }, "stone", "#8a5a48", { out: 0.45 }),
+          ...porch(r, { out: 1 }, "teak", "#7c4a2d"),
+          lamps(r, "lantern", "#3b2a1e"),
+        ],
+      });
+    },
+  },
 ];

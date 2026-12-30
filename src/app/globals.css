@@ -352,3 +352,9 @@
 @media (max-width: 640px) { .visit-side { --sx: 0; --sy: 60px; } }
 .visit-drift { animation: visit-drift 26s ease-out both; }
 @media (prefers-reduced-motion: reduce) { .visit-in, .visit-side, .visit-drift { animation: none; } }
+
+/* what is rising on the trends page, moving past */
+.trend-ticker-row { animation: trend-ticker 48s linear infinite; }
+.trend-ticker:hover .trend-ticker-row, .trend-ticker:focus-within .trend-ticker-row { animation-play-state: paused; }
+@keyframes trend-ticker { to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { .trend-ticker-row { animation: none; } }

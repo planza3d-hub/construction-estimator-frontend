@@ -116,7 +116,7 @@ function Rooms({ projectId }: { projectId: string }) {
         const k = d?.kitchen;
         const colours = d && [d.wall.color, k?.lower_finish.color ?? d.feature.color, k?.counter.color ?? d.floor?.color, k?.upper_finish.color ?? d.furniture[0]?.color, d.accent].filter((c): c is string => !!c);
         return (
-          <Link key={`${plan.id}${room.id}`} href={`/design/${projectId}?concept=${encodeURIComponent(room.id)}`} className="group flex flex-col rounded-xl border bg-card p-4 transition hover:border-primary/50 hover:shadow-md">
+          <Link key={`${plan.id}${room.id}`} href={`/design/${projectId}?concept=${encodeURIComponent(room.id)}&floor=${plan.id}`} className="group flex flex-col rounded-xl border bg-card p-4 transition hover:border-primary/50 hover:shadow-md">
             <RoomMap plan={plan} room={room} />
             <span className="mt-3 flex items-baseline justify-between gap-2">
               <span className="truncate font-semibold">{room.name}</span>

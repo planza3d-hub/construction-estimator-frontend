@@ -2,7 +2,7 @@
 // granite worktop") without Claude, so changes are free and instant. It only
 // does what it is sure about and says which part it did not understand.
 import type { DesignFinish, KitchenDesign, RoomDesign, StorageDesign } from "@/lib/types";
-import { COUNTER_MATERIALS, DESIGN_ITEMS, FLOOR_MATERIALS, FURNITURE_MATERIALS, LOOKS, SHUTTER_MATERIALS, SPLASH_MATERIALS, STORAGE_MATERIALS, WALL_MATERIALS, type RoomGroup } from "./room-design";
+import { COUNTER_MATERIALS, DESIGN_ITEMS, CEILING_STYLES, FLOOR_MATERIALS, FURNITURE_MATERIALS, LOOKS, SHUTTER_MATERIALS, SPLASH_MATERIALS, STORAGE_MATERIALS, WALL_MATERIALS, type RoomGroup } from "./room-design";
 
 export interface WishAnswer {
   design: Omit<RoomDesign, "room_id">;
@@ -31,7 +31,7 @@ const STONES: Record<string, [string, string]> = {
 };
 const OTHER: Record<string, [string, string | null]> = {
   "subway tiles": ["tile", "#f1efea"], "metro tiles": ["tile", "#f1efea"], "brick tiles": ["tile", "#f1efea"], tiles: ["tile", null], tile: ["tile", null], brick: ["brick", "#a9614a"], stone: ["stone", "#b1a48f"], wallpaper: ["wallpaper", null], "texture paint": ["texture_paint", null], fabric: ["linen", null],
-  velvet: ["velvet", null], leather: ["leather", null], linen: ["linen", null], boucle: ["boucle", null], herringbone: ["herringbone", "#b58a5c"], planks: ["planks", "#b58a5c"], "wooden floor": ["planks", "#b58a5c"], vitrified: ["vitrified", "#e9e6df"], paint: ["paint", null],
+  velvet: ["velvet", null], leather: ["leather", null], linen: ["linen", null], boucle: ["boucle", null], herringbone: ["herringbone", "#b58a5c"], planks: ["planks", "#b58a5c"], "wooden floor": ["planks", "#b58a5c"], vitrified: ["vitrified", "#e9e6df"], terrazzo: ["terrazzo", "#e6ded1"], chequerboard: ["checker", "#2f3133"], checkerboard: ["checker", "#2f3133"], "athangudi": ["pattern_tile", "#9c4a34"], "patterned tiles": ["pattern_tile", "#3f6f78"], terracotta: ["terracotta", "#b3694a"], "terracotta tiles": ["terracotta", "#b3694a"], kota: ["kota", "#8b9582"], "kota stone": ["kota", "#8b9582"], microcement: ["microcement", "#b9b2a7"], "hexagon tiles": ["hexagon", null], "hex tiles": ["hexagon", null], "matt tiles": ["matte_tile", null], "anti skid tiles": ["matte_tile", null], pavers: ["pavers", "#a29a90"], "grass pavers": ["grass_pavers", "#a8a49b"], cobbles: ["cobble", "#77736d"], paint: ["paint", null],
 };
 
 export const has = (s: string, w: string) => new RegExp(`(^|[^a-z])${w}($|[^a-z])`).test(s);
@@ -466,6 +466,12 @@ function room(text: string, d: Omit<RoomDesign, "room_id">, group: RoomGroup, ou
   }
   if (/ceiling/.test(s) && !/to (the )?ceiling/.test(s)) {
     if (/flat|plain/.test(s) || off) { d.ceiling = { ...d.ceiling, style: "plain", glow: false }; out.push("Flat ceiling."); }
+    else if (/coffer|slat|rafter|beam|floating|light lines|profile light/.test(s)) {
+      const style = /coffer/.test(s) ? "coffer" : /slat|rafter/.test(s) ? "slats" : /beam/.test(s) ? "beams" : /floating/.test(s) ? "panel" : "lines";
+      const wood = pick(s, WOODS)?.[1];
+      d.ceiling = { ...d.ceiling, style, glow: style !== "beams", ...(wood ? { finish: { material: wood[0], color: wood[1] } } : {}) };
+      out.push(`${CEILING_STYLES[style]}.`);
+    }
     else if (/cove|false|hidden light|round|tray/.test(s)) { d.ceiling = { ...d.ceiling, style: /round/.test(s) ? "round" : /tray/.test(s) ? "tray" : "cove", glow: true }; out.push("False ceiling with hidden light."); }
   }
   if (/warm(er)? (light|white)|light.*warm/.test(s)) { d.light = { ...d.light, tone: "warm" }; out.push("Warm light."); }

@@ -3,6 +3,9 @@
 // real room, ask for changes in your own words, go back to any version, then
 // keep one. Pictures and free wording are read by Claude; simple wishes also
 // work without it.
+import { comboOf, paint } from "@/lib/trends/combos";
+import { trendOf } from "@/lib/trends/designs";
+import { recipeFor } from "@/lib/trends/showroom";
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUp, Check, ChevronDown, ImagePlus, Info, Loader2, SlidersHorizontal, Sparkles, Trash2, Wand2, X } from "lucide-react";
@@ -144,10 +147,18 @@ export function DesignPanel({
   shot,
   clear,
   first,
+  trend,
+  colours,
+  like,
 }: {
   clear: number;
   /** The room the visitor came for; it counts until they have walked there. */
   first?: string | null;
+  /** Design of the trends page to begin with, and its colour combination. */
+  trend?: string | null;
+  colours?: string | null;
+  /** Id of a real photo the room is to look like. */
+  like?: string | null;
   nav: WalkNav;
   /** Plan of the storey you walk on, without the draft. */
   plan: FloorPlan;
@@ -173,6 +184,8 @@ export function DesignPanel({
   // The panel is always about the room you are in: walk into another one and it
   // follows. It waits while you are on the way (not to flash every room passed)
   // and while a request is being worked on.
+  // a design of the trends page is shown without a price
+  const [fromTrend] = React.useState(!!trend);
   const [roomId, setRoomId] = React.useState(first ?? stands);
   /** A room chosen here counts before you stand in it: until you arrive or go elsewhere. */
   const [chosen, setChosen] = React.useState<{ room: string; from?: string | null } | null>(first ? { room: first } : null);
@@ -344,6 +357,53 @@ export function DesignPanel({
     bottom();
     return { id, design: next };
   };
+
+  // a design chosen on the trends page is put on the room once, as a draft
+  const begun = React.useRef(false);
+  const begin = React.useEffectEvent(() => {
+    if (begun.current) return;
+    begun.current = true;
+    const chosen = trendOf(trend);
+    if (!chosen || chosen.kind === "front" || !room || !may) return;
+    const combo = comboOf(colours);
+    const t = combo ? paint(chosen, combo) : chosen;
+    const { recipe, without, size } = recipeFor(t, plan, room, clear);
+    show({ design: recipe, name: combo ? `${t.name}, ${combo.name}` : t.name, pictures: [], changes: [...(combo ? [] : [t.about]), ...(size < 1 ? [`Made ${Math.round((1 - size) * 100)}% smaller so it fits this room.`] : []), ...(combo ? [`Colours: ${combo.name}.`] : [])], missed: without.map((w) => `${w}: this room has no free place for it.`), ideas: EXAMPLES[group].next }, true);
+    // once only: after a reload the kept design should be seen
+    const url = new URL(window.location.href);
+    url.searchParams.delete("trend");
+    url.searchParams.delete("colours");
+    window.history.replaceState(window.history.state, "", url);
+  });
+  React.useEffect(() => {
+    const t = setTimeout(begin, 0);
+    return () => clearTimeout(t);
+  }, []);
+
+  // a photo chosen on the trends page waits beside the words, ready to be sent
+  const brought = React.useRef(false);
+  const bring = React.useEffectEvent(async () => {
+    if (brought.current || !like || !room || !may) return;
+    brought.current = true;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("photo");
+    window.history.replaceState(window.history.state, "", url);
+    if (!claude) return;
+    try {
+      const p = await photo(await api.trends.picture(like), "Your photo");
+      if (!alive.current) return;
+      setAttached((l) => [...l, p].slice(0, MAX));
+      setWish((w) => w || "Make this room look like the photo");
+    } catch (e) {
+      toast.info("The photo can't be attached", { description: errorMessage(e) });
+    }
+  });
+  const known = !!status.data;
+  React.useEffect(() => {
+    if (!known) return;
+    const t = setTimeout(() => void bring(), 0);
+    return () => clearTimeout(t);
+  }, [known]);
 
   const start = (l: Look) => show({ design: l.design, name: l.name, pictures: [], changes: [l.design.summary], missed: [], ideas: EXAMPLES[group].next }, true);
 
@@ -756,7 +816,7 @@ export function DesignPanel({
 
       {room && (draft || saved) && (
         <footer className="space-y-2 border-t p-3">
-          {draft && <CostChange plans={withIt} before={without} intake={intake} />}
+          {draft && !fromTrend && <CostChange plans={withIt} before={without} intake={intake} />}
           <div className="flex gap-1.5">
             {draft ? (
               <>

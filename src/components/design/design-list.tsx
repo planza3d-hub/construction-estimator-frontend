@@ -3,7 +3,7 @@
 import * as React from "react";
 import { Plus, Trash2 } from "lucide-react";
 import type { DesignItem, KitchenDesign, RoomDesign, StorageDesign } from "@/lib/types";
-import { COUNTER_MATERIALS, DESIGN_ITEMS, FLOOR_MATERIALS, FURNITURE_MATERIALS, KITCHEN_OPTIONS, SHUTTER_MATERIALS, SPLASH_MATERIALS, STORAGE_MATERIALS, STORAGE_OPTIONS, WALL_MATERIALS, type RoomGroup } from "@/lib/design/room-design";
+import { COUNTER_MATERIALS, DESIGN_ITEMS, CEILING_STYLES, CEILING_WOOD, FLOOR_MATERIALS, FURNITURE_MATERIALS, KITCHEN_OPTIONS, SHUTTER_MATERIALS, SPLASH_MATERIALS, STORAGE_MATERIALS, STORAGE_OPTIONS, WALL_MATERIALS, type RoomGroup } from "@/lib/design/room-design";
 
 export type Change = (patch: Partial<RoomDesign>) => void;
 
@@ -165,7 +165,13 @@ export function DesignList({ design, group, change }: { design: RoomDesign; grou
         {design.floor && <Colour label="Floor colour" value={design.floor.color} onChange={(color) => change({ floor: { ...design.floor!, color } })} />}
       </Row>
       <Row title="Ceiling and light">
-        <Choice label="Ceiling" value={ceiling.style} options={{ plain: "Flat ceiling", cove: "False ceiling, cove", tray: "False ceiling, tray", round: "False ceiling, rounded" }} onChange={(v) => change({ ceiling: { ...ceiling, style: v as typeof ceiling.style } })} />
+        <Choice label="Ceiling" value={ceiling.style} options={CEILING_STYLES} onChange={(v) => change({ ceiling: { ...ceiling, style: v as typeof ceiling.style } })} />
+        {(ceiling.style === "slats" || ceiling.style === "beams") && (
+          <>
+            <Choice label="Wood" value={(ceiling.finish ?? CEILING_WOOD).material} options={{ walnut: "Walnut", oak: "Oak", teak: "Teak" }} onChange={(material) => change({ ceiling: { ...ceiling, finish: { ...(ceiling.finish ?? CEILING_WOOD), material } } })} />
+            <Colour label="Wood colour" value={(ceiling.finish ?? CEILING_WOOD).color} onChange={(color) => change({ ceiling: { ...ceiling, finish: { ...(ceiling.finish ?? CEILING_WOOD), color } } })} />
+          </>
+        )}
         <Colour label="Ceiling colour" value={ceiling.color} onChange={(color) => change({ ceiling: { ...ceiling, color } })} />
         <div className="flex w-full gap-1.5">
           <Choice label="Light colour" value={light.tone} options={{ warm: "Warm light", neutral: "Neutral light", cool: "Cool light" }} onChange={(v) => change({ light: { ...light, tone: v as typeof light.tone } })} />

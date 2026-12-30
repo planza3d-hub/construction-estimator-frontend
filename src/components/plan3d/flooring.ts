@@ -14,6 +14,11 @@ const KNOWN: FloorFinish[] = [
   "kota_stone",
   "wooden",
   "cement_concrete",
+  "terrazzo",
+  "pattern_tile",
+  "terracotta_tile",
+  "paver_block",
+  "cobble_stone",
 ];
 
 export interface FinishesLike {
@@ -51,4 +56,9 @@ export const FINISH_LABEL: Record<FloorFinish, string> = {
   kota_stone: "Kota stone",
   wooden: "Engineered wood",
   cement_concrete: "Cement concrete",
+  terrazzo: "Terrazzo",
+  pattern_tile: "Patterned cement tile",
+  terracotta_tile: "Terracotta tile",
+  paver_block: "Interlocking pavers",
+  cobble_stone: "Granite cobbles",
 };

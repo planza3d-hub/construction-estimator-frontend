@@ -1,6 +1,7 @@
 // Procedural floor textures drawn on canvas – no image downloads. Each texture
 // covers a known real-world size (`metres`) so tiles render at true scale.
 import * as THREE from "three";
+import { floorPattern } from "./floor-patterns";
 
 export type FloorFinish =
   | "ceramic_tile"
@@ -12,7 +13,12 @@ export type FloorFinish =
   | "marble"
   | "kota_stone"
   | "wooden"
-  | "cement_concrete";
+  | "cement_concrete"
+  | "terrazzo"
+  | "pattern_tile"
+  | "terracotta_tile"
+  | "paver_block"
+  | "cobble_stone";
 
 export interface FinishLook {
   map: THREE.Texture;
@@ -189,6 +195,16 @@ function make(finish: FloorFinish): FinishLook {
       return { map: tex(noiseFloor("#3d3b3a", 41, ["#1f1e1d", "#6b6560", "#8c847c", "#2b2a29", "#a39a90"], 26000)), metres: 1.2, roughness: 0.2 };
     case "kota_stone":
       return { map: tex(tiles("#8f9a8a", 2, 3, "#6f786b", 51, (ctx, r, x, y, s) => veins(ctx, r, 5, "#7d8878", 0.5, x, y, s, s))), metres: 1.2, roughness: 0.5 };
+    case "terrazzo":
+      return floorPattern("terrazzo", "#e6ded1");
+    case "pattern_tile":
+      return floorPattern("pattern_tile", "#9c4a34");
+    case "terracotta_tile":
+      return floorPattern("terracotta", "#b3694a");
+    case "paver_block":
+      return floorPattern("pavers", "#a29a90");
+    case "cobble_stone":
+      return floorPattern("cobble", "#77736d");
     case "cement_concrete":
     default:
       return { map: tex(noiseFloor("#a9a6a0", 61, ["#9a978f", "#b7b3ac", "#8f8c86"], 14000)), metres: 1.2, roughness: 0.9 };

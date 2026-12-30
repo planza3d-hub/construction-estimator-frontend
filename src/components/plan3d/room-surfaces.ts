@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import type { FloorPlan, Point, Room, RoomDesign } from "@/lib/types";
 import { dist, pointInPolygon, signedArea, wallLength } from "@/lib/geometry";
-import { styleOf } from "@/lib/design/room-design";
+import { CEILING_WOOD, styleOf } from "@/lib/design/room-design";
 import { glowMaterial, libraryMaterial } from "./library";
 import { placeMatrix, type MeshPart } from "./merge";
 import type { Box, Heights } from "./model";
@@ -148,6 +148,8 @@ export function haloQuad(a0: THREE.Vector3, a1: THREE.Vector3, b0: THREE.Vector3
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.BufferAttribute(new Float32Array([a0, a1, b1, a0, b1, b0].flatMap((p) => [p.x, p.y, p.z])), 3));
   g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]), 2));
+  // without normals the soft shadows take the quad for a dark hole
+  g.computeVertexNormals();
   return g;
 }
 
@@ -384,21 +386,60 @@ export interface CeilingPlan {
 }
 
 const DROP = 0.17;
+/** How far a floating board hangs below the slab. */
+const BOARD = 0.14;
+
+const bounds = (p: Point[]) => ({ x0: Math.min(...p.map((q) => q.x)), x1: Math.max(...p.map((q) => q.x)), y0: Math.min(...p.map((q) => q.y)), y1: Math.max(...p.map((q) => q.y)) });
+
+function spotsAlong(line: Point[] | null): Point[] {
+  return (line ?? []).flatMap((a, i) => {
+    const b = line![(i + 1) % line!.length];
+    const n = Math.max(1, Math.round(dist(a, b) / 1.15));
+    return Array.from({ length: n }, (_, k) => {
+      const t = (k + 0.5) / n;
+      return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+    });
+  });
+}
+
+/** Pieces inside the polygon of the line at height `s` across it; `along` = the line runs in x. */
+function chords(poly: Point[], along: boolean, s: number): [Point, Point][] {
+  const cut = poly
+    .flatMap((a, i) => {
+      const b = poly[(i + 1) % poly.length];
+      const [sa, sb, ta, tb] = along ? [a.y, b.y, a.x, b.x] : [a.x, b.x, a.y, b.y];
+      return sa > s !== sb > s ? [ta + ((s - sa) / (sb - sa)) * (tb - ta)] : [];
+    })
+    .sort((a, b) => a - b);
+  const at = (t: number) => (along ? { x: t, y: s } : { x: s, y: t });
+  return cut.flatMap((t, i): [Point, Point][] => (i % 2 === 0 && cut[i + 1] - t > 0.05 ? [[at(t), at(cut[i + 1])]] : []));
+}
+
+/** Bars across the polygon, evenly spaced, about `pitch` apart. */
+function bars(poly: Point[], along: boolean, pitch: number, ends = false): [Point, Point][] {
+  const b = bounds(poly);
+  const [s0, s1] = along ? [b.y0, b.y1] : [b.x0, b.x1];
+  const n = Math.max(1, Math.round((s1 - s0) / pitch));
+  return Array.from({ length: ends ? n : n - 1 }, (_, k) => s0 + ((s1 - s0) * (ends ? k + 0.5 : k + 1)) / n).flatMap((s) => chords(poly, along, s));
+}
 
 export function ceilingPlan(room: Room, design: RoomDesign, top: number): CeilingPlan {
   let inner: Point[] | null = null;
   let width = 0.55;
-  if (design.ceiling.style !== "plain") for (const d of [0.55, 0.45, 0.35]) if (!inner) [inner, width] = [inset(room.polygon, d), d];
-  const spots: Point[] = [];
-  const line = design.ceiling.spots ? inset(room.polygon, inner ? width / 2 : 0.55) : null;
-  line?.forEach((a, i) => {
-    const b = line[(i + 1) % line.length];
-    const n = Math.max(1, Math.round(dist(a, b) / 1.15));
-    for (let k = 0; k < n; k++) {
-      const t = n === 1 ? 0.5 : (k + 0.5) / n;
-      spots.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
-    }
-  });
+  const style = design.ceiling.style;
+  const box = bounds(room.polygon);
+  if (style === "lines") {
+    // three long lines along the room, each shifted against the next
+    const along = box.x1 - box.x0 >= box.y1 - box.y0;
+    const [L, W] = along ? [box.x1 - box.x0, box.y1 - box.y0] : [box.y1 - box.y0, box.x1 - box.x0];
+    const at = (t: number, s: number) => (along ? { x: box.x0 + t * L, y: box.y0 + s * W } : { x: box.x0 + s * W, y: box.y0 + t * L });
+    const lines = ([[0.1, 0.7, 0.25], [0.3, 0.9, 0.5], [0.1, 0.7, 0.75]] as const).map(([a, b, s]): [Point, Point] => [at(a, s), at(b, s)]);
+    return { square: null, inner: null, outer: null, low: top - 0.1, spots: design.ceiling.spots ? spotsAlong(inset(room.polygon, 0.55)) : [], lines };
+  }
+  if (style !== "plain" && style !== "beams") for (const d of [0.55, 0.45, 0.35]) if (!inner) [inner, width] = [inset(room.polygon, d), d];
+  // a floating board carries its lamps itself
+  const line = design.ceiling.spots ? inset(room.polygon, inner ? (style === "panel" ? width + 0.35 : width / 2) : 0.55) : null;
+  const spots = spotsAlong(line);
   const round = design.ceiling.style === "round" && !!inner;
   const outer = inner && inset(room.polygon, width - 0.12);
   const lines: [Point, Point][] = [];
@@ -413,7 +454,7 @@ export function ceilingPlan(room: Room, design: RoomDesign, top: number): Ceilin
       lines.push([at(e), at(1 - e)]);
     });
   }
-  return { square: inner, inner: round ? rounded(inner!, 0.6) : inner, outer: round && outer ? rounded(outer, 0.7) : outer, low: inner ? top - DROP : top, spots, lines };
+  return { square: inner, inner: round ? rounded(inner!, 0.6) : inner, outer: round && outer ? rounded(outer, 0.7) : outer, low: inner && style !== "panel" ? top - DROP : top, spots, lines };
 }
 
 const downward = (shape: THREE.Shape) => {
@@ -454,9 +495,56 @@ export function ceilingSurfaces(room: Room, design: RoomDesign, plan: CeilingPla
   const paint = ceilingPaint(design.ceiling.color);
   const id = (y: number) => new THREE.Matrix4().makeTranslation(0, y, 0);
   const tone = TONE[design.light.tone];
+  const wood = design.ceiling.finish ?? CEILING_WOOD;
+  const beam = ([a, b]: [Point, Point], width: number, height: number, z: number, m: THREE.Material) =>
+    parts.push({ geometry: box1, material: m, cast: false, matrix: placeMatrix([(a.x + b.x) / 2, z, -(a.y + b.y) / 2], [0, Math.atan2(b.y - a.y, b.x - a.x), 0], [dist(a, b), height, width]) });
+  const style = design.ceiling.style;
+  const lamps = style === "panel" && plan.inner ? top - BOARD : plan.low;
+  if (style === "beams") {
+    const b = bounds(room.polygon);
+    for (const c of bars(room.polygon, b.x1 - b.x0 < b.y1 - b.y0, 0.9, true)) beam(c, 0.12, 0.16, top - 0.08, libraryMaterial(wood.material, wood.color));
+  }
+  if (style === "lines") parts.push({ geometry: downward(shapeOf(room.polygon)), material: paint, cast: false, matrix: id(plan.low) });
   // paint below the slab
-  parts.push({ geometry: downward(shapeOf(room.polygon)), material: paint, cast: false, matrix: id(top - 0.004) });
-  if (plan.inner) {
+  parts.push({ geometry: downward(shapeOf(room.polygon)), material: style === "panel" && design.ceiling.glow ? ceilingPaint("#dccdb6") : paint, cast: false, matrix: id(top - 0.004) });
+  if (plan.inner && style === "panel") {
+    const poly = plan.inner;
+    parts.push({ geometry: downward(shapeOf(poly)), material: paint, cast: false, matrix: id(top - BOARD) });
+    const far = inset(room.polygon, 0.02) ?? room.polygon;
+    // the light comes out sideways and runs down the walls
+    const wall = design.ceiling.glow ? inset(room.polygon, 0.012) : null;
+    wall?.forEach((p, i) => {
+      const q = wall[(i + 1) % wall.length];
+      const v = (c: Point, z: number) => new THREE.Vector3(c.x, z, -c.y);
+      glows.push(haloQuad(v(p, top - 0.02), v(q, top - 0.02), v(p, top - 0.5), v(q, top - 0.5)));
+    });
+    poly.forEach((a, i) => {
+      const b = poly[(i + 1) % poly.length];
+      beam([a, b], 0.012, 0.022, top - BOARD + 0.011, paint);
+      if (!design.ceiling.glow) return;
+      // the strip shows as a fine line around the board
+      beam([a, b], 0.008, 0.03, top - BOARD + 0.037, glowMaterial(tone, 5));
+      const u = { x: (b.x - a.x) / dist(a, b), y: (b.y - a.y) / dist(a, b) };
+      const back = (p: Point) => ({ x: p.x - u.y * 0.05, y: p.y + u.x * 0.05 });
+      beam([back(a), back(b)], 0.03, 0.012, top - BOARD + 0.06, glowMaterial(tone, 3.2));
+      const v = (p: Point) => new THREE.Vector3(p.x, top - 0.006, -p.y);
+      if (far.length === poly.length) glows.push(haloQuad(v(a), v(b), v(far[i]), v(far[(i + 1) % far.length])));
+    });
+  } else if (plan.inner) {
+    if (style === "coffer") {
+      const grid = [...bars(plan.inner, true, 1.15), ...bars(plan.inner, false, 1.15)];
+      // the second direction a hair lower: crossing faces would flicker
+      grid.forEach((c, i) => {
+        const lift = Math.abs(c[0].y - c[1].y) < 1e-6 ? 0 : 0.0015;
+        beam(c, 0.15, DROP - 0.03, top - (DROP - 0.03) / 2 - lift, paint);
+        beam(c, 0.21, 0.035, top - 0.0185 - lift - (i % 2) * 0.0004, paint);
+      });
+    }
+    if (style === "slats") {
+      const b = bounds(plan.inner);
+      parts.push({ geometry: downward(shapeOf(plan.inner)), material: libraryMaterial("paint", "#2b2622"), cast: false, matrix: id(top - 0.03) });
+      for (const c of bars(plan.inner, b.x1 - b.x0 >= b.y1 - b.y0, 0.1, true)) beam(c, 0.055, 0.05, top - 0.065, libraryMaterial(wood.material, wood.color));
+    }
     const ring = shapeOf(corners(room.polygon));
     ring.holes.push(new THREE.Path(plan.inner.map((q) => new THREE.Vector2(q.x, q.y))));
     parts.push({ geometry: downward(ring), material: paint, cast: false, matrix: id(plan.low) });
@@ -490,8 +578,8 @@ export function ceilingSurfaces(room: Room, design: RoomDesign, plan: CeilingPla
   }
   for (const [a, b] of plan.lines) parts.push({ geometry: box1, material: glowMaterial(LAMP[design.light.tone], 4), cast: false, matrix: placeMatrix([(a.x + b.x) / 2, plan.low - 0.002, -(a.y + b.y) / 2], [0, Math.atan2(b.y - a.y, b.x - a.x), 0], [dist(a, b), 0.006, 0.018]) });
   for (const s of plan.spots) {
-    parts.push({ geometry: spotRim, material: libraryMaterial("paint", "#f4f2ee", { polish: true }), cast: false, matrix: placeMatrix([s.x, plan.low - 0.004, -s.y], [0, 0, 0]) });
-    parts.push({ geometry: spotEye, material: glowMaterial(tone, 6), cast: false, matrix: placeMatrix([s.x, plan.low - 0.005, -s.y], [0, 0, 0]) });
+    parts.push({ geometry: spotRim, material: libraryMaterial("paint", "#f4f2ee", { polish: true }), cast: false, matrix: placeMatrix([s.x, lamps - 0.004, -s.y], [0, 0, 0]) });
+    parts.push({ geometry: spotEye, material: glowMaterial(tone, 6), cast: false, matrix: placeMatrix([s.x, lamps - 0.005, -s.y], [0, 0, 0]) });
   }
   return { parts, halos: glows };
 }

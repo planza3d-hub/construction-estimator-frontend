@@ -36,7 +36,33 @@ export const FLOOR_MATERIALS: Record<string, string> = {
   vitrified: "Glossy tiles, plain",
   planks: "Wood planks",
   herringbone: "Herringbone wood",
+  terrazzo: "Terrazzo",
+  checker: "Marble chequerboard",
+  pattern_tile: "Patterned cement tiles",
+  terracotta: "Terracotta tiles",
+  kota: "Kota stone",
+  microcement: "Microcement",
+  hexagon: "Hexagon tiles",
+  matte_tile: "Matt anti-skid tiles",
+  pavers: "Interlocking pavers",
+  cobble: "Granite cobbles",
+  grass_pavers: "Grass pavers",
 };
+
+/** False ceilings, as in `ceilingPlan`. */
+export const CEILING_STYLES: Record<string, string> = {
+  plain: "Flat ceiling",
+  cove: "False ceiling, cove",
+  tray: "False ceiling, tray",
+  round: "False ceiling, rounded",
+  coffer: "False ceiling, coffered",
+  slats: "False ceiling, wooden slats",
+  panel: "False ceiling, floating panel",
+  lines: "False ceiling, light lines",
+  beams: "Wooden beams",
+};
+/** The wood of slats and beams when none was chosen. */
+export const CEILING_WOOD: DesignFinish = { material: "oak", color: "#b98d5f" };
 
 export const FURNITURE_MATERIALS: Record<string, string> = {
   linen: "Linen",

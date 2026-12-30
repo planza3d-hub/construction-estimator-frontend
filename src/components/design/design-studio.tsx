@@ -63,10 +63,16 @@ export function DesignStudio({ projectId }: { projectId: string }) {
   // ?concept=<room> opens that room in 3D with the concept panel
   const params = useSearchParams();
   const concept = params.get("concept");
+  // …&floor=<plan>: room ids repeat from floor to floor
+  const onFloor = params.get("floor");
+  // …&trend=<design>&colours=<combination> puts a design of the trends page on it
+  const trend = params.get("trend");
+  const photo = params.get("photo");
+  const colours = params.get("colours");
   // ?front=1 opens the street side with the front elevation panel, ?front=<look> starts from that look
   const front = params.get("front");
   const check = useSearchParams().get("check") === "structure";
-  const active = list.find((p) => p.id === activeId) ?? (concept ? list.find((p) => p.rooms.some((r) => r.id === concept)) : undefined) ?? list[0];
+  const active = list.find((p) => p.id === activeId) ?? (concept ? (list.find((p) => p.id === onFloor) ?? list.find((p) => p.rooms.some((r) => r.id === concept))) : undefined) ?? list[0];
 
   // A brand-new design starts with an empty ground floor.
   React.useEffect(() => {
@@ -282,7 +288,7 @@ export function DesignStudio({ projectId }: { projectId: string }) {
             setActiveId(p.id);
           },
           render3d: (_plan, commit) => (
-            <Building3D plans={merged} intake={project.data?.intake} title={projectName} structure={structure.data} onReviewStructure={editable ? () => openStructure("review") : undefined} projectId={projectId} concept={concept} startFront={front} onPlanEdit={(id, change) => editPlan(id, change, commit)} />
+            <Building3D plans={merged} intake={project.data?.intake} title={projectName} structure={structure.data} onReviewStructure={editable ? () => openStructure("review") : undefined} projectId={projectId} concept={concept} conceptFloor={onFloor} trend={trend} colours={colours} like={photo} startFront={front} onPlanEdit={(id, change) => editPlan(id, change, commit)} />
           ),
           actions: (plan) => (
             <>

@@ -1,4 +1,6 @@
 // Typed HTTP client for the Rust backend (docs/api.md, v1).
+import type { LookAsk, LookPage, LookRooms } from "./trends/looks";
+import type { Days, Pulse } from "./trends/types";
 import { tonesOf } from "@/lib/design/reference-pictures";
 import type {
   AnalyzeResponse,
@@ -406,6 +408,17 @@ export const api = {
       fd.append("file", picture, `${name.replace(/[^\w. -]+/g, "_").slice(0, 80)}.jpg`);
       return request<{ id: string }>(`/projects/${projectId}/references`, { method: "POST", form: fd });
     },
+  },
+
+  /** What design magazines write about, measured by the trends service. */
+  trends: {
+    pulse: (days: Days) => request<Pulse>(`/trends/pulse?days=${days}`),
+    /** Sections of real photos with a few covers each. */
+    rooms: (days: Days) => request<LookRooms>(`/trends/rooms?days=${days}`),
+    looks: (ask: LookAsk, page: number, signal?: AbortSignal) => request<LookPage>("/trends/looks", { query: { ...ask, page }, signal }),
+    /** The photo itself, to read a design from it. */
+    picture: (id: string) => request<Blob>(`/trends/looks/${encodeURIComponent(id)}/picture`, { blob: true }),
+    refresh: () => request<void>("/trends/refresh", { method: "POST" }),
   },
 
   /** House plans for a plot and a wish list. */

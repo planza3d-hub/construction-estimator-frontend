@@ -38,6 +38,11 @@ export class WalkNav {
   /** Set by the walker: walk into a room and look across it. */
   goRoom: ((roomId: string) => boolean) | null = null;
 
+  /** Where to stand on arrival, instead of the best place found (a composed picture). */
+  start: { p: Point; yaw: number; pitch: number } | null = null;
+  /** The room to arrive in on that floor, instead of the entrance, and the piece to face there (item or name). */
+  arrive: { plan: string; room: string; main?: string[] } | null = null;
+
   /** Used by the tour itself: like goRoom, without ending the tour. */
   tourRoom: ((roomId: string) => boolean) | null = null;
   /** Set by the walker: visit every room, looking around in each. */

@@ -55,6 +55,7 @@ const NEXT = ["Darker stone", "Add wooden louvres on the left", "Glass railing",
 const SIDES: Record<FrontSide, string> = { bottom: "Bottom of the plan", right: "Right side of the plan", top: "Top of the plan", left: "Left side of the plan" };
 
 export function FrontPanel({
+  priced = true,
   plans,
   intake,
   heights,
@@ -70,6 +71,8 @@ export function FrontPanel({
   shot,
   startLook,
 }: {
+  /** Show what the change costs. Not for a front chosen on the trends page. */
+  priced?: boolean;
   /** The project's plans, without the draft. */
   plans: FloorPlan[];
   intake?: ProjectIntake | null;
@@ -637,8 +640,8 @@ export function FrontPanel({
 
       {sheet && (draft || saved) && (
         <footer className="space-y-2 border-t p-3">
-          {draft && fitted && <Cost plans={plans} design={{ ...fitted.design, measured: fitted.measured }} intake={intake} />}
-          {draft && fitted?.usualWall && <p className="text-[11px] text-muted-foreground">The compound wall and gate are not in the cost: your plan has none yet. Add them from the design library.</p>}
+          {draft && fitted && priced && <Cost plans={plans} design={{ ...fitted.design, measured: fitted.measured }} intake={intake} />}
+          {draft && priced && fitted?.usualWall && <p className="text-[11px] text-muted-foreground">The compound wall and gate are not in the cost: your plan has none yet. Add them from the design library.</p>}
           <div className="flex gap-1.5">
             {draft ? (
               <>

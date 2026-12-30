@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import { brickTiles } from "./pictures";
 import { realSurfaces } from "./realism";
+import { FLOOR_PATTERNS, floorPattern } from "./floor-patterns";
 
 /** Metres covered by one repeat, as in each meta.json. */
 const METRES: Record<string, number> = {
@@ -161,6 +162,17 @@ export function libraryMaterial(name: string, color: string, extra: { polish?: b
     m.roughness = 0.14;
     m.clearcoat = 0.5;
     m.clearcoatRoughness = 0.05;
+    return m;
+  }
+  if (FLOOR_PATTERNS.has(name)) {
+    // drawn in its colour, so the material itself stays white
+    const p = floorPattern(name, color);
+    m.color.set("#ffffff");
+    m.map = p.map;
+    m.bumpMap = p.bump;
+    m.bumpScale = p.depth;
+    m.roughness = p.roughness;
+    m.userData[extra.own ? "metres" : "project"] = p.metres;
     return m;
   }
   if (!METRES[name]) {
