@@ -7,6 +7,7 @@ import { cn, APP_NAME } from "@/lib/utils";
 import { LogoMark } from "@/components/common/logo";
 import { Tooltip } from "@/components/ui/tooltip";
 import { may, useAuth } from "@/lib/auth";
+import { NavCount } from "@/components/help/provider";
 import { NAV, isActive } from "./nav";
 
 export function SidebarNav({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
@@ -27,7 +28,7 @@ export function SidebarNav({ collapsed, onNavigate }: { collapsed?: boolean; onN
             aria-current={active ? "page" : undefined}
             aria-label={collapsed ? item.label : undefined}
             className={cn(
-              "group flex h-9 items-center gap-3 rounded-lg px-2.5 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "group relative flex h-9 items-center gap-3 rounded-lg px-2.5 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               active
                 ? "bg-brand font-semibold text-brand-foreground"
                 : "text-white/70 hover:bg-white/10 hover:text-white",
@@ -36,6 +37,7 @@ export function SidebarNav({ collapsed, onNavigate }: { collapsed?: boolean; onN
           >
             <Icon className="size-4 shrink-0 transition-transform group-hover:scale-110" />
             {!collapsed && <span className="truncate">{item.label}</span>}
+            {item.href === "/help" && <NavCount collapsed={collapsed} />}
           </Link>
         );
         return (

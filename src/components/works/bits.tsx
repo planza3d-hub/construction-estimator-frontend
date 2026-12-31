@@ -13,6 +13,7 @@ import { today } from "@/lib/works/words";
 import { PageContainer } from "@/components/layout/page";
 import { ProjectModel } from "@/components/common/home-model";
 import { Button } from "@/components/ui/button";
+import { PermitNotice } from "@/components/permit/notice";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field } from "@/components/ui/field";
@@ -40,34 +41,37 @@ export function SitePage({ title, description, actions, children }: { title: str
           <Skeleton className="h-72 rounded-xl" />
         </div>
       ) : !site.data.started ? (
-        <Card className="overflow-hidden rounded-2xl">
-          <EmptyState
-            icon={<HardHat />}
-            picture={<ProjectModel id={id} className="absolute inset-x-6 bottom-6 top-8" />}
-            title="Has the customer said yes?"
-            description="Start the site to follow the work: stages and photos, payments, extra work, contractors, quality checks and a page for the customer."
-            action={
-              mayStart ? (
-                <form
-                  className="flex flex-wrap items-end gap-2 text-left"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    start.mutate(undefined);
-                  }}
-                >
-                  <Field label="Work starts on" htmlFor="site-on">
-                    <Input id="site-on" type="date" className="w-44" value={on} onChange={(e) => setOn(e.target.value)} />
-                  </Field>
-                  <Button type="submit" loading={start.isPending}>
-                    {!start.isPending && <HardHat />} Start the site
-                  </Button>
-                </form>
-              ) : (
-                <p className="text-sm text-muted-foreground">Your role can&apos;t start a site. Ask an admin.</p>
-              )
-            }
-          />
-        </Card>
+        <>
+          <PermitNotice id={id} started={false} />
+          <Card className="overflow-hidden rounded-2xl">
+            <EmptyState
+              icon={<HardHat />}
+              picture={<ProjectModel id={id} className="absolute inset-x-6 bottom-6 top-8" />}
+              title="Has the customer said yes?"
+              description="Start the site to follow the work: stages and photos, payments, extra work, contractors, quality checks and a page for the customer."
+              action={
+                mayStart ? (
+                  <form
+                    className="flex flex-wrap items-end gap-2 text-left"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      start.mutate(undefined);
+                    }}
+                  >
+                    <Field label="Work starts on" htmlFor="site-on">
+                      <Input id="site-on" type="date" className="w-44" value={on} onChange={(e) => setOn(e.target.value)} />
+                    </Field>
+                    <Button type="submit" loading={start.isPending}>
+                      {!start.isPending && <HardHat />} Start the site
+                    </Button>
+                  </form>
+                ) : (
+                  <p className="text-sm text-muted-foreground">Your role can&apos;t start a site. Ask an admin.</p>
+                )
+              }
+            />
+          </Card>
+        </>
       ) : (
         <>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -77,6 +81,7 @@ export function SitePage({ title, description, actions, children }: { title: str
             </div>
             {actions && <div className="flex shrink-0 flex-wrap gap-2">{actions}</div>}
           </div>
+          {title === "Progress" && <PermitNotice id={id} started />}
           {children({ id, site: site.data.site, stages: site.data.stages })}
         </>
       )}

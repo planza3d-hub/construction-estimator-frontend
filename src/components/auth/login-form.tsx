@@ -111,7 +111,8 @@ export function LoginForm() {
           </Button>
         </form>
         <p className="mt-8 text-xs text-muted-foreground">
-          Access is managed by your administrator. Contact them to get an account or reset your password.
+          Access is managed by your administrator. Contact them to get an account or reset your password.{" "}
+          <Link href="/support?from=login" className="font-medium text-foreground underline underline-offset-4">Can’t sign in?</Link>
         </p>
       </div>
       <p className="text-xs text-muted-foreground">© {APP_NAME}</p>

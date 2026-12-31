@@ -13,6 +13,7 @@ import { NewProject, Sidebar, SidebarNav } from "./sidebar";
 import { ThemeToggle } from "./theme-toggle";
 import { UserMenu } from "./user-menu";
 import { CommandSearch } from "./command-search";
+import { HelpButton, HelpProvider } from "@/components/help/provider";
 
 const COLLAPSE_KEY = "ce.sidebar.collapsed";
 
@@ -52,6 +53,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (!ready || !hasToken) return <ShellSkeleton />;
 
   return (
+    <HelpProvider>
     <div className="flex min-h-screen">
       <a
         href="#main"
@@ -69,6 +71,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <CommandSearch />
           </div>
           {COPY_LABEL && <span className="hidden rounded-full bg-warning-soft px-2.5 py-1 text-[11px] font-semibold text-warning-soft-foreground sm:inline">{COPY_LABEL}</span>}
+          <HelpButton />
           <ThemeToggle />
           <UserMenu />
         </header>
@@ -86,6 +89,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </SheetContent>
       </Sheet>
     </div>
+    </HelpProvider>
   );
 }
 

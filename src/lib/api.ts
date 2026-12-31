@@ -1,6 +1,7 @@
 // Typed HTTP client for the Rust backend (docs/api.md, v1).
 import type { LookAsk, LookPage, LookRooms } from "./trends/looks";
 import type { Days, Pulse } from "./trends/types";
+import { trail } from "./help/trail";
 import { tonesOf } from "@/lib/design/reference-pictures";
 import type {
   AnalyzeResponse,
@@ -243,6 +244,7 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
     });
   } catch (e) {
     if (e instanceof DOMException && e.name === "AbortError") throw e;
+    trail(`${opts.method ?? "GET"} ${path}: no connection`);
     throw new ApiError(0, "network_error", "Network error", e instanceof Error ? e.message : null);
   }
 
@@ -250,7 +252,11 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
     handleUnauthorized();
     throw await parseError(res);
   }
-  if (!res.ok) throw await parseError(res);
+  if (!res.ok) {
+    const e = await parseError(res);
+    trail(`${opts.method ?? "GET"} ${path}: ${res.status} ${e.message}`);
+    throw e;
+  }
 
   if (opts.blob) return (await res.blob()) as T;
   if (res.status === 204) return undefined as T;

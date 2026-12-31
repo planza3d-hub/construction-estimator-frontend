@@ -1,5 +1,5 @@
 import type { Do } from "@/lib/auth";
-import { Calculator, FolderKanban, LayoutDashboard, Megaphone, BookOpenText, HardHat, PencilRuler, Settings, Shapes, Wand2, Building2, FileText, Flame, Rotate3d } from "lucide-react";
+import { Calculator, FolderKanban, LayoutDashboard, Megaphone, BookOpenText, HardHat, PencilRuler, Settings, Shapes, Wand2, Building2, FileText, Flame, Rotate3d, LifeBuoy } from "lucide-react";
 
 /** `group` starts a new block in the menu. */
 export const NAV: { href: string; label: string; icon: typeof Settings; exact?: boolean; needs?: Do; group?: string }[] = [
@@ -17,6 +17,7 @@ export const NAV: { href: string; label: string; icon: typeof Settings; exact?: 
   { href: "/rates", label: "Rates", icon: Calculator, needs: "see_cost", group: "Company" },
   { href: "/norms", label: "Norms", icon: BookOpenText },
   { href: "/settings", label: "Settings", icon: Settings },
+  { href: "/help", label: "Help center", icon: LifeBuoy },
 ];
 
 export function isActive(pathname: string, href: string, exact?: boolean): boolean {

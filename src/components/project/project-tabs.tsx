@@ -2,7 +2,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Calculator, ClipboardList, Contact, FilePlus2, FileText, HardHat, IndianRupee, LayoutGrid, PencilRuler, ShieldCheck, Users } from "lucide-react";
+import { Box, Calculator, ClipboardList, Contact, FilePlus2, FileText, HardHat, IndianRupee, LayoutGrid, PencilRuler, ShieldCheck, Stamp, Users } from "lucide-react";
 import { may, useAuth } from "@/lib/auth";
 import { useSite } from "@/lib/works/hooks";
 import { cn } from "@/lib/utils";
@@ -26,6 +26,8 @@ export function ProjectTabs({ projectId }: { projectId: string }) {
     { href: base, label: "Overview", icon: LayoutGrid, exact: true },
     { href: `${base}/requirements`, label: "Requirements", icon: ClipboardList },
     { href: `${base}/plans`, label: "Plans", icon: PencilRuler },
+    { href: `${base}/structure`, label: "Structure", icon: Box },
+    { href: `${base}/approval`, label: "Approval", icon: Stamp },
     ...(cost ? [{ href: `${base}/estimate`, label: "Estimate", icon: Calculator }] : []),
     { href: `${base}/documents`, label: "Documents", icon: FileText },
     // after the order; before the site is started one tab offers to start it

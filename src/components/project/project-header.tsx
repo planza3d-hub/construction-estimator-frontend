@@ -50,7 +50,7 @@ export function ProjectHeader({ project }: { project: Project }) {
   const plans = usePlans(project.id);
   const boq = useBoqFlow(project.id, project, plans.data ?? []);
   // estimate buttons are of no use on the pages of the site
-  const onSite = /\/(progress|payments|changes|contractors|quality|customer|documents)$/.test(path);
+  const onSite = /\/(progress|payments|changes|contractors|quality|customer|documents|structure)$/.test(path);
   const qc = useQueryClient();
   const { user } = useAuth();
   const editable = canEdit(user);

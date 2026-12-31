@@ -2,7 +2,7 @@
 // The way of a project from the plan to the site, and the one thing to do next.
 import * as React from "react";
 import Link from "next/link";
-import { ArrowRight, Box, Calculator, Check, FileDown, HardHat, PencilRuler } from "lucide-react";
+import { ArrowRight, Box, Calculator, Check, FileDown, HardHat, PencilRuler, Stamp } from "lucide-react";
 import { may, useAuth, canEdit } from "@/lib/auth";
 import { isOutdated } from "@/lib/estimate-status";
 import { formatINRCompact } from "@/lib/format";
@@ -10,6 +10,8 @@ import type { Project } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useSite } from "@/lib/works/hooks";
 import { usePlans } from "@/hooks/queries";
+import { usePermitStatus } from "@/hooks/permit";
+import { permitWord } from "@/components/permit/notice";
 import { useBoqFlow } from "@/components/design/boq-flow";
 import { structureReviewed } from "@/components/design/structure-review";
 import { Button } from "@/components/ui/button";
@@ -21,6 +23,7 @@ export function NextStep({ project }: { project: Project }) {
   const { user } = useAuth();
   const plans = usePlans(project.id);
   const site = useSite(project.id);
+  const permit = usePermitStatus(project.id).data;
   const boq = useBoqFlow(project.id, project, plans.data ?? []);
   const cost = may(user, "see_cost");
   const editable = canEdit(user);
@@ -47,6 +50,7 @@ export function NextStep({ project }: { project: Project }) {
           { icon: FileDown, title: "Quotation", text: started || project.status === "approved" ? "Agreed" : latest ? "PDF and Excel are ready" : "Follows from the cost", href: `${base}/estimate`, done: started || project.status === "approved" },
         ]
       : []),
+    { icon: Stamp, title: "Building permit", text: permitWord(permit), href: `${base}/approval`, done: !!permit?.may_build && !permit.differs.length },
     { icon: HardHat, title: "Site", text: started ? "Work is going on" : "After the customer says yes", href: `${base}/progress`, done: started },
   ];
 
@@ -108,9 +112,9 @@ export function NextStep({ project }: { project: Project }) {
 
   return (
     <section aria-label="Steps of this project" className="overflow-hidden rounded-xl border bg-card shadow-[0_1px_2px_rgb(0_0_0/0.04)]">
-      <ol className={cn("grid grid-cols-1 divide-y sm:divide-x sm:divide-y-0", steps.length === 5 ? "sm:grid-cols-5" : "sm:grid-cols-3")}>
+      <ol className={cn("grid grid-cols-1 gap-px bg-border", steps.length === 6 ? "sm:grid-cols-3 xl:grid-cols-6" : "sm:grid-cols-2 xl:grid-cols-4")}>
         {steps.map((s, i) => (
-          <li key={s.title}>
+          <li key={s.title} className="bg-card">
             <Link href={s.href} className="flex h-full items-center gap-3 px-4 py-2.5 transition hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:items-start sm:py-4">
               <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold [&_svg]:size-3.5", s.done ? "bg-success-soft text-success-soft-foreground" : "bg-muted text-muted-foreground")}>
                 {s.done ? <Check aria-label="Done" /> : i + 1}
