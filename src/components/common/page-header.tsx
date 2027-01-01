@@ -15,13 +15,13 @@ export function PageHeader({
   eyebrow?: React.ReactNode;
 }) {
   return (
-    <div className={cn("flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between", className)}>
+    <div className={cn("flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between", className)}>
       <div className="min-w-0 space-y-1">
         {eyebrow && <div className="text-xs font-medium text-muted-foreground">{eyebrow}</div>}
-        <h1 className="truncate text-2xl font-semibold tracking-tight">{title}</h1>
+        <h1 className="wrap-anywhere text-[1.75rem] leading-tight font-extrabold tracking-[-0.035em] sm:text-4xl">{title}</h1>
         {description && <p className="text-sm text-muted-foreground">{description}</p>}
       </div>
-      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className="flex min-w-0 flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
 }

@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/field";
 import { Callout } from "@/components/ui/callout";
-import { LogoMark } from "@/components/common/logo";
+import { Logo } from "@/components/common/logo";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 
 const schema = z.object({
@@ -59,14 +59,14 @@ export function LoginForm() {
     <>
       <div className="flex items-center justify-between">
         <Link href="/" className="flex min-h-11 items-center gap-2.5 rounded-md">
-          <LogoMark />
-          <span className="font-display text-lg font-bold tracking-tight [font-stretch:116%]">{APP_NAME}</span>
+          <Logo tone="light" className="w-44 sm:w-52 dark:hidden" />
+          <Logo className="hidden w-44 sm:w-52 dark:block" />
         </Link>
         <ThemeToggle />
       </div>
       <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-12">
         {COPY_LABEL && <Callout tone="warning" title={COPY_LABEL} className="mb-6">This is not your real workspace. Your usual sign-in does not work here.</Callout>}
-        <h1 className="text-4xl font-semibold tracking-tight">Welcome back</h1>
+        <h1 className="text-4xl font-extrabold tracking-tight">Welcome back</h1>
         <p className="mt-2 text-sm text-muted-foreground">Sign in to your designs and estimates.</p>
         <form className="mt-8 grid gap-5" onSubmit={form.handleSubmit(onSubmit)} noValidate>
           {error && <Callout tone="danger">{error}</Callout>}

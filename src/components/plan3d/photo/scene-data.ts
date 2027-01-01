@@ -6,7 +6,7 @@ import { FullScreenQuad } from "three/examples/jsm/postprocessing/Pass.js";
 import { growLeaves, type Crown } from "./leaves";
 import { buildTree } from "./tree";
 
-export const FLAG = { glass: 1, noShadow: 2, pane: 4, glow: 8, cutout: 16, cloth: 32, leaf: 64 } as const;
+export const FLAG = { glass: 1, noShadow: 2, pane: 4, glow: 8, cutout: 16, cloth: 32, leaf: 64, glazing: 128 } as const;
 /** Values per row of the material table (texels of four). */
 export const ROW = 6;
 
@@ -17,6 +17,8 @@ export interface PhotoData {
   corners: THREE.DataTexture;
   materials: THREE.DataTexture;
   pictures: THREE.WebGLArrayRenderTarget;
+  /** References to the scene's own textures. Never dispose these with the photo. */
+  largeMaps: (THREE.Texture | null)[];
   lamps: THREE.DataTexture;
   lampCount: number;
   /** Glowing triangles first, then window panes. */
@@ -60,6 +62,7 @@ type Standard = THREE.MeshPhysicalMaterial;
 
 /** Copies the surface pictures into one stack: colours in one layer, relief and gloss in another. */
 class Pictures {
+  readonly largeMaps: (THREE.Texture | null)[] = [null, null, null, null];
   readonly layers: { color?: THREE.Texture; pot?: string; normal?: THREE.Texture; bump?: THREE.Texture; scale: number; rough?: THREE.Texture }[] = [];
   private readonly known = new Map<string, number>();
 
@@ -73,6 +76,17 @@ class Pictures {
   }
   color(m: Standard) {
     const pot = m.userData.pot as string | undefined;
+    // Read large surface colours at native resolution. Reuse the live GPU
+    // textures instead of making every layer in the array 2K.
+    const image = m.map?.image as { width?: number } | undefined;
+    if (!pot && m.map && (image?.width ?? 0) >= 2048) {
+      const found = this.largeMaps.indexOf(m.map);
+      const slot = found >= 0 ? found : this.largeMaps.indexOf(null);
+      if (slot >= 0) {
+        this.largeMaps[slot] = m.map;
+        return -2 - slot; // -1 means no map
+      }
+    }
     return m.map?.image ? this.add(`c|${m.map.uuid}|${pot ?? ""}`, { color: m.map, pot, scale: 1 }) : -1;
   }
   detail(m: Standard) {
@@ -138,13 +152,14 @@ function materialRow(m: THREE.Material, cast: boolean, pics: Pictures, inside: b
   const s = m as Standard;
   const basic = m instanceof THREE.MeshBasicMaterial;
   const clear = m.transparent && m.opacity < 0.99;
-  const glow = !basic && s.emissive && s.emissiveIntensity >= 0.5 ? s.emissive.clone().multiplyScalar(s.emissiveIntensity) : null;
+  const glow = !basic && !m.userData.reflectedGlow && s.emissive && s.emissiveIntensity >= 0.5 ? s.emissive.clone().multiplyScalar(s.emissiveIntensity) : null;
   const lit = !!glow && Math.max(glow.r, glow.g, glow.b) > 0.01;
   const rough = basic ? 1 : (s.roughness ?? 1);
   let flags = 0;
   if (clear && rough < 0.3) flags |= FLAG.glass;
   if (clear && rough >= 0.3) flags |= FLAG.cloth;
   if (!cast) flags |= FLAG.noShadow;
+  if (clear && (m.userData.pane || m.userData.reflecting === "glass")) flags |= FLAG.glazing;
   if (inside && m.userData.pane) flags |= FLAG.pane;
   if (lit) flags |= FLAG.glow;
   if (m.alphaTest > 0 || (m.transparent && !clear && s.map)) flags |= FLAG.cutout;
@@ -224,7 +239,7 @@ export async function readScene(gl: THREE.WebGLRenderer, scene: THREE.Scene, ins
     const groups = Array.isArray(mesh.material) && g.groups.length ? g.groups : [{ start: 0, count: all, materialIndex: 0 }];
     for (const part of groups) {
       const m = list[part.materialIndex ?? 0];
-      if (!m || !m.visible || imitation(m)) continue;
+      if (!m || !m.visible || m.userData.liveOnly || imitation(m)) continue;
       const key = `${m.uuid}|${mesh.castShadow ? 1 : 0}`;
       let k = known.get(key);
       if (!k) {
@@ -352,6 +367,7 @@ export async function readScene(gl: THREE.WebGLRenderer, scene: THREE.Scene, ins
     [a, b, c].forEach((v, k) => sorted.set(corner.subarray(v * 4, v * 4 + 4), i * 12 + k * 4));
   }
   await pause();
+  if (stopped()) return null;
   const nodes = table(node, width, node.length / 4 / width);
   const shapes = table(triangle, width, triangle.length / 4 / width);
   const corners = new THREE.DataTexture(sorted, width, sorted.length / 4 / width, THREE.RGBAIntegerFormat, THREE.UnsignedIntType);
@@ -367,7 +383,7 @@ export async function readScene(gl: THREE.WebGLRenderer, scene: THREE.Scene, ins
   const lamps = table(new Float32Array(lamp.length ? lamp : Array<number>(16).fill(0)), 4, Math.max(1, lamp.length / 16));
   const sources = table(light, width, light.length / 4 / width);
   return {
-    nodes, nodeCount: tree.count, triangles: shapes, corners, materials, pictures, lamps, sources, count: triangles,
+    nodes, nodeCount: tree.count, triangles: shapes, corners, materials, pictures, largeMaps: pics.largeMaps, lamps, sources, count: triangles,
     lampCount: lamp.length / 16,
     glowCount: glow.length,
     paneCount: panes.length,

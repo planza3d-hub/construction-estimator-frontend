@@ -26,7 +26,7 @@ export function StatCard({
       <div className="flex items-start justify-between gap-3">
         <p className="text-[13px] font-medium text-muted-foreground">{label}</p>
         {icon && (
-          <span className="hidden size-8 items-center sm:flex justify-center rounded-lg bg-primary-soft text-primary-soft-foreground [&_svg]:size-4">
+          <span className="hidden size-10 items-center sm:flex justify-center rounded-lg bg-primary-soft text-primary-soft-foreground [&_svg]:size-5">
             {icon}
           </span>
         )}
@@ -38,7 +38,7 @@ export function StatCard({
         </>
       ) : (
         <>
-          <p className={cn("mt-1.5 break-words font-display font-semibold tracking-tight", hero ? "text-3xl sm:text-4xl" : "text-2xl sm:text-3xl")}>{value}</p>
+          <p className={cn("mt-1.5 break-words font-display font-extrabold tracking-tight", hero ? "text-3xl sm:text-4xl" : "text-2xl sm:text-3xl")}>{value}</p>
           {sub && <p className="mt-1 text-xs text-muted-foreground">{sub}</p>}
         </>
       )}

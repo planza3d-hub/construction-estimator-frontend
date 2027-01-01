@@ -22,6 +22,7 @@ const KNOWN: FloorFinish[] = [
 ];
 
 export interface FinishesLike {
+  window_grills?: boolean;
   package?: string | null;
   flooring?: Record<string, string> | null;
 }

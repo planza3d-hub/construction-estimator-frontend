@@ -14,6 +14,10 @@ import { designedParts } from "./designed";
 import type { KitchenSetting } from "./kitchen3d";
 import { placeMatrix, type MeshPart } from "./merge";
 import { SharedMerged } from "./merged";
+import { carParts } from "./cars";
+import { waterTank } from "./exterior";
+import { GRASS_REPEAT, grassBlades, grassExclusions, grassTufts } from "./grass";
+import { grassMaterial } from "./library";
 
 // ---------------------------------------------------------------- materials
 
@@ -48,7 +52,6 @@ let texCache: Record<string, THREE.Texture> | null = null;
 export function sharedTextures(): Record<string, THREE.Texture> {
   if (texCache) return texCache;
   texCache = {
-    grass: canvasTexture(256, (g, s) => noise(g, s, "#6f9a4a", ["#5d8a3c", "#82ad57", "#4f7a33", "#93b964"], 2600, [1, 3])),
     leaf: canvasTexture(256, (g, s) => noise(g, s, "#47773a", ["#2c4f24", "#5f9446", "#7aa95a", "#24401d", "#88b36a"], 5200, [2, 5])),
     paving: canvasTexture(256, (g, s) => {
       g.fillStyle = "#b9b0a2";
@@ -125,7 +128,7 @@ const BASE: Record<Exclude<Mat, "body">, THREE.MeshStandardMaterialParameters & 
   black: { color: "#1c1d20", roughness: 0.5 },
   rubber: { color: "#18191b", roughness: 0.9 },
   glass: { color: "#4a6573", roughness: 0.03, metalness: 0, transparent: true, opacity: 0.55, envMapIntensity: 1.8, physical: { clearcoat: 1, ior: 1.52 } },
-  mirror: { color: "#e6eef2", roughness: 0.02, metalness: 1 },
+  mirror: { color: "#e6eef2", roughness: 0.02, metalness: 1, userData: { reflecting: "mirror" } },
   white: { color: "#f4f4f2", roughness: 0.4 },
   ceramic: { color: "#fbfbfa", roughness: 0.15, physical: { clearcoat: 0.8 } },
   marble: { color: "#ece8e1", roughness: 0.2 },
@@ -152,29 +155,26 @@ const BASE: Record<Exclude<Mat, "body">, THREE.MeshStandardMaterialParameters & 
 };
 
 /** Materials that get a true-scale grain or weave. */
-const SURFACE: Partial<Record<Mat, string>> = { wood: "grain", woodDark: "grain", woodLight: "grain", fabric: "weave", fabric2: "weave", cushion: "weave" };
+const SURFACE: Partial<Record<Mat, string>> = { wood: "grain", woodDark: "grain", woodLight: "grain", fabric: "weave", fabric2: "weave", cushion: "weave", plaster: "plaster", concrete: "concrete" };
 
 const matCache = new Map<string, THREE.Material>();
 
 /** Shared material for a part; `body` is the object's colour. */
 export function materialFor(m: Mat, body: string | undefined, item: string): THREE.Material {
+  if (m === "grass") return grassMaterial();
   const isVehicle = item.startsWith("car-") || ["motorbike", "scooter", "bicycle", "tempo", "auto-rickshaw"].includes(item);
   const key = m === "body" || m === "fabric" || m === "fabric2" ? `${m}|${body ?? ""}|${isVehicle}` : m;
   let mat = matCache.get(key);
   if (mat) return mat;
   if (m === "body") {
     mat = isVehicle
-      ? new THREE.MeshPhysicalMaterial({ color: body ?? "#9aa3ad", roughness: 0.34, metalness: 0.45, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.1 })
+      ? new THREE.MeshPhysicalMaterial({ color: body ?? "#9aa3ad", roughness: 0.264, metalness: 0.2, clearcoat: 1, clearcoatRoughness: 0.073, envMapIntensity: 1.18, userData: { vehicle: "paint" }, side: THREE.DoubleSide })
       : new THREE.MeshStandardMaterial({ color: body ?? "#9aa3ad", roughness: 0.5, metalness: 0.1 });
   } else {
     const { physical, tex, ...p } = BASE[m];
     const params: THREE.MeshStandardMaterialParameters = { ...p };
     if ((m === "fabric" || m === "fabric2") && body) params.color = m === "fabric" ? body : new THREE.Color(body).multiplyScalar(0.8);
-    if (tex === "grass") {
-      params.map = realSurfaces().grass.map;
-      params.bumpMap = realSurfaces().grass.bump ?? null;
-      params.color = "#d9e2c8";
-    } else if (tex === "paving") {
+    if (tex === "paving") {
       params.map = realSurfaces().pavers.map;
       params.bumpMap = realSurfaces().pavers.bump ?? null;
     } else if (tex) params.map = sharedTextures()[tex];
@@ -186,7 +186,7 @@ export function materialFor(m: Mat, body: string | undefined, item: string): THR
     mat.map = s.map;
     if (s.bump) {
       mat.bumpMap = s.bump;
-      mat.bumpScale = 0.6;
+      mat.bumpScale = m === "plaster" || m === "concrete" ? 0.26 : 0.6;
     }
     mat.userData.project = s.metres;
   }
@@ -197,6 +197,7 @@ export function materialFor(m: Mat, body: string | undefined, item: string): THR
 // ---------------------------------------------------------------- geometry
 
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
+const ribbedTank = waterTank(48);
 const unitSphere = new THREE.SphereGeometry(1, 32, 20);
 const cylCache = new Map<string, THREE.CylinderGeometry>();
 function cylGeom(ratio: number, seg: number): THREE.CylinderGeometry {
@@ -219,7 +220,7 @@ interface MeshSpec {
 }
 
 /** World metres covered by one repeat of a textured material. */
-const TEX_METRES: Partial<Record<Mat, number>> = { grass: 2.2, paving: 1.6, tarmac: 3, brick: 1.2, water: 3, solar: 1 };
+const TEX_METRES: Partial<Record<Mat, number>> = { grass: GRASS_REPEAT, paving: 1.6, tarmac: 3, brick: 1.2, water: 3, solar: 1 };
 
 /** Edge rounding per material: soft furniture and car bodies get real radii, hard goods a fine bevel. */
 function edgeRadius(m: Mat, w: number, h: number, d: number, vehicle: boolean): number {
@@ -296,6 +297,31 @@ export interface Surrounding {
   kitchen?: KitchenSetting;
 }
 
+/** Reuse the detailed meshes for ordinary catalogue furniture. Keep the
+ * compact model for unusually small pieces where the fittings won't fit. */
+function furnish(o: PlacedObject, height: number, color?: string): PlacedObject | null {
+  if (o.style || o.parts?.length) return null;
+  const { width: w, depth: d, item } = o;
+  const h = o.height ?? height;
+  const styled = (style: string, material: string, tint: string) =>
+    ({ ...o, height: h, style: "design:" + style, material: o.material || material, color: tint });
+  if (item === "potted-plant" && w >= 0.36 && d >= 0.36 && h >= 0.72) return styled("palm", "paint", color ?? "#d4c9b6");
+  if (item === "ceiling-fan") return { ...styled("blades", "walnut", color ?? "#865c3d"), elevation: o.elevation ?? catalogItem(item)?.elev };
+  if (item === "sofa-3" || item === "sofa-2" || item === "armchair" || item === "sofa-l") {
+    const corner = item === "sofa-l";
+    const min = corner ? 2.3 : item === "sofa-3" ? 1.75 : item === "sofa-2" ? 1.4 : 0.74;
+    if (w >= min && h >= 0.7 && d >= (corner ? 1.45 : 0.7)) return styled("modern", "weave", color ?? "#8b95a5");
+  }
+  if (item.startsWith("bed-") && w >= 0.86 && d >= 1.7 && h >= 0.85)
+    return { ...styled("upholstered", "walnut", "#875f40"), second: o.second ?? color };
+  if (item === "wardrobe" && w >= 0.72 && d >= 0.35 && h >= 1.6)
+    return { ...styled("flush", "walnut", color ?? "#986e4d"), second: o.second ?? color ?? "#c4a582" };
+  if (item === "coffee-table" && w >= 0.83 && d >= 0.46 && h >= 0.25) return styled("open", "oak", color ?? "#a87c55");
+  if (item === "tv-unit" && w >= 1.45 && d >= 0.32 && Math.abs(h - 0.5) < 0.01) return styled("console", "walnut", color ?? "#754d34");
+  if (item === "bookshelf" && w >= 0.75 && d >= 0.24 && h >= 1.65) return styled("open", "oak", color ?? "#b48558");
+  return null;
+}
+
 /** The meshes of one library object, placed in plan space. */
 function objectParts(o: PlacedObject, cut: number, around?: Surrounding): MeshPart[] {
   const item = catalogItem(o.item);
@@ -303,12 +329,26 @@ function objectParts(o: PlacedObject, cut: number, around?: Surrounding): MeshPa
   const base = o.elevation ?? item.elev ?? 0;
   if (base > cut) return [];
   if (leafy(o)) return [];
-  const designed = designedParts(o, around?.accent, around?.kitchen);
-  if (designed) return designed;
   const body = o.color ?? item.color;
+  const detailed = Number.isFinite(cut) ? null : furnish(o, item.h, body);
+  const designed = designedParts(detailed ?? o, detailed && o.item.startsWith("bed-") ? body : around?.accent, around?.kitchen);
+  if (designed) return designed;
   const vehicle = o.item.startsWith("car-") || ["motorbike", "scooter", "bicycle", "tempo", "auto-rickshaw"].includes(o.item);
   const hung = base > 1.9; // fans and lamps sit next to the light source: their shadows would cover the room
   const at = placeMatrix([o.x, base, -o.y], [0, (o.rotation * Math.PI) / 180, 0], [o.mirrored ? -1 : 1, 1, 1]);
+  if (o.item === "water-tank" && (o.height ?? item.h) > 0.2 && !Number.isFinite(cut)) {
+    const h = (o.height ?? item.h) - 0.15;
+    return [
+      { geometry: roundedBox(o.width + 0.3, 0.15, o.depth + 0.3, 0.012), material: materialFor("concrete", body, o.item), cast: true,
+        matrix: at.clone().multiply(placeMatrix([0, 0.075, 0], [0, 0, 0])) },
+      { geometry: ribbedTank, material: materialFor("body", body, o.item), cast: true,
+        matrix: at.clone().multiply(placeMatrix([0, 0.15 + h / 2, 0], [0, 0, 0], [o.width / 2, h, o.depth / 2])) },
+    ];
+  }
+  if (o.item.startsWith("car-")) {
+    const car = carParts(o.item, o.width, o.depth, o.height ?? item.h, at, materialFor("body", body, o.item), cut);
+    if (car) return car;
+  }
   return item
     .model(o.width, o.depth, o.height ?? item.h)
     .map((p, k) => partMesh(p, vehicle, k))
@@ -318,7 +358,23 @@ function objectParts(o: PlacedObject, cut: number, around?: Surrounding): MeshPa
 
 /** All library objects of one floor. `cut` hides items above that height (cutaway). */
 export function Objects3D({ objects, cut = Infinity, aroundOf }: { objects: PlacedObject[]; cut?: number; aroundOf?: (o: PlacedObject) => Surrounding | undefined }) {
-  const make = React.useCallback(() => objects.flatMap((o) => objectParts(o, cut, aroundOf?.(o))), [objects, cut, aroundOf]);
+  const make = React.useCallback(() => {
+    const parts = objects.flatMap((o) => objectParts(o, cut, aroundOf?.(o)));
+    const lawns = objects.filter(o => o.item === "lawn");
+    if (lawns.length) {
+      const blocked = grassExclusions(objects.filter(o => o.item !== "lawn"));
+      for (const o of lawns) {
+        const top = (o.elevation ?? 0) + (o.height ?? catalogItem(o.item)!.h);
+        if (top > cut) continue;
+        const w = o.width / 2, d = o.depth / 2;
+        const a = THREE.MathUtils.degToRad(o.rotation), c = Math.cos(a), s = Math.sin(a);
+        const geometry = grassTufts({ x0: -w, x1: w, y0: -d, y1: d }, 9000 / lawns.length,
+          (x, y) => blocked(o.x + c*x - s*y, o.y + s*x + c*y));
+        if (geometry) parts.push({ geometry, matrix: placeMatrix([o.x, top, -o.y], [0, a, 0]), material: grassBlades, cast: false });
+      }
+    }
+    return parts;
+  }, [objects, cut, aroundOf]);
   // everything the shapes depend on
   const name = React.useMemo(() => {
     const around = objects.map((o) => aroundOf?.(o));

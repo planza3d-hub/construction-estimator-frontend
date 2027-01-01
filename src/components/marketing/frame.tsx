@@ -47,7 +47,7 @@ export function MarketingFrame({ children }: { children: React.ReactNode }) {
     <PageContainer className="space-y-5">
       <PageHeader
         title="Marketing"
-        description="Your posts and ads, the people who enquire, and every call and message to them."
+        description="Manage campaigns, leads, calls and messages."
         actions={
           connected && may(user, "marketing") && (
             <Button variant="outline" loading={sync.isPending} onClick={() => sync.mutate(undefined)}>
@@ -66,8 +66,8 @@ export function MarketingFrame({ children }: { children: React.ReactNode }) {
               href={t.href}
               aria-current={on ? "page" : undefined}
               className={cn(
-                "-mb-px flex h-10 shrink-0 items-center gap-2 border-b-2 px-3 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-                on ? "border-brand text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
+                "-mb-px flex h-11 shrink-0 items-center gap-2 rounded-t-lg border-b-2 px-3 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                on ? "border-brand bg-primary-soft font-bold text-primary-soft-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
               )}
             >
               <t.icon className="size-4" /> {t.label}

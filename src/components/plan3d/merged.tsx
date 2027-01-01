@@ -1,6 +1,7 @@
 "use client";
 import * as React from "react";
 import { mergeParts, type MergedMesh, type MeshPart } from "./merge";
+import { Uprights } from "./upright";
 
 /** Draws parts as one mesh per material. */
 export function Merged({ parts }: { parts: MeshPart[] }) {
@@ -41,10 +42,11 @@ export function SharedMerged({ name, make }: { name: string; make: () => MeshPar
 }
 
 function Meshes({ meshes }: { meshes: MergedMesh[] }) {
+  const views = React.useContext(Uprights);
   return (
     <>
       {meshes.map((m) => (
-        <mesh key={m.key} geometry={m.geometry} material={m.material} castShadow={m.cast} receiveShadow />
+        <mesh key={m.key} geometry={m.geometry} material={views?.material(m.material) ?? m.material} castShadow={m.cast} receiveShadow />
       ))}
     </>
   );

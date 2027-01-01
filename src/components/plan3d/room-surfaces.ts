@@ -12,7 +12,7 @@ import { blend, nightAt, pleatedSheet, roundedBox } from "./realism";
 
 /** Colour of the room's lamps; paler than the hidden strips, as the eye sees it. */
 /** What the lamps throw into the room, as a camera set for indoor light sees it: whites stay white. */
-export const LAMP = { warm: "#fff1e2", neutral: "#fff8f1", cool: "#f6f8ff" } as const;
+export const LAMP = { warm: "#ffeddb", neutral: "#fff8f1", cool: "#f6f8ff" } as const;
 export const TONE = { warm: "#ffd6a0", neutral: "#ffe9cf", cool: "#f3f4ff" } as const;
 
 /** Part of a wall face that looks into the room. `u` runs along it, `n` into the room. */
@@ -475,6 +475,19 @@ const shapeOf = (p: Point[]) => new THREE.Shape(p.map((q) => new THREE.Vector2(q
 
 const spotRim = new THREE.CylinderGeometry(0.045, 0.045, 0.006, 28);
 const spotEye = new THREE.CylinderGeometry(0.032, 0.032, 0.008, 24);
+const coveReflectors = new Map<string, THREE.MeshStandardMaterial>();
+
+// The path tracer already bounces light off the lining. Only the live
+// renderer needs an approximation of the light caught behind the cove lip.
+function coveLining(tone: string) {
+  let mat = coveReflectors.get(tone);
+  if (!mat) {
+    mat = new THREE.MeshStandardMaterial({ color: "#f4efe7", roughness: 0.94, emissive: tone,
+      emissiveIntensity: 1.45, userData: { reflectedGlow: true } });
+    coveReflectors.set(tone, mat);
+  }
+  return mat;
+}
 
 const ceilings = new Map<string, THREE.MeshPhysicalMaterial>();
 /** Matt paint with a touch of its own light: light from the floor reaches it many times over. */
@@ -567,7 +580,11 @@ export function ceilingSurfaces(room: Room, design: RoomDesign, plan: CeilingPla
         bar(L + 0.02, 0.05, 0.02, 0.004, plan.low + 0.045, paint);
       }
       if (!open) return;
-      bar(L, 0.012, 0.03, -0.06, plan.low + 0.03, glow);
+      // The diffuser sits above the return. Set it high enough to actually
+      // clear the lip when looking up from the other side of the room.
+      bar(L + 0.054, 0.018, 0.036, -0.026, plan.low + lip + 0.013, glow);
+      // A pale reflector behind the strip closes the view into the void.
+      bar(L + 0.108, DROP - lip, 0.012, -0.052, top - (DROP - lip) / 2, coveLining(tone));
       const k = 0.75;
       // the light's sides meet at the corners
       const far = inset(plan.square!, k) ?? inset(plan.square!, k / 2);
@@ -679,7 +696,8 @@ function sheer(color: string): THREE.MeshPhysicalMaterial {
   let m = sheers.get(color);
   if (!m) {
     const c = new THREE.Color(color).lerp(new THREE.Color("#ffffff"), 0.6);
-    m = new THREE.MeshPhysicalMaterial({ color: c, roughness: 1, transparent: true, opacity: 0.5, depthWrite: false, emissive: c, emissiveIntensity: 0.12 * (1 - dusk), side: THREE.DoubleSide });
+    // The pleated sheet already has a back. Drawing each side twice hides the folds.
+    m = new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.95, sheen: 0.38, sheenColor: c, sheenRoughness: 0.8, transparent: true, opacity: 0.48, depthWrite: false, emissive: c, emissiveIntensity: 0.12 * (1 - dusk) });
     sheers.set(color, m);
   }
   return m;
@@ -704,7 +722,7 @@ function daylight(): THREE.MeshBasicMaterial {
     g.fillRect(0, 0, 4, 128);
     const map = new THREE.CanvasTexture(c);
     map.colorSpace = THREE.SRGBColorSpace;
-    glow = new THREE.MeshBasicMaterial({ map, transparent: true, opacity: 0.86, depthWrite: false });
+    glow = new THREE.MeshBasicMaterial({ map, transparent: true, opacity: 0.48, depthWrite: false });
   }
   return glow;
 }
@@ -715,6 +733,7 @@ export function setDaylight(hour: number) {
   const n = (dusk = nightAt(hour));
   const warm = hour < 8 || hour > 16.5;
   daylight().color.copy(blend(warm ? "#ffe0bd" : "#ffffff", "#27345a", n)).multiplyScalar(1.15 - 0.15 * n);
+  daylight().opacity = 0.48 - 0.28 * n;
   for (const m of sheers.values()) m.emissiveIntensity = 0.12 * (1 - n);
 }
 
@@ -806,7 +825,7 @@ export function curtainParts(plan: FloorPlan, room: Room, design: RoomDesign, lo
       const y1 = Math.min(y0 + (o.height ?? (door ? heights.door : heights.window)), low);
       const wood = libraryMaterial("walnut", color);
       const count = Math.floor((y1 - y0 - 0.07) / 0.042);
-      for (let i = 0; i < count; i++) parts.push({ geometry: roundedBox(o.width + 0.04, 0.003, 0.046, 0.0012), material: wood, cast: true, matrix: placeMatrix([p.x + n.x * 0.05, y0 + 0.03 + i * 0.042, -(p.y + n.y * 0.05)], [0.62, turn, 0]) });
+      for (let i = 0; i < count; i++) parts.push({ geometry: roundedBox(o.width + 0.04, 0.003, 0.042, 0.0012), material: wood, cast: true, matrix: placeMatrix([p.x + n.x * 0.05, y0 + 0.03 + i * 0.042, -(p.y + n.y * 0.05)], [0.16, turn, 0]) });
       parts.push({ geometry: roundedBox(o.width + 0.08, 0.06, 0.07, 0.006), material: wood, cast: true, matrix: at(0, 0.045, y1 - 0.01) });
       parts.push({ geometry: roundedBox(o.width + 0.04, 0.022, 0.05, 0.005), material: wood, cast: true, matrix: at(0, 0.05, y0 + 0.012) });
       for (const s of [-0.36, 0.36]) parts.push({ geometry: roundedBox(0.004, y1 - y0, 0.052, 0.001), material: track, cast: false, matrix: at(s * o.width, 0.05, (y0 + y1) / 2) });
@@ -823,13 +842,20 @@ export function curtainParts(plan: FloorPlan, room: Room, design: RoomDesign, lo
     const H = low - 0.03;
     const W = t1 - t0;
     parts.push({ geometry: roundedBox(W, 0.022, 0.05, 0.004), material: track, cast: false, matrix: at((t0 + t1) / 2, 0.11, low - 0.012) });
-    if (style !== "drapes") {
+    if (style === "sheer") {
       const sill = door ? 0.03 : (o.sill ?? heights.sill);
       const tall = o.height ?? (door ? heights.door : heights.window);
       const t = plan.walls.find((x) => x.id === o.wall_id)?.thickness ?? 0.2;
       parts.push({ geometry: pane, material: daylight(), cast: false, matrix: at(0, -t + 0.02, sill + tall / 2).scale(new THREE.Vector3(o.width, tall, 1)) });
     }
-    if (style !== "drapes") parts.push({ geometry: pleatedSheet(W, H), material: sheer(color), cast: false, matrix: at((t0 + t1) / 2, 0.07, 0.015 + H / 2) });
+    if (style === "sheer") parts.push({ geometry: pleatedSheet(W, H), material: sheer(color), cast: false, matrix: at((t0 + t1) / 2, 0.07, 0.015 + H / 2) });
+    if (style === "layered") {
+      // A pair of sheers gathered behind the drapes, with an open centre
+      // for daylight. Both renderers now see the actual view and its light.
+      const width = W * 0.31;
+      for (const x of [t0 + width / 2, t1 - width / 2])
+        parts.push({ geometry: pleatedSheet(width, H), material: sheer(color), cast: false, matrix: at(x, 0.07, 0.015 + H / 2) });
+    }
     if (style === "sheer") continue;
     const panel = Math.min(0.62, Math.max(0.32, W * 0.2));
     // where the television unit stands in front of the window no drape hangs

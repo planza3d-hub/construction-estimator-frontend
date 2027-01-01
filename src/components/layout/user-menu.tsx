@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
-import { LogOut, Settings, UserRound } from "lucide-react";
+import { useTheme } from "next-themes";
+import { LogOut, Moon, Sun, Settings, UserRound } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { humanize } from "@/lib/utils";
 import {
@@ -34,12 +35,14 @@ export function Avatar({ name, className }: { name?: string | null; className?: 
 
 export function UserMenu() {
   const { user, logout } = useAuth();
+  const { resolvedTheme, setTheme } = useTheme();
+  const dark = resolvedTheme === "dark";
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          className="header-account rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           aria-label="Account menu"
         >
           <Avatar name={user?.name} />
@@ -63,6 +66,9 @@ export function UserMenu() {
           </Link>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => setTheme(dark ? "light" : "dark")}>
+          {dark ? <Sun /> : <Moon />} Switch to {dark ? "light" : "dark"} mode
+        </DropdownMenuItem>
         <DropdownMenuItem onSelect={logout} destructive>
           <LogOut /> Sign out
         </DropdownMenuItem>

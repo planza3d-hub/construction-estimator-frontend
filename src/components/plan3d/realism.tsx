@@ -14,6 +14,9 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 
 import { dueShadows, wantShadows } from "./light-fade";
 import { STILL, StillPicture } from "./still";
+import { WalkFloor, walkOutput } from "./walk-light";
+import { SkyAccess } from "./sky-access";
+import { Uprights } from "./upright";
 
 // ---------------------------------------------------------------- random + noise
 
@@ -97,11 +100,11 @@ export function realSurfaces(): Record<string, Surface> {
   const S = 512;
   // Plaster: near-white so the wall colour shows through; soft trowel cloudiness + fine sand grain.
   const plasterMap = canvasTex(S, (_c, img) => fractal(img!, S, 7, [[8, 0.35], [64, 0.35], [256, 0.3]], (v) => {
-    const k = 240 + (v - 0.5) * 9;
+    const k = 242 + (v - 0.5) * 15;
     return [k, k - 1, k - 3];
   }), true, true);
   const plasterBump = canvasTex(S, (_c, img) => fractal(img!, S, 9, [[64, 0.3], [256, 0.7]], (v) => {
-    const k = 128 + (v - 0.5) * 90;
+    const k = 128 + (v - 0.5) * 115;
     return [k, k, k];
   }), false, true);
   // Stone cladding for the plinth: random-length courses.
@@ -126,7 +129,8 @@ export function realSurfaces(): Record<string, Surface> {
       }
     }
   });
-  // Interlocking-style pavers for the apron and driveways.
+  // Paver beds wrap by half a brick on alternate courses. Draw the other
+  // half at the opposite edge to keep dark stripes out of long footpaths.
   const pavers = canvasTex(S, (ctx) => {
     const r = rng(23);
     ctx.fillStyle = "#6f6a63";
@@ -135,12 +139,29 @@ export function realSurfaces(): Record<string, Surface> {
     const b = S / n;
     for (let i = 0; i < n; i++)
       for (let j = 0; j < n * 2; j++) {
-        const v = 150 + Math.floor(r() * 35);
-        ctx.fillStyle = `rgb(${v + 10},${v},${v - 14})`;
+        const v = 127 + Math.floor(r() * 50);
         const off = j % 2 ? b / 2 : 0;
-        ctx.fillRect(i * b + off + 2, (j * b) / 2 + 2, b - 4, b / 2 - 4);
+        const y = j * b / 2;
+        for (const x of [i * b + off, i * b + off - S]) {
+          if (x + b <= 0) continue;
+          ctx.fillStyle = `rgb(${v + 31},${v + 22},${v + 10})`;
+          ctx.fillRect(x + 1, y + 1, b - 2, b / 2 - 2);
+          ctx.fillStyle = `rgb(${v + 9},${v},${v - 10})`;
+          ctx.fillRect(x + 2, y + 2, b - 4, b / 2 - 4);
+        }
       }
+    const scatter = ctx.getImageData(0, 0, S, S);
+    for (let i = 0; i < scatter.data.length; i += 4) {
+      const n = (r() - 0.5) * 41;
+      for (let c = 0; c < 3; c++) scatter.data[i + c] += n;
+    }
+    ctx.putImageData(scatter, 0, 0);
   });
+  const asphalt = canvasTex(S, (_c, img) => fractal(img!, S, 112,
+    [[5, 0.12], [41, 0.09], [128, 0.18], [512, 0.61]], (v) => {
+      const k = 89 + (v - 0.5) * 103;
+      return [k + 1, k, k - 1];
+    }), true, true);
   // Grass: many short blades over a mottled base – reads as lawn, not felt.
   const grass = canvasTex(S, (ctx) => {
     const r = rng(31);
@@ -227,6 +248,7 @@ export function realSurfaces(): Record<string, Surface> {
     plaster: { map: plasterMap, bump: plasterBump, metres: 2.5 },
     stone: { map: stone, bump: stone, metres: 1.6 },
     pavers: { map: pavers, bump: pavers, metres: 1.6 },
+    asphalt: { map: asphalt, bump: asphalt, metres: 2.3 },
     grass: { map: grass, bump: grass, metres: 2.2 },
     wood: { map: wood, metres: 1.2 },
     concrete: { map: concrete, bump: plasterBump, metres: 2 },
@@ -322,15 +344,17 @@ export function pleatedSheet(L: number, H: number): THREE.BufferGeometry {
   const key = `${L.toFixed(2)}|${H.toFixed(2)}`;
   let g = pleatCache.get(key);
   if (!g) {
-    const folds = Math.max(3, Math.round(L / 0.085));
-    g = new THREE.PlaneGeometry(L, H, folds * 10, 6);
+    const folds = Math.max(3, Math.round(L / 0.095));
+    g = new THREE.PlaneGeometry(L, H, folds * 10, 12);
     const p = g.getAttribute("position") as THREE.BufferAttribute;
     for (let i = 0; i < p.count; i++) {
       const t = p.getX(i) / L + 0.5;
       const down = 0.5 - p.getY(i) / H; // 0 at the rod, 1 at the floor
-      const a = t * folds * Math.PI * 2;
-      const amp = (0.02 + 0.016 * down) * (0.8 + 0.3 * Math.sin(t * 9 + 1));
-      p.setZ(i, Math.sin(a + 0.5 * Math.sin(t * 13) * down) * amp);
+      // Pinched at the rail, the folds drift apart and relax towards the hem.
+      const a = t * folds * Math.PI * 2 + 0.55 * Math.sin(t * 17 + down * 2) + down * Math.sin(t * 10);
+      const amp = (0.019 + 0.009 * down) * (0.84 + 0.16 * Math.sin(t * 19 + 1));
+      p.setZ(i, (Math.sin(a) + 0.16 * Math.sin(a * 2 + 0.8) * (1 - down)) * amp);
+      p.setY(i, p.getY(i) + down ** 4 * (0.004 * Math.sin(a + 0.5) + 0.006 * Math.sin(t * 23)));
     }
     g.computeVertexNormals();
     g = twoSided(g);
@@ -456,11 +480,11 @@ if (!chunk.tonemapping_pars_fragment.includes(WHITE))
 export const blend = (day: string, dark: string, n: number) => new THREE.Color(day).lerp(new THREE.Color(dark), n);
 
 /** Image-based lighting from a procedural sky dome + sun + ground bounce (gives real reflections). */
-export function SkyEnvironment({ sun, warm, strength = 0.9, night = 0 }: { sun: THREE.Vector3; warm: boolean; strength?: number; night?: number }) {
+export function SkyEnvironment({ sun, warm, strength = 0.9, night = 0, resolution = 512 }: { sun: THREE.Vector3; warm: boolean; strength?: number; night?: number; resolution?: number }) {
   const day = 1 - night;
   const s = sun.clone().normalize().multiplyScalar(40);
   return (
-    <Environment resolution={512} frames={1} background={false} environmentIntensity={strength}>
+    <Environment resolution={resolution} frames={1} background={false} environmentIntensity={strength}>
       <mesh scale={100}>
         <sphereGeometry args={[1, 32, 16]} />
         <meshBasicMaterial color={blend(warm ? "#e9c9a8" : strength > 0.7 ? "#cdd8e0" : "#b9d3ea", "#1d2a47", night)} side={THREE.BackSide} />
@@ -518,24 +542,56 @@ const MOVING_FPS = 28;
  * are all started together and the last picture stays until they are ready;
  * meanwhile the pictures go to the card, a few per frame.
  */
-export function AmbientOcclusion({ enabled, renderRef, idle = false, onPreparing }: { enabled: boolean; renderRef?: React.RefObject<(() => void) | null>; idle?: boolean; onPreparing?: React.RefObject<((busy: boolean) => void) | null> }) {
+export function AmbientOcclusion({ enabled, renderRef, idle = false, onPreparing, plot }: { plot?: THREE.Box3; enabled: boolean; renderRef?: React.RefObject<(() => void) | null>; idle?: boolean; onPreparing?: React.RefObject<((busy: boolean) => void) | null> }) {
   const { gl, scene, camera, size } = useThree();
+  const reflection = React.useContext(WalkFloor);
+  const views = React.useContext(Uprights);
+  const walking = !!reflection;
+  const access = React.useMemo(() => plot && enabled ? new SkyAccess(plot) : null, [plot, enabled]);
+  React.useEffect(() => () => access?.dispose(), [access]);
   const composer = React.useMemo(() => {
     if (!enabled) return null;
     const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
     const c = new EffectComposer(gl, target);
+    // Only the scene pass needs a multisampled depth buffer. GTAO and
+    // OutputPass swap twice, so this buffer only ever holds a fullscreen pass.
+    c.writeBuffer.samples = 0;
+    c.writeBuffer.depthBuffer = false;
     c.addPass(new RenderPass(scene, camera));
     const ao = new GTAOPass(scene, camera, 1, 1);
+    // The normal override would turn clear glass, lamp halos and contact
+    // decals into solid occluders. Keep the actual depth behind these layers.
+    const renderAO = ao.render.bind(ao);
+    const hidden: THREE.Mesh[] = [];
+    ao.render = (...args) => {
+      scene.traverseVisible((item) => {
+        if (!(item instanceof THREE.Mesh)) return;
+        const m = item.material;
+        if (m.transparent && (m.userData.pane || m.blending === THREE.AdditiveBlending || m.blending === THREE.MultiplyBlending)) {
+          hidden.push(item);
+          item.visible = false;
+        }
+      });
+      try {
+        renderAO(...args);
+      } finally {
+        for (const item of hidden) item.visible = true;
+        hidden.length = 0;
+      }
+    };
     ao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.4, thickness: 1.2, scale: 1.1, samples: 16 });
     ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 1, normalPhi: 1, radius: 8, samples: 16 });
-    ao.blendIntensity = 0.7;
+    ao.blendIntensity = walking ? 1.08 : views ? 1.18 : 0.7;
     // soft shadows need no fine picture: half the size is far quicker and looks the same
     const setSize = ao.setSize.bind(ao);
-    ao.setSize = (w, h) => setSize(Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2)));
+    ao.setSize = (w, h) => {
+      const scale = views ? Math.min(0.7, 1600 / Math.max(w, h)) : 0.5;
+      setSize(Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale)));
+    };
     c.addPass(ao);
-    c.addPass(new OutputPass());
+    c.addPass(views ? walkOutput(camera, ao.depthTexture, ao.normalTexture, reflection, access) : new OutputPass());
     return c;
-  }, [enabled, gl, scene, camera]);
+  }, [enabled, gl, scene, camera, walking, views, reflection, access]);
 
   React.useEffect(() => {
     if (!composer) return;
@@ -543,7 +599,10 @@ export function AmbientOcclusion({ enabled, renderRef, idle = false, onPreparing
     composer.setSize(size.width, size.height);
   }, [composer, gl, size.width, size.height]);
 
-  React.useEffect(() => () => composer?.dispose(), [composer]);
+  React.useEffect(() => () => {
+    composer?.passes.forEach(p => p.dispose());
+    composer?.dispose();
+  }, [composer]);
 
   const fine = React.useRef<StillPicture | null>(null);
   React.useEffect(() => {
@@ -564,6 +623,8 @@ export function AmbientOcclusion({ enabled, renderRef, idle = false, onPreparing
           dueShadows(gl, scene);
           const f = fine.current;
           if (!f || !(camera instanceof THREE.PerspectiveCamera)) return composer.render();
+          reflection?.draw(gl, scene, camera, false);
+          views?.draw(gl, scene, camera, false);
           f.n = 0;
           for (let k = 0; k < STILL; k++) f.add(camera);
           f.n = STILL;
@@ -572,7 +633,7 @@ export function AmbientOcclusion({ enabled, renderRef, idle = false, onPreparing
     return () => {
       renderRef.current = null;
     };
-  }, [composer, renderRef, gl, scene, camera, size.width, size.height]);
+  }, [composer, renderRef, gl, scene, camera, size.width, size.height, reflection, views]);
 
   // priority 1 ⇒ R3F stops its own render; we draw through the composer.
   const pace = React.useRef({ last: new THREE.Matrix4(), fov: 0, still: 0, quiet: 0, scale: 1, applied: 1, ms: 20 });
@@ -584,6 +645,7 @@ export function AmbientOcclusion({ enabled, renderRef, idle = false, onPreparing
     const ready = () => !(state.gl.info.programs as unknown as { isReady: () => boolean }[] | null)?.some((x) => !x.isReady());
     if (asks.prepare !== false) {
       asks.prepare = false;
+      access?.reset();
       const before = state.gl.getRenderTarget();
       state.gl.setRenderTarget(composer?.readBuffer ?? null); // programs differ between a buffer and the screen
       state.gl.compile(scene, camera);
@@ -618,7 +680,8 @@ export function AmbientOcclusion({ enabled, renderRef, idle = false, onPreparing
         if (p.ms > 1000 / MOVING_FPS) p.scale = Math.max(0.55, p.scale - 0.03);
         else if (p.ms < 1000 / 50) p.scale = Math.min(1, p.scale + 0.01);
       } else p.still++;
-      const want = p.still > 8 ? 1 : p.scale > 0.9 ? 1 : p.scale > 0.7 ? 0.8 : 0.6;
+      const quality = views && p.ms < 65 ? 0.8 : 0.6;
+      const want = p.still > 8 || p.scale > 0.9 ? 1 : p.scale > 0.7 ? (views ? 0.9 : 0.8) : quality;
       const resized = want !== p.applied;
       if (resized && composer) {
         p.applied = want;
@@ -628,14 +691,25 @@ export function AmbientOcclusion({ enabled, renderRef, idle = false, onPreparing
         p.quiet++;
         // done before RoomProbe borrows the lamps (after 30 quiet frames)
         const f = fine.current;
-        if (f && f.n < STILL && p.still > 8 && p.quiet > 2 && p.quiet < 28 && camera instanceof THREE.PerspectiveCamera) f.add(camera);
+        if (f && f.n < STILL && p.still > 8 && p.quiet > 2 && p.quiet < 28 && camera instanceof THREE.PerspectiveCamera) {
+          if (f.n === 0) {
+            reflection?.draw(gl, scene, camera, false);
+            views?.draw(gl, scene, camera, false);
+          }
+          f.add(camera);
+        }
         return;
       }
       p.quiet = 0;
       if (fine.current) fine.current.n = 0;
       if (asked) asks.redraw = asked - 1;
     }
+    access?.update(gl, scene);
     dueShadows(gl, scene);
+    if (camera instanceof THREE.PerspectiveCamera) {
+      reflection?.draw(gl, scene, camera, p.still < 8);
+      views?.draw(gl, scene, camera, p.still < 8);
+    }
     if (composer) composer.render();
     else gl.render(scene, camera);
   }, 1);

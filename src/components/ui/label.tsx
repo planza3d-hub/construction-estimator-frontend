@@ -7,7 +7,7 @@ export function Label({ className, ...props }: React.ComponentProps<typeof Label
   return (
     <LabelPrimitive.Root
       className={cn(
-        "text-[13px] font-medium leading-none text-foreground peer-disabled:cursor-not-allowed peer-disabled:opacity-60",
+        "text-[13px] font-semibold leading-snug text-foreground peer-disabled:cursor-not-allowed peer-disabled:opacity-60",
         className,
       )}
       {...props}

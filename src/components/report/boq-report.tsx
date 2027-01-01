@@ -14,6 +14,7 @@ import { storeys as toStoreys } from "@/lib/design/storeys";
 import { FrontSvg } from "@/components/design/front-drawing";
 import { workHeadOrder, workHeadTitle } from "@/components/estimate/work-heads";
 import { labourTotal, materialPart } from "@/components/estimate/labour";
+import { OutlineLogo } from "@/components/common/logo";
 import { APP_NAME } from "@/lib/utils";
 
 const BuildingScene = dynamic(() => import("@/components/design/building-scene"), { ssr: false });
@@ -146,7 +147,7 @@ export function BoqReport({ project, plans, estimate, autoPrint }: { project: Pr
         <div className="absolute inset-0 opacity-[0.12] [background-image:linear-gradient(rgba(255,255,255,.6)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.6)_1px,transparent_1px)] [background-size:9mm_9mm]" />
         <div className="relative flex h-full flex-col p-[16mm] text-white">
           <div className="flex items-center justify-between text-[9pt] uppercase tracking-[0.25em] text-white/70">
-            <span>{APP_NAME}</span>
+            <OutlineLogo className="w-[34mm] text-white" />
             <span>Bill of Quantities & Cost Estimate</span>
           </div>
           <div className="mt-[14mm]">

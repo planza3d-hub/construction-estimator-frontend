@@ -37,7 +37,7 @@ export function VisitsHome() {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={hero?.scan?.poster ? tour.file(hero.own_key, hero.scan.id, hero.scan.poster, hero.scan.id.slice(0, 6)) : "/welcome/4k/living-2560.webp"} alt="" className="visit-drift absolute inset-0 -z-20 size-full object-cover" />
         <div className="absolute inset-0 -z-10 bg-gradient-to-r from-black/85 via-black/55 to-black/10" />
-        <h1 className="max-w-2xl text-balance text-4xl font-semibold leading-[1.05] tracking-tight sm:text-5xl">Let them walk through the finished home</h1>
+        <h1 className="max-w-2xl text-balance text-4xl font-extrabold leading-[1.05] tracking-[-0.035em] sm:text-5xl">Let them walk through the finished home</h1>
         <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-white/85">Film the property once. Your customer opens a link and walks from room to room, on a phone or a computer, from anywhere.</p>
         <div className="mt-6 flex flex-wrap items-center gap-x-8 gap-y-4">
           {can && <Button size="lg" className="h-12 px-6 text-[15px]" onClick={() => setAdd({ file: null })}><UploadCloud className="size-5" /> Upload a video</Button>}
@@ -47,11 +47,11 @@ export function VisitsHome() {
 
       {q.isError ? <ErrorState error={q.error} onRetry={() => void q.refetch()} /> : q.isPending ? <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">{[1, 2, 3].map((i) => <Skeleton key={i} className="aspect-[4/3] rounded-2xl" />)}</div> : list.length > 0 && (
         <section aria-labelledby="homes" className="space-y-4">
-          <div className="flex items-center"><h2 id="homes" className="flex-1 text-lg font-semibold tracking-tight">Properties</h2>{can && <Button variant="outline" size="sm" onClick={() => setAdd({ file: null })}><Plus /> New property</Button>}</div>
+          <div className="flex items-center"><h2 id="homes" className="flex-1 font-display text-xl font-bold tracking-tight">Properties</h2>{can && <Button variant="outline" size="sm" onClick={() => setAdd({ file: null })}><Plus /> New property</Button>}</div>
           <ul className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">{list.map((h) => <Tile key={h.id} h={h} can={can} onDelete={() => setDrop(h)} />)}</ul>
         </section>)}
 
-      <section aria-labelledby="how" className="space-y-5"><h2 id="how" className="text-lg font-semibold tracking-tight">How to film a home</h2><FilmingGuide /></section>
+      <section aria-labelledby="how" className="space-y-5"><h2 id="how" className="font-display text-xl font-bold tracking-tight">How to film a home</h2><FilmingGuide /></section>
       {add && <AddFilm open onClose={() => setAdd(null)} first={add.file} />}
       <ConfirmDialog open={!!drop} onOpenChange={(o) => !o && setDrop(null)} title={`Delete “${drop?.title}”?`} description="The video, the 3D home, all links and the questions are deleted for good." confirmLabel="Delete for good" destructive loading={del.isPending} onConfirm={() => del.mutate(drop!.id)} />
     </PageContainer>

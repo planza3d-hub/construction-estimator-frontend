@@ -3,7 +3,8 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Command } from "cmdk";
 import { Dialog as D } from "radix-ui";
-import { Building2, CornerDownLeft, Search } from "lucide-react";
+import { Building2, CornerDownLeft } from "lucide-react";
+import { Search } from "@/components/brand/icons";
 import { useProjects } from "@/hooks/queries";
 import { formatINRCompact } from "@/lib/format";
 import { Kbd } from "@/components/ui/kbd";
@@ -38,17 +39,17 @@ export function CommandSearch() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="flex h-9 w-full max-w-sm items-center gap-2 rounded-lg border bg-card px-3 text-sm text-muted-foreground shadow-xs transition hover:border-ring/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        aria-label="Search projects and pages" aria-keyshortcuts="Control+k Meta+k" title="Search projects and pages (⌘ K or Ctrl K)" className="header-search header-tool"
       >
-        <Search className="size-4" />
-        <span className="flex-1 text-left">Search projects…</span>
-        <Kbd className="hidden sm:inline-flex">Ctrl K</Kbd>
+        <Search aria-hidden strokeWidth={1.7} />
+        <span className="hidden sm:inline">Search projects</span>
       </button>
       <D.Root open={open} onOpenChange={setOpen}>
         <D.Portal>
           <D.Overlay className="fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px]" />
           <D.Content className="fixed left-1/2 top-[15vh] z-50 w-[calc(100vw-2rem)] max-w-xl -translate-x-1/2 overflow-hidden rounded-2xl border bg-popover shadow-2xl data-[state=open]:animate-in">
-            <D.Title className="sr-only">Search</D.Title>
+            <D.Title className="sr-only">Search projects and pages</D.Title>
+            <D.Description className="sr-only">Search by project, client, city or page name.</D.Description>
             <Command loop>
               <div className="flex items-center gap-2 border-b px-4">
                 <Search className="size-4 text-muted-foreground" />
@@ -63,7 +64,7 @@ export function CommandSearch() {
                 <Command.Empty className="py-10 text-center text-sm text-muted-foreground">No results.</Command.Empty>
                 {projects && projects.length > 0 && (
                   <Command.Group heading="Projects" className="cmdk-group">
-                    {projects.slice(0, 50).map((p) => (
+                    {projects.map((p) => (
                       <Command.Item
                         key={p.id}
                         value={`${p.name} ${p.client_name ?? ""} ${p.city ?? ""} ${p.id}`}
@@ -77,7 +78,7 @@ export function CommandSearch() {
                             {[p.client_name, p.city].filter(Boolean).join(" · ") || "—"}
                           </span>
                         </span>
-                        <span className="tabular text-xs text-muted-foreground">{formatINRCompact(p.latest_total, "")}</span>
+                        {may(user, "see_cost") && <span className="tabular text-xs text-muted-foreground">{formatINRCompact(p.latest_total, "")}</span>}
                       </Command.Item>
                     ))}
                   </Command.Group>

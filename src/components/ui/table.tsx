@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export function TableContainer({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("relative w-full overflow-auto", className)} {...props} />;
+  return <div tabIndex={0} role="region" aria-label="Table" className={cn("relative w-full overflow-auto rounded-[inherit] focus-visible:outline-offset-[-2px]", className)} {...props} />;
 }
 
 export function Table({ className, ...props }: React.TableHTMLAttributes<HTMLTableElement>) {
@@ -19,7 +19,7 @@ export function TBody({ className, ...props }: React.HTMLAttributes<HTMLTableSec
 }
 
 export function TR({ className, ...props }: React.HTMLAttributes<HTMLTableRowElement>) {
-  return <tr className={cn("group/row transition-colors hover:bg-accent/40", className)} {...props} />;
+  return <tr className={cn("group/row transition-colors hover:bg-accent/70", className)} {...props} />;
 }
 
 export function TH({
@@ -30,7 +30,7 @@ export function TH({
   return (
     <th
       className={cn(
-        "h-9 whitespace-nowrap border-b bg-muted/70 px-3 text-left align-middle text-[11px] font-medium uppercase tracking-wide text-muted-foreground backdrop-blur first:pl-4 last:pr-4",
+        "h-10 whitespace-nowrap border-b bg-muted px-3 text-left align-middle text-xs font-semibold uppercase tracking-[0.055em] text-muted-foreground first:pl-4 last:pr-4",
         numeric && "text-right",
         className,
       )}
@@ -47,7 +47,7 @@ export function TD({
   return (
     <td
       className={cn(
-        "border-b px-3 py-2.5 align-middle first:pl-4 last:pr-4",
+        "border-b px-3 py-3 align-middle first:pl-4 last:pr-4",
         numeric && "tabular text-right",
         className,
       )}

@@ -76,7 +76,7 @@ function View({ k, p, look }: { k: string; p: CustomerPage; look: boolean }) {
           <div className="mt-16 flex items-end justify-between gap-6 sm:mt-24">
             <div className="min-w-0">
               {p.customer && <p className="text-sm text-white/75">Hello {p.customer}</p>}
-              <h1 className="mt-1 text-balance text-3xl font-semibold tracking-tight sm:text-4xl">{p.name}</h1>
+              <h1 className="mt-1 text-balance text-3xl font-extrabold tracking-[-0.035em] sm:text-4xl">{p.name}</h1>
               <p className="mt-2 text-sm text-white/75">{now ? `Now: ${now.name}` : "All work is finished"}{end && now && ` · planned until ${formatDate(end)}`}</p>
             </div>
             <p className="tabular shrink-0 text-5xl font-semibold tracking-tight">{progress}<span className="text-2xl text-white/60">%</span></p>
@@ -182,7 +182,7 @@ function View({ k, p, look }: { k: string; p: CustomerPage; look: boolean }) {
 function Section({ title, sub, children }: { title: string; sub?: string; children: React.ReactNode }) {
   return (
     <section className="space-y-3">
-      <div><h2 className="text-lg font-semibold tracking-tight">{title}</h2>{sub && <p className="text-sm text-muted-foreground">{sub}</p>}</div>
+      <div><h2 className="font-display text-xl font-bold tracking-tight">{title}</h2>{sub && <p className="text-sm text-muted-foreground">{sub}</p>}</div>
       {children}
     </section>
   );

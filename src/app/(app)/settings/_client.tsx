@@ -1,5 +1,6 @@
 "use client";
 import * as React from "react";
+import Image from "next/image";
 import { useTheme } from "next-themes";
 import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, Laptop, Moon, Server, Sun, XCircle } from "lucide-react";
@@ -75,7 +76,7 @@ export default function SettingsPage() {
           <CardDescription>Choose how {APP_NAME} looks on this device.</CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="grid max-w-xl grid-cols-3 gap-3" role="radiogroup" aria-label="Theme">
+          <div className="grid max-w-2xl grid-cols-3 gap-2 sm:gap-4" role="radiogroup" aria-label="Theme">
             {[
               { value: "light", label: "Light", icon: Sun },
               { value: "dark", label: "Dark", icon: Moon },
@@ -83,20 +84,20 @@ export default function SettingsPage() {
             ].map((t) => {
               const active = mounted && theme === t.value;
               return (
-                <button
+                <label
                   key={t.value}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  onClick={() => setTheme(t.value)}
                   className={cn(
-                    "flex flex-col items-center gap-2 rounded-xl border p-4 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    "flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-xl border text-sm font-medium transition has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-4 has-[:focus-visible]:outline-ring",
                     active ? "border-primary bg-primary-soft text-primary-soft-foreground ring-1 ring-primary" : "hover:bg-accent",
                   )}
                 >
-                  <t.icon className="size-5" />
-                  {t.label}
-                </button>
+                  <input className="sr-only" type="radio" name="theme" value={t.value} checked={active} onChange={() => setTheme(t.value)} />
+                  <span aria-hidden className="relative block aspect-[2/1] overflow-hidden border-b">
+                    {t.value !== "dark" && <Image src="/brand/hero/courtyard-day.png" fill sizes="(max-width: 720px) 28vw, 218px" alt="" className="bg-[#f4ece2] object-contain p-1" />}
+                    {t.value !== "light" && <Image src="/brand/hero/courtyard-night.png" fill sizes="(max-width: 720px) 28vw, 218px" alt="" className="bg-[#121a23] object-contain p-1" style={t.value === "system" ? { clipPath: "inset(0 0 0 50%)" } : undefined} />}
+                  </span>
+                  <span className="flex min-h-11 items-center justify-center gap-2 text-xs sm:text-sm"><t.icon className="hidden size-4 min-[400px]:block" /> {t.label}</span>
+                </label>
               );
             })}
           </div>
@@ -104,12 +105,12 @@ export default function SettingsPage() {
       </Card>
 
       <Card>
-        <CardHeader className="flex-row items-start justify-between gap-4">
+        <CardHeader className="flex-row flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
             <CardTitle className="flex items-center gap-2">
               <Server className="size-4 text-primary" /> API connection
             </CardTitle>
-            <CardDescription className="font-mono text-xs">{API_URL}</CardDescription>
+            <CardDescription className="font-mono text-xs wrap-anywhere">{API_URL}</CardDescription>
           </div>
           <Button variant="outline" size="sm" onClick={() => health.refetch()} loading={health.isFetching}>
             Check

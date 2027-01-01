@@ -4,7 +4,7 @@ import * as React from "react";
 /** A figure that runs up to its value, and on from there when it changes. */
 export function CountUp({ value, format }: { value: number; format: (n: number) => string }) {
   const at = React.useRef<HTMLSpanElement>(null);
-  const shown = React.useRef(0);
+  const shown = React.useRef(value);
   const how = React.useRef(format);
   React.useEffect(() => {
     how.current = format;
@@ -32,7 +32,7 @@ export function CountUp({ value, format }: { value: number; format: (n: number) 
   }, [value]);
   return (
     <>
-      <span ref={at} aria-hidden className="tabular" />
+      <span ref={at} aria-hidden className="tabular">{format(value)}</span>
       <span className="sr-only">{format(value)}</span>
     </>
   );

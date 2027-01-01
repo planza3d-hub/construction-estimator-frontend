@@ -32,7 +32,7 @@ export function Segmented<T extends string>({
           key={o.value}
           value={o.value}
           className={cn(
-            "inline-flex items-center gap-1.5 rounded-md font-medium text-muted-foreground transition hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=on]:bg-card data-[state=on]:text-foreground data-[state=on]:shadow-sm [&_svg]:size-3.5",
+            "inline-flex items-center gap-1.5 rounded-md font-medium text-muted-foreground transition hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=on]:bg-brand data-[state=on]:font-semibold data-[state=on]:text-brand-foreground [&_svg]:size-3.5",
             size === "sm" ? "h-7 px-2.5 text-xs" : "h-6 px-2 text-[11px]",
           )}
         >

@@ -6,7 +6,7 @@ import { Aperture, Maximize, Minimize, Moon, Sun } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { heightsFromIntake } from "@/components/plan3d/model";
 import type { BuildingSceneProps } from "@/components/design/building-scene";
-import { RealPhoto, type TakePhoto } from "@/components/design/real-photo";
+import { RealPhoto, type PhotoSession, type TakePhoto } from "@/components/design/real-photo";
 import { WalkNav } from "@/components/design/walk-nav";
 import { storeys } from "@/lib/design/storeys";
 import { showOf } from "@/lib/trends/showroom";
@@ -25,7 +25,7 @@ export function TrendStage({ design, className, controls = true }: { design: Tre
   });
   const [evening, setEvening] = React.useState(false);
   const [full, setFull] = React.useState(false);
-  const [photo, setPhoto] = React.useState<{ view: string | null } | null>(null);
+  const [photo, setPhoto] = React.useState<PhotoSession | null>(null);
   const shot = React.useRef<BuildingSceneProps["shotRef"]["current"]>(null);
   const take = React.useRef<TakePhoto>(null);
   const root = React.useRef<HTMLDivElement>(null);
@@ -45,13 +45,14 @@ export function TrendStage({ design, className, controls = true }: { design: Tre
         walkFloor={0}
         lightsOn
         heights={heights}
-        hour={show.inside ? (evening ? 19 : 10.5) : evening ? 18.8 : 9.5}
+        hour={photo?.hour ?? (show.inside ? (evening ? 19 : 10.5) : evening ? 18.8 : 9.5)}
         wallColour="#efe7d8"
         preset={show.inside ? "walk" : "street"}
         orbit={false}
         frameToken={0}
         shotRef={shot}
         photoRef={take}
+        takingPhoto={!!photo}
         walkNav={nav}
       />
       {controls && (
@@ -59,7 +60,7 @@ export function TrendStage({ design, className, controls = true }: { design: Tre
           <button type="button" className={button} aria-pressed={evening} onClick={() => setEvening((v) => !v)}>
             {evening ? <Sun className="size-4" /> : <Moon className="size-4" />} {evening ? "Daylight" : "Evening"}
           </button>
-          <button type="button" className={button} onClick={() => setPhoto({ view: shot.current?.(1) ?? null })}>
+          <button type="button" className={button} onClick={() => setPhoto({ view: shot.current?.(1) ?? null, hour: null })}>
             <Aperture className="size-4" /> Real photo
           </button>
           <button type="button" className={button} onClick={() => void (full ? document.exitFullscreen() : root.current?.requestFullscreen?.())}>
@@ -67,7 +68,7 @@ export function TrendStage({ design, className, controls = true }: { design: Tre
           </button>
         </div>
       )}
-      {photo && <RealPhoto take={(w, r) => take.current?.(w, r) ?? null} view={photo.view} title={design.name} onClose={() => setPhoto(null)} />}
+      {photo && <RealPhoto take={take} session={photo} inside={show.inside} title={design.name} onHour={(hour) => setPhoto({ ...photo, hour })} onClose={() => setPhoto(null)} />}
     </div>
   );
 }

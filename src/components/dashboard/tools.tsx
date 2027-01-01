@@ -11,12 +11,12 @@ const TOOLS = [
 ];
 
 /** Ways to begin. Where a photo has a line drawing, it turns from one into the other. */
-export function Tools({ marketing }: { marketing: boolean }) {
+export function Tools({ marketing, projects }: { marketing: boolean; projects: boolean }) {
   return (
     <section aria-labelledby="begin">
-      <h2 id="begin" className="mb-3 text-lg font-semibold tracking-tight">Begin something</h2>
+      <h2 id="begin" className="mb-3 text-lg font-semibold tracking-tight">Quick actions</h2>
       <ul className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 max-lg:[&>li:nth-child(5):last-child]:col-span-2 lg:[&>li:nth-child(4):nth-last-child(2)]:col-span-2">
-        {TOOLS.filter((t) => !t.needs || marketing).map((t) => (
+        {TOOLS.filter((t) => (!t.needs || marketing) && (projects || !t.href.includes("?new="))).map((t) => (
           <li key={t.href}>
             <Link href={t.href} className="group relative flex h-44 flex-col justify-end overflow-hidden rounded-2xl bg-[#14181c] p-4 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:h-52 sm:p-5">
               {/* eslint-disable-next-line @next/next/no-img-element */}

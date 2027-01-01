@@ -42,7 +42,7 @@ export default function ConceptsPage() {
   return (
     <PageContainer>
       <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Room concepts</h1>
+        <h1 className="text-[1.75rem] font-extrabold tracking-[-0.035em] sm:text-4xl">Room concepts</h1>
         <p className="max-w-2xl text-sm text-muted-foreground">See a design you like inside your own home, change it in your own words, and know what it costs.</p>
       </header>
       <ol className="-mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 [scrollbar-width:none] max-md:[&>li]:w-[80%] max-md:[&>li]:shrink-0 max-md:[&>li]:snap-start md:mx-0 md:grid md:grid-cols-3 md:px-0">

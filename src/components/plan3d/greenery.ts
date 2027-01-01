@@ -86,6 +86,94 @@ function grown(key: string, make: (dark: number[], light: number[], stems: numbe
   return { dark: cache.get(`${key}|dark`)!, light: cache.get(`${key}|light`)!, stems: cache.get(`${key}|stems`)! };
 }
 
+/** Small sprays on the outermost branches of a nearby street tree. The three
+ * unit crowns are shared across the street, including their live leaves. */
+export function crownBranches(crown: THREE.BufferGeometry, variant: number, shrub = false): Greens {
+  const greens = grown(`street|${crown.uuid}|${shrub}`, (dark, light, stems) => {
+    const r = rand(variant + 23);
+    // Fork the trunk before distributing leaf clusters. Open space between
+    // the branches lets the sky show through the edge of the crown.
+    const point = (angle: number, radius: number, height: number) =>
+      new THREE.Vector3(Math.cos(angle) * radius, height, Math.sin(angle) * radius);
+    const tiers = shrub ? 9 : 25;
+    for (let i = 0; i < tiers; i++) {
+      const a = i * 2.4 + variant, level = i / (tiers - 1);
+      const reach = Math.sqrt(1 - level ** 2) * (0.56 + 0.5 * r());
+      const y = -0.53 + level * 1.44 + r() * 0.26;
+      const fork = point(a, reach * 0.52, y - 0.33);
+      if (!shrub) stem(stems, [point(0, 0, -1.14 + level * 0.68), point(a - 0.19, reach * 0.25, y - 0.58), fork], 0.03, 0.01);
+      for (let j = 0; j < (shrub ? 4 : 7); j++) {
+        const tip = point(a + (r() - 0.5) * 0.94, reach + r() * 0.17, y + r() * 0.38 - 0.22);
+        if (!shrub) stem(stems, [fork, tip], 0.011, 0.002);
+        const count = shrub ? 26 : 50;
+        for (let k = 0; k < count; k++) {
+          const t = k * 2.4 + j;
+          const distance = Math.sqrt(r());
+          const at = tip.clone().add(point(t, distance * 0.237, r() * 0.225 - distance * 0.14));
+          const length = (shrub ? 0.172 : 0.085) * (0.8 + 0.73 * r());
+          const end = at.clone().add(point(t, length, length * (r() - distance * 1.38 + (shrub ? 0.47 : 0.04))));
+          const mid = at.clone().lerp(end, 0.47);
+          mid.y += 0.014;
+          const across = point(t + Math.PI / 2, length * (0.23 + r() * 0.19), length * 0.45 * (r() - 0.5));
+          const left = mid.clone().add(across), right = mid.sub(across);
+          const out = r() < (shrub ? 0.52 : 0.1) + level * 0.33 ? light : dark;
+          for (const p of [at, left, end, at, end, right]) out.push(p.x, p.y, p.z);
+        }
+      }
+    }
+  });
+  // Per-sprig UVs are retained when the whole street is batched.
+  for (const g of [greens.dark, greens.light]) {
+    if (g.userData.coloured) continue;
+    const uv = g.getAttribute("uv");
+    const random = rand(42 + variant);
+    for (let i = 0; i < uv.count; i += 6) {
+      const u = (Math.floor(random() * 8) + 0.5) / 8;
+      uv.setXY(i, u, 0);
+      uv.setXY(i + 1, u - 0.053, 0.42);
+      uv.setXY(i + 2, u, 1);
+      uv.setXY(i + 3, u, 0);
+      uv.setXY(i + 4, u, 1);
+      uv.setXY(i + 5, u + 0.053, 0.42);
+    }
+    g.userData.coloured = true;
+  }
+  return greens;
+}
+
+/** Seven small leaflets on each folded twig. The opacity mask also cuts out
+ * the shadow so the outline survives even when looking up into the sun. */
+export function leafColour() {
+  const width = 512, height = 128;
+  const bytes = new Uint8Array(width * height * 4);
+  const tones = [0.73, 1.08, 0.65, 0.94, 1.04, 0.81, 0.61, 0.86];
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const u = (x % 64 - 31.5) / 64, v = y / height;
+    let density = Math.abs(u) < 0.018 && v < 0.73 ? 0.63 : 0;
+    for (let i = 0; i < 4; i++) {
+      const t = (v - (0.06 + i * 0.185)) / 0.36;
+      if (t < 0 || t > 1) continue;
+      const bend = [0.34, 0.31, 0.21, 0.04][i];
+      const half = 0.085 * Math.sin(Math.PI * t) ** 0.75;
+      const d = Math.abs(Math.abs(u) - bend * t);
+      if (d < half) density = 0.92 + 0.11 * t - 0.23 * d / half + (d < 0.012 ? 0.14 : 0);
+    }
+    const k = tones[x >> 6] * (0.74 + 0.33 * v) * (density || 0.78);
+    const b = (y * width + x) * 4;
+    bytes[b] = Math.min(255, 248 * k);
+    bytes[b + 1] = Math.min(255, 252 * k);
+    bytes[b + 2] = Math.min(255, 215 * k);
+    bytes[b + 3] = density ? 255 : 0;
+  }
+  const t = new THREE.DataTexture(bytes, width, height);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.generateMipmaps = true;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
+
 /**
  * Areca palm: arching fronds from the soil at y = 0 to `tall`. Leaves that
  * would go far into the walls bend back: `x` to both sides, `back` behind.
@@ -139,6 +227,28 @@ export function areca(tall: number, x: number, back: number, seed: number): Gree
       keep(dark, d0);
       keep(light, l0);
       keep(stems, s0);
+    }
+  });
+}
+
+/** Slender cuttings that start just inside the mouth of a vase. */
+export function cuttings(): Greens {
+  return grown("cuttings", (dark, light, stems) => {
+    const random = rand(21);
+    const up = new THREE.Vector3(0, 1, 0);
+    for (let i = 0; i < 5; i++) {
+      const a = i * 2.4;
+      const across = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+      const length = 0.22 + random() * 0.16;
+      const path = Array.from({ length: 9 }, (_, j) => {
+        const t = j / 8;
+        return across.clone().multiplyScalar(0.008 + t*t * (0.045 + i * 0.018)).setY(length*t - 0.019);
+      });
+      stem(stems, path, 0.0025, 0.0009);
+      for (let j = 2; j <= 8; j++) {
+        const dir = across.clone().applyAxisAngle(up, (j % 2 ? 1 : -1) * (0.8 + random())).setY(j / 8).normalize();
+        leaf(j < 6 ? dark : light, path[j], dir, up, 0.069 + random() * 0.032, 0.044, 0.37, HEART);
+      }
     }
   });
 }

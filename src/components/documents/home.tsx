@@ -130,7 +130,7 @@ function Ask({ project: first, kinds, company, loaded, ready, onWrite, onHead }:
       <div aria-hidden className="absolute inset-0 opacity-[0.07] [background-image:linear-gradient(#fff_1px,transparent_1px),linear-gradient(90deg,#fff_1px,transparent_1px)] [background-size:32px_32px]" />
       <div className="relative mx-auto grid max-w-[1400px] items-center gap-10 px-4 py-9 sm:px-6 lg:grid-cols-[minmax(0,1fr)_25rem] lg:px-8 xl:grid-cols-[minmax(0,1fr)_31rem]">
         <div className="min-w-0">
-          <h1 className="text-balance text-3xl font-semibold tracking-tight sm:text-4xl">What do you need in writing?</h1>
+          <h1 className="text-balance text-3xl font-extrabold tracking-[-0.035em] sm:text-4xl">What do you need in writing?</h1>
           <p className="mt-2 max-w-xl text-sm text-white/70">Say it in your own words, in any language. You get a finished document on your letterhead and change what you like.</p>
           <form onSubmit={send} className={cn("mt-5 rounded-2xl bg-white p-3 text-[#14181c] shadow-2xl transition", over && "ring-4 ring-brand")}>
             <label htmlFor="docs-wish" className="sr-only">What the document is for</label>
@@ -233,7 +233,7 @@ function Shelf({ project, can }: { project: string | null; can: boolean }) {
   return (
     <section aria-labelledby="shelf">
       <div className="mb-4 flex flex-wrap items-end gap-3">
-        <h2 id="shelf" className="mr-auto text-lg font-semibold tracking-tight">{project ? "Documents of this project" : "Your documents"}{project && <Link href="/documents" className="ml-3 text-xs font-medium text-muted-foreground hover:underline">Show all projects</Link>}</h2>
+        <h2 id="shelf" className="mr-auto font-display text-xl font-bold tracking-tight">{project ? "Documents of this project" : "Your documents"}{project && <Link href="/documents" className="ml-3 text-xs font-medium text-muted-foreground hover:underline">Show all projects</Link>}</h2>
         {rows.length > 0 && <div className="relative w-full sm:w-72"><Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" /><Input aria-label="Search documents" className="pl-9" placeholder="Name, number, customer…" value={find} onChange={(e) => setFind(e.target.value)} /></div>}
       </div>
       {(rows.length > 0 || filter === "bin") && (

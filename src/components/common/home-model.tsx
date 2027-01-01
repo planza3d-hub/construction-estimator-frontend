@@ -2,8 +2,8 @@
 // The client's own building as a small model. It lifts its floors apart on hover;
 // with `turns` it can be turned by hand.
 import * as React from "react";
+import { useTheme } from "next-themes";
 import { useQuery } from "@tanstack/react-query";
-import { PencilRuler } from "lucide-react";
 import { api } from "@/lib/api";
 import { drawFloor, fitView, homeShape, type Light } from "@/lib/home-model";
 import { qk } from "@/lib/query-keys";
@@ -119,19 +119,18 @@ export function HomeModel({
   );
 }
 
-function NoModel({ className, loading }: { className?: string; loading?: boolean }) {
+function NoModel({ className, loading, failed }: { className?: string; loading?: boolean; failed?: boolean }) {
   return (
-    <div className={cn("relative flex items-center justify-center", className)}>
-      <svg viewBox="0 0 120 80" className={cn("h-3/5 max-h-28 text-muted-foreground/50", loading && "animate-shimmer")} fill="none" stroke="currentColor" strokeWidth="1.2" strokeDasharray="3 3" aria-hidden>
-        <path d="M60 8 104 30 60 52 16 30ZM16 30v20l44 22V52M104 30v20L60 72" />
-      </svg>
-      {!loading && <span className="absolute bottom-3 inline-flex items-center gap-1.5 text-xs text-muted-foreground"><PencilRuler className="size-3.5" /> Not drawn yet</span>}
+    <div className={cn("drawing-placeholder relative flex flex-col items-center justify-center gap-1", className)} aria-busy={loading}>
+      <span aria-hidden className={cn("h-3/4 max-h-44 w-full", loading && "animate-pulse")} />
+      {!loading && <span className="text-xs text-muted-foreground">{failed ? "Preview unavailable" : "Not drawn yet"}</span>}
     </div>
   );
 }
 
 /** The model of a project; its plans are fetched when the card comes into view. */
 export function ProjectModel({ id, name, ...rest }: { id: string; name?: string } & Omit<React.ComponentProps<typeof HomeModel>, "plans" | "label">) {
+  const { resolvedTheme } = useTheme();
   const at = React.useRef<HTMLDivElement>(null);
   const [near, setNear] = React.useState(!!rest.turns); // the large one at the top: at once
   React.useEffect(() => {
@@ -144,7 +143,7 @@ export function ProjectModel({ id, name, ...rest }: { id: string; name?: string 
   const plans = useQuery({ queryKey: qk.projects.plans(id), queryFn: () => api.plans.list(id), enabled: near, staleTime: 5 * 60_000 });
   return (
     <div ref={at} className={rest.className}>
-      {plans.data ? <HomeModel {...rest} plans={plans.data} label={name ? `Model of ${name}` : undefined} className="size-full" /> : <NoModel loading={!plans.isError} className="size-full" />}
+      {plans.data ? <HomeModel light={resolvedTheme === "dark" ? "night" : "day"} {...rest} plans={plans.data} label={name ? `Model of ${name}` : undefined} className="size-full" /> : <NoModel failed={plans.isError} loading={!plans.isError} className="size-full" />}
     </div>
   );
 }

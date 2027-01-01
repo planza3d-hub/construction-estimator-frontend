@@ -2,6 +2,7 @@
 // Draws a fitted front (lib/design/front-fit.ts) in the 3D building.
 import * as React from "react";
 import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import type { FittedFront, Shape } from "@/lib/design/front-fit";
 import { libraryMaterial } from "@/components/plan3d/library";
 import { roofTiles, signText } from "@/components/plan3d/pictures";
@@ -25,7 +26,7 @@ function material(s: Shape): THREE.Material {
   if (m === "light") return LAMP();
   if (m === "roof_tile") return roofTiles(c);
   if (m === "metal") return keep(`metal|${c}`, () => new THREE.MeshStandardMaterial({ color: c, roughness: 0.42, metalness: 0.35, envMapIntensity: 1.1 }));
-  if (m === "glass") return keep(`glass|${c}`, () => new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.04, transparent: true, opacity: 0.34, envMapIntensity: 1.6, clearcoat: 1, clearcoatRoughness: 0.03, depthWrite: false }));
+  if (m === "glass") return keep(`glass|${c}`, () => new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.04, transparent: true, opacity: 0.34, envMapIntensity: 1.6, clearcoat: 1, clearcoatRoughness: 0.03, depthWrite: false, userData: { reflecting: "glass" } }));
   if (m === "concrete") return keep(`concrete|${c}`, () => surfaceMaterial("concrete", { color: c, roughness: 0.88 }, 0.4));
   if (m === "leaf") return keep(`leaf|${c}`, () => new THREE.MeshStandardMaterial({ color: new THREE.Color(c).multiplyScalar(1.9), map: sharedTextures().leaf, roughness: 0.95, envMapIntensity: 0.5 }));
   return libraryMaterial(m, c, { own: true });
@@ -75,7 +76,10 @@ function part(s: Shape, k: number): MeshPart[] {
           }
         return out;
       }
-      const g = new THREE.BoxGeometry(w, h, d).translate(...c);
+      // Catch sunlight on exposed posts, fascia boards and metal profiles.
+      // Coplanar cladding patches must still meet without rounded gaps.
+      const bevel = !s.skin && Math.min(w, h, d) >= 0.021 && (w > 0.28 || h > 0.28) && s.material !== "glass";
+      const g = (bevel ? new RoundedBoxGeometry(w, h, d, 1, s.material === "metal" ? 0.003 : 0.007) : new THREE.BoxGeometry(w, h, d)).translate(...c);
       spread(g, metres, s.level);
       if (!s.turn && !s.tilt) return whole(g);
       const t = new THREE.Matrix4().makeTranslation(...c).multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0, s.turn ?? 0, s.tilt ?? 0))).multiply(new THREE.Matrix4().makeTranslation(-c[0], -c[1], -c[2]));

@@ -5,9 +5,8 @@ import * as React from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { LifeBuoy, LoaderCircle, Square } from "lucide-react";
+import { LoaderCircle, Square } from "lucide-react";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Tooltip } from "@/components/ui/tooltip";
 import { useBadge } from "@/hooks/help";
 import { errorMessage } from "@/lib/api";
 import { help } from "@/lib/help/api";
@@ -155,20 +154,6 @@ function News({ quiet }: { quiet: boolean }) {
     if (data.mine > b.mine) toast.info("There is an answer to your request", { action: { label: "Read", onClick: () => router.push("/help") } });
   }, [data, quiet, router]);
   return null;
-}
-
-export function HelpButton() {
-  const { ask } = useHelp();
-  const { data } = useBadge();
-  const n = (data?.mine ?? 0) + (data?.desk ?? 0);
-  return (
-    <Tooltip content="Get help or report a problem" side="bottom">
-      <button type="button" onClick={() => ask()} aria-label="Get help or report a problem" className="relative flex h-9 items-center gap-2 rounded-lg px-2.5 text-sm font-medium transition hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-        <LifeBuoy className="size-4" /> <span className="hidden sm:inline">Help</span>
-        {n > 0 && <span className="absolute left-5 top-1.5 size-2 rounded-full bg-danger ring-2 ring-background" />}
-      </button>
-    </Tooltip>
-  );
 }
 
 export function NavCount({ collapsed }: { collapsed?: boolean }) {

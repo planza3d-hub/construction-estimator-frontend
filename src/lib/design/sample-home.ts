@@ -10,7 +10,7 @@ import { LOOKS, applyDesign, designOf, groupOf } from "./room-design";
 const FLOOR: DesignFinish = { material: "marble_beige", color: "#e6dfd3" };
 const WET: DesignFinish = { material: "granite", color: "#b9b4ac" };
 const BATH: DesignFinish = { material: "travertine", color: "#e3dacb" };
-const BEDROOMS = ["white-walnut", "lit-curve", "palm-beige"];
+const BEDROOMS = ["palm-beige", "lit-curve", "white-walnut"];
 const OPEN = new Set(["balcony", "terrace", "verandah", "parking", "garage", "duct", "lift", "staircase", "stairs", "open", "garden", "courtyard"]);
 
 const lookOf = (id: string) => LOOKS.find((l) => l.id === id)!.design;
@@ -21,10 +21,10 @@ function sampleLook(room: Room, nth: number): RoomDesign | null {
   if (!group) return null;
   const area = polygonArea(room.polygon);
   if (group === "living") {
-    const d = lookOf(area > 24 ? "walnut-marble" : "warm-modern");
+    const d = lookOf(area > 14 ? "walnut-marble" : "warm-modern");
     // a small room breathes with fewer pieces
     const skip = new Set(area < 20 ? ["armchair", "floor-lamp"] : []);
-    return { ...d, room_id: room.id, wall: { material: "paint", color: "#ede8df" }, floor: FLOOR, light: { ...d.light, tone: "neutral" }, furniture: d.furniture.filter((f) => !skip.has(f.item)) };
+    return { ...d, room_id: room.id, wall: { material: "paint", color: "#eee6da" }, floor: FLOOR, light: { ...d.light, tone: "warm" }, furniture: d.furniture.filter((f) => !skip.has(f.item)) };
   }
   if (group === "bedroom") {
     const d = lookOf(BEDROOMS[nth % BEDROOMS.length]);
@@ -33,7 +33,7 @@ function sampleLook(room: Room, nth: number): RoomDesign | null {
       ...d,
       room_id: room.id,
       floor: FLOOR,
-      light: { ...d.light, tone: "neutral" },
+      light: { ...d.light, tone: "warm" },
       wall: { material: "paint", color: "#ece8e0" },
       accent: d.accent === "#c58f8c" ? "#9c8f80" : d.accent,
       furniture: d.furniture.filter((f) => !skip.has(f.item)).map((f) => (f.item === "bed-king" && area < 15 ? { ...f, item: "bed-queen", style: "panelled" } : f)).map((f) => (f.second === "#e3d6ca" ? { ...f, second: "#e4ddd1" } : f)),

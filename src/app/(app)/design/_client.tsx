@@ -2,8 +2,9 @@
 import * as React from "react";
 import Link from "next/link";
 import { ArrowRight, Box, Calculator, FileDown, PencilRuler, Plus, Search, Shapes } from "lucide-react";
-import { CATALOG, CATALOG_BY_ID } from "@/lib/design/catalog";
-import { ItemThumb } from "@/lib/design/render2d";
+import Image from "next/image";
+import { canEdit, useAuth } from "@/lib/auth";
+import { CATALOG } from "@/lib/design/catalog";
 import { useProjects } from "@/hooks/queries";
 import { PageContainer } from "@/components/layout/page";
 import { Button } from "@/components/ui/button";
@@ -14,16 +15,15 @@ import { ProjectCard } from "@/components/projects/project-card";
 import { StartDialog } from "@/components/projects/start-dialog";
 
 const STEPS = [
-  { icon: PencilRuler, title: "Design in 2D", text: "Walls, doors, windows, rooms and 70+ library items – gates, cars, gardens, furniture." },
+  { icon: PencilRuler, title: "Design in 2D", text: "Place walls, doors and windows, then add furniture and landscaping." },
   { icon: Box, title: "See it in 3D", text: "The whole building, floor by floor, with sun, shadows and materials." },
   { icon: Calculator, title: "Calculate the BOQ", text: "Quantities and costs measured straight from your drawing." },
   { icon: FileDown, title: "Download the report", text: "A presentation-ready PDF with drawings, renders and the full BOQ." },
 ];
 
-const SHOWCASE = ["car-sedan", "tree", "gate-double", "sofa-l", "bed-king", "dining-6", "pool", "stair-dogleg"];
-
 export default function DesignHome() {
   const projects = useProjects();
+  const editable = canEdit(useAuth().user);
   const [open, setOpen] = React.useState(false);
   const [q, setQ] = React.useState("");
   const [shown, setShown] = React.useState(8);
@@ -36,17 +36,17 @@ export default function DesignHome() {
   return (
     <PageContainer>
       {/* hero */}
-      <section className="relative overflow-hidden rounded-xl bg-[#14181c] p-6 text-white sm:p-10">
+      <section className="relative overflow-hidden rounded-2xl border border-[#344250] bg-[#101821] p-6 text-white sm:p-9">
         <div className="relative grid items-center gap-8 lg:grid-cols-[1.2fr_1fr]">
           <div>
-            <h1 className="text-3xl font-semibold tracking-tight sm:text-5xl">Draw it. See it in 3D. Price it.</h1>
+            <h1 className="text-3xl font-extrabold tracking-[-0.035em] sm:text-5xl">Design studio</h1>
             <p className="mt-3 max-w-xl text-sm text-white/80 sm:text-base">
-              Plan every floor, furnish it, add gates, cars and gardens, walk around it in 3D – then get a priced bill of quantities and a polished PDF in one click.
+              Draw a floor plan, furnish the rooms and walk through your design in 3D.
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
-              <Button size="lg" onClick={() => setOpen(true)}>
+              {editable && <Button size="lg" onClick={() => setOpen(true)}>
                 <Plus /> New design
-              </Button>
+              </Button>}
               <Button size="lg" variant="outline" asChild className="border-white/30 bg-transparent text-white hover:bg-white/15 hover:text-white">
                 <Link href="/planner">
                   <Shapes /> Plan maker
@@ -59,15 +59,8 @@ export default function DesignHome() {
               </Button>
             </div>
           </div>
-          <div className="hidden grid-cols-4 gap-3 lg:grid">
-            {SHOWCASE.map((id) => {
-              const item = CATALOG_BY_ID.get(id);
-              return item ? (
-                <div key={id} className="flex aspect-square items-center justify-center rounded-2xl bg-white/95 p-2 shadow-lg transition hover:-translate-y-1" title={item.name}>
-                  <ItemThumb item={item} size={72} />
-                </div>
-              ) : null;
-            })}
+          <div className="relative mx-auto aspect-[2/1] w-full max-w-xl bg-[url('/brand/hero/dimensions-dark.svg')] bg-contain bg-no-repeat">
+            <Image src="/brand/hero/courtyard-night.png" fill sizes="(min-width:1024px) 38vw, 86vw" className="object-contain" alt="Illustration of a furnished courtyard house at night" />
           </div>
         </div>
       </section>
@@ -90,7 +83,7 @@ export default function DesignHome() {
       <section id="designs" className="mt-10">
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="text-lg font-semibold">Your designs</h2>
+            <h2 className="font-display text-2xl font-bold tracking-tight">Your designs</h2>
             <p className="text-sm text-muted-foreground">Every project can be opened in the studio. {CATALOG.length} library items available.</p>
           </div>
           <label className="relative w-full sm:w-72">
@@ -108,14 +101,17 @@ export default function DesignHome() {
           </div>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <button
+            {editable && !q.trim() && <button
               type="button"
               onClick={() => setOpen(true)}
               className="flex min-h-40 flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed text-muted-foreground transition hover:border-primary hover:bg-primary-soft/40 hover:text-primary"
             >
               <Plus className="size-6" />
               <span className="text-sm font-medium">Start a new design</span>
-            </button>
+            </button>}
+            {!list.length && <p className="self-center px-4 text-sm text-muted-foreground">
+              {q.trim() ? "No designs match your search." : "Saved designs will appear here."}
+            </p>}
             {(q.trim() ? list : list.slice(0, shown)).map((p) => (
               <ProjectCard key={p.id} project={p} typeLabel="No client yet" to="design" />
             ))}
@@ -127,7 +123,7 @@ export default function DesignHome() {
           </div>
         )}
       </section>
-      <StartDialog open={open} onOpenChange={setOpen} begin="draw" />
+      {editable && <StartDialog open={open} onOpenChange={setOpen} begin="draw" />}
     </PageContainer>
   );
 }

@@ -1,19 +1,22 @@
 "use client";
 import * as React from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { Menu } from "lucide-react";
+import Link from "next/link";
+import { ChevronRight, Menu } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { tokenStore } from "@/lib/api";
-import { APP_NAME, COPY_LABEL, cn } from "@/lib/utils";
+import { COPY_LABEL, cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
-import { LogoMark } from "@/components/common/logo";
+import { Logo } from "@/components/common/logo";
 import { NewProject, Sidebar, SidebarNav } from "./sidebar";
 import { ThemeToggle } from "./theme-toggle";
 import { UserMenu } from "./user-menu";
 import { CommandSearch } from "./command-search";
-import { HelpButton, HelpProvider } from "@/components/help/provider";
+import { Notifications } from "./notifications";
+import { NAV, isActive } from "./nav";
+import { HelpProvider } from "@/components/help/provider";
 
 const COLLAPSE_KEY = "ce.sidebar.collapsed";
 
@@ -33,8 +36,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   );
   const [collapsedState, setCollapsed] = React.useState<boolean | null>(null);
   // the studio needs the width: there the menu starts folded
+  const dashboard = pathname === "/dashboard";
+  const area = NAV.find((item) => isActive(pathname, item.href, item.exact));
   const paper = /^\/documents\/[^/]+$/.test(pathname);
-  const studio = paper || /^\/design\/./.test(pathname);
+  const studio = paper || /^\/projects\/[^/]+\/plans\/./.test(pathname) || /^\/design\/./.test(pathname);
   const [studioMenu, setStudioMenu] = React.useState(false);
   const collapsed = studio ? !studioMenu : (collapsedState ?? initialCollapsed);
   const [mobileOpen, setMobileOpen] = React.useState(false);
@@ -54,7 +59,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <HelpProvider>
-    <div className="flex min-h-screen">
+    <div className="workspace flex min-h-screen">
       <a
         href="#main"
         className="sr-only z-50 rounded-md bg-primary px-3 py-2 text-primary-foreground focus:not-sr-only focus:fixed focus:left-3 focus:top-3"
@@ -63,28 +68,33 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </a>
       <Sidebar collapsed={collapsed} onToggle={toggle} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className={cn("sticky top-0 z-30 flex h-14 items-center gap-3 border-b bg-background/80 px-4 backdrop-blur-md sm:px-6", paper && "lg:hidden")}>
-          <Button variant="ghost" size="icon-sm" className="lg:hidden" aria-label="Open menu" onClick={() => setMobileOpen(true)}>
+        <header className={cn("workspace-header sticky top-0 z-30 flex items-center border-b", dashboard && "home-header", paper && "lg:hidden")}>
+          <Button variant="ghost" size="icon-sm" className="size-10 lg:hidden" aria-expanded={mobileOpen} aria-label="Open menu" onClick={() => setMobileOpen(true)}>
             <Menu />
           </Button>
-          <div className="flex flex-1 items-center">
-            <CommandSearch />
-          </div>
+          {dashboard ? <h1 className="min-w-0 flex-1 truncate">Dashboard</h1> : (
+            <nav aria-label="Workspace" className="flex min-w-0 flex-1 items-center gap-2 text-sm">
+              <Link href="/dashboard" aria-label="Back to dashboard" className="hidden shrink-0 text-muted-foreground hover:text-foreground sm:block">Dashboard</Link>
+              <ChevronRight className="hidden size-4 shrink-0 text-muted-foreground sm:block" />
+              {area && <Link className="truncate font-semibold" href={area.href}>{area.label}</Link>}
+            </nav>
+          )}
           {COPY_LABEL && <span className="hidden rounded-full bg-warning-soft px-2.5 py-1 text-[11px] font-semibold text-warning-soft-foreground sm:inline">{COPY_LABEL}</span>}
-          <HelpButton />
-          <ThemeToggle />
+          <CommandSearch />
+          {!dashboard && <div className="hidden sm:block"><ThemeToggle /></div>}
+          <Notifications />
           <UserMenu />
+          {pathname !== "/projects" && !studio && <NewProject />}
         </header>
         <main id="main" className="flex min-w-0 flex-1 flex-col">
           {children}
         </main>
       </div>
       <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-        <SheetContent side="left" className="side-menu w-72 max-w-[80vw] border-0 p-4">
-          <SheetTitle className="mb-6 flex items-center gap-2.5">
-            <LogoMark /> {APP_NAME}
+        <SheetContent side="left" className="side-menu w-72 max-w-[86vw] border-0 p-2 [&>button]:text-white [&>button]:hover:bg-white/10">
+          <SheetTitle className="flex min-h-16 items-center px-3">
+            <Logo className="w-40" />
           </SheetTitle>
-          <NewProject onNavigate={() => setMobileOpen(false)} />
           <SidebarNav onNavigate={() => setMobileOpen(false)} />
         </SheetContent>
       </Sheet>
@@ -96,7 +106,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 export function ShellSkeleton() {
   return (
     <div className="flex min-h-screen" aria-busy>
-      <div className="side-menu hidden w-60 p-4 lg:block">
+      <div className="side-menu hidden w-(--rail-size) p-4 lg:block">
         <Skeleton className="h-8 w-36 bg-white/10" />
         <div className="mt-8 space-y-2">
           {Array.from({ length: 5 }).map((_, i) => (

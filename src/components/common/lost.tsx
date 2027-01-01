@@ -1,8 +1,8 @@
 import * as React from "react";
 import Link from "next/link";
-import { LogoMark } from "@/components/common/logo";
+import { Logo } from "@/components/common/logo";
 import { PHOTOS, sizes } from "@/components/welcome/photos";
-import { APP_NAME } from "@/lib/utils";
+
 
 /** Full-screen page for a wrong address or a page that broke. */
 export function Lost({ title, text, children }: { title: string; text: string; children: React.ReactNode }) {
@@ -12,8 +12,7 @@ export function Lost({ title, text, children }: { title: string; text: string; c
       <img {...sizes(PHOTOS.stair)} sizes="100vw" alt="" className="fixed inset-0 size-full object-cover" />
       <div aria-hidden className="fixed inset-0 bg-gradient-to-t from-[#0f1214] via-[#0f1214]/55 to-[#0f1214]/25" />
       <Link href="/" className="relative flex w-fit items-center gap-3 text-xl font-semibold">
-        <LogoMark />
-        {APP_NAME}
+        <Logo className="w-48" />
       </Link>
       <div className="relative mt-16 max-w-3xl">
         <h1 className="text-balance text-5xl font-semibold leading-none tracking-[-0.035em] [font-stretch:116%] sm:text-7xl">{title}</h1>

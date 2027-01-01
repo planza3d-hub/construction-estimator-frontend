@@ -102,7 +102,7 @@ export function ProjectHeader({ project }: { project: Project }) {
       <div className="relative flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div className="min-w-0 space-y-2">
           <div className="flex flex-wrap items-center gap-2.5 pr-11 lg:pr-0">
-            <h1 className="min-w-0 break-words lg:truncate text-2xl font-semibold tracking-tight">{project.name}</h1>
+            <h1 className="min-w-0 break-words lg:truncate text-[1.75rem] font-extrabold tracking-[-0.035em] sm:text-3xl">{project.name}</h1>
             {editable ? (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>

@@ -11,12 +11,13 @@ import { libraryBusy, libraryMaterial, mirrorRoom, onLibraryLoad } from "@/compo
 import { LightMixer, drawSide, dueShadows, ease, wantShadows } from "@/components/plan3d/light-fade";
 import { LibraryModel } from "@/components/plan3d/library-model";
 import { Merged } from "@/components/plan3d/merged";
+import { WalkFloor } from "@/components/plan3d/walk-light";
 import { TONE, ceilingPlan, ceilingSurfaces, curtainParts, featureOf, globeParts, globeSpot, lampSpot, floorGeometry, haloMaterial, roomFaces, wallSurfaces } from "@/components/plan3d/room-surfaces";
 
 /** Height of the camera that photographs a room for its light. */
 const EYE = 1.45;
 /** How much of the light found in a room it gives back, and a little extra from the lamps' shades. */
-const BOUNCE = 0.36;
+const BOUNCE = 0.30;
 const FILL = 0.06;
 const probeAt = (room: Room) => {
   const c = centroid(room.polygon);
@@ -41,13 +42,16 @@ export function RoomInterior({ plan, room, design, pieces, z, top, heights }: { 
   const [loaded, setLoaded] = React.useState(0);
   React.useEffect(() => onLibraryLoad(() => setLoaded((n) => n + 1)), []);
   const base = floor?.shared;
+  const reflection = React.useContext(WalkFloor);
   const mirror = React.useMemo(() => {
     if (!base || loaded < 0) return null;
     const xs = room.polygon.map((p) => p.x);
     const ys = room.polygon.map((p) => p.y);
     const eye = probeAt(room);
-    return mirrorRoom(base, new THREE.Vector3(Math.min(...xs), z, -Math.max(...ys)), new THREE.Vector3(Math.max(...xs), z + top, -Math.min(...ys)), new THREE.Vector3(eye.x, z + EYE, -eye.y));
-  }, [base, loaded, room, z, top]);
+    const mat = mirrorRoom(base, new THREE.Vector3(Math.min(...xs), z, -Math.max(...ys)), new THREE.Vector3(Math.max(...xs), z + top, -Math.min(...ys)), new THREE.Vector3(eye.x, z + EYE, -eye.y));
+    if (reflection?.elevation === z) reflection.bind(mat);
+    return mat;
+  }, [base, loaded, room, z, top, reflection]);
   const get = useThree((x) => x.get);
   React.useEffect(() => {
     // a new kind of floor: its program is built before it is drawn
@@ -142,7 +146,9 @@ export function RoomProbe({ plan, z, top }: { plan: FloorPlan; z: number; top: n
   const gl = useThree((x) => x.gl);
   const get = useThree((x) => x.get);
   const rig = React.useMemo(() => {
-    const target = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+    // Diffuse room probes can be smaller now that mirrors and polished
+    // floors have dedicated views. This also reduces the six-room cache.
+    const target = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
     return { camera: new THREE.CubeCamera(0.05, 400, target), target, pmrem: new THREE.PMREMGenerator(gl), mixer: new LightMixer(gl) };
   }, [gl]);
   // what a white-painted room gives back; without it shaded walls turn sky blue
@@ -195,13 +201,17 @@ export function RoomProbe({ plan, z, top }: { plan: FloorPlan; z: number; top: n
   useFrame(({ gl, scene, camera }, dt) => {
     const s = state.current;
     const asks = scene.userData as { redraw?: number; relight?: boolean; preparing?: boolean; prepare?: boolean; night?: number; lamps?: Lamps };
-    // the programs for new materials are still being built
-    if (!scene.environment || asks.preparing || asks.prepare !== false) return;
     const drop = () => {
       if (s.job?.ahead) asks.lamps?.aim(null);
       s.job?.first?.dispose();
       s.job = null;
     };
+    // A probe for a nearby room borrows the lamps. Return them for the photo.
+    if (scene.userData.takingPhoto) {
+      if (s.job) drop();
+      return;
+    }
+    if (!scene.environment || asks.preparing || asks.prepare !== false) return;
     // the sky is new, or was put back: keep showing the room meanwhile
     const mine = rig.mixer.texture;
     if (scene.environment !== mine && (mine || scene.environment !== s.sky)) {

@@ -2,11 +2,13 @@
 // What waits for somebody today, over all sites and leads.
 import * as React from "react";
 import Link from "next/link";
-import { ArrowRight, CalendarCheck2, CalendarX2, CheckCheck, Clock, FilePlus2, IndianRupee, MapPin, MessageCircle, ReceiptText, Wrench } from "lucide-react";
+import { CalendarCheck2, CalendarX2, CheckCheck, Clock, FilePlus2, IndianRupee, MessageCircle, ReceiptText, Wrench } from "lucide-react";
 import { may, useAuth } from "@/lib/auth";
 import { formatINR, toNumber } from "@/lib/format";
 import { useOverview } from "@/lib/marketing/hooks";
 import { useSites } from "@/lib/works/hooks";
+import { ChevronRight } from "@/components/brand/icons";
+import s from "@/components/dashboard/dashboard.module.css";
 import { cn } from "@/lib/utils";
 
 const few = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
@@ -20,12 +22,13 @@ interface Item {
 }
 
 /** null while it is still being looked up. */
-export function useWaiting(): Item[] | null {
+export function useWaiting() {
   const { user } = useAuth();
+  const costs = may(user, "see_cost");
   const leads = may(user, "see_marketing");
   const overview = useOverview(30, leads);
   const sites = useSites({ live: true });
-  return React.useMemo(() => {
+  const items = React.useMemo(() => {
     if (sites.isPending || (leads && overview.isPending)) return null;
     const n = overview.data?.now;
     const items: Item[] = [];
@@ -36,52 +39,60 @@ export function useWaiting(): Item[] | null {
       const to = (page: string) => `/projects/${s.project_id}/${page}`;
       const due = toNumber(s.due) ?? 0;
       if (s.late > 0) items.push({ icon: <CalendarX2 />, text: few(s.late, "stage is late", "stages are late"), where: s.name, href: to("progress"), late: true });
-      if (due > 0) items.push({ icon: <IndianRupee />, text: `${formatINR(due)} due from the customer`, where: s.name, href: to("payments") });
+      if (costs && due > 0) items.push({ icon: <IndianRupee />, text: `${formatINR(due)} due from the customer`, where: s.name, href: to("payments") });
       if (s.changes > 0) items.push({ icon: <FilePlus2 />, text: few(s.changes, "change waits for the customer", "changes wait for the customer"), where: s.name, href: to("changes") });
-      if (s.bills) items.push({ icon: <ReceiptText />, text: few(s.bills, "contractor bill to settle", "contractor bills to settle"), where: s.name, href: to("contractors") });
+      if (costs && s.bills) items.push({ icon: <ReceiptText />, text: few(s.bills, "contractor bill to settle", "contractor bills to settle"), where: s.name, href: to("contractors") });
       if (s.defects > 0) items.push({ icon: <Wrench />, text: few(s.defects, "defect not closed", "defects not closed"), where: s.name, href: to("quality") });
     }
     return items.sort((a, b) => Number(!!b.late) - Number(!!a.late));
-  }, [leads, overview.data, overview.isPending, sites.data, sites.isPending]);
+  }, [leads, costs, overview.data, overview.isPending, sites.data, sites.isPending]);
+  const failed = [sites.isError && "site", leads && overview.isError && "lead"].filter(Boolean);
+  return { items, failed, retry() {
+    if (sites.isError) void sites.refetch();
+    if (leads && overview.isError) void overview.refetch();
+  } };
 }
 
-const FIRST = 6;
+const FIRST = 3;
 
-export function Attention({ items }: { items: Item[] | null }) {
+export function Attention() {
+  const { items, failed, retry } = useWaiting();
   const [all, setAll] = React.useState(false);
   const list = items ?? [];
   return (
-    <section id="waiting" aria-labelledby="waiting-title" className="flex scroll-mt-20 flex-col rounded-2xl border bg-card p-5">
-      <h2 id="waiting-title" className="flex items-center gap-2 text-lg font-semibold tracking-tight">
-        Needs you now {list.length > 0 && <span className="tabular flex h-6 min-w-6 items-center justify-center rounded-full bg-brand px-1.5 text-xs font-bold text-brand-foreground">{list.length}</span>}
-      </h2>
+    <section id="waiting" aria-labelledby="waiting-title" className={s.attention}>
+      <h2 id="waiting-title">Needs attention</h2>
+      {!!failed.length && <div role="status" className="mt-2 text-sm">
+        Some {failed.join(" and ")} updates are unavailable.{" "}
+        <button className="font-semibold underline" onClick={retry}>Retry</button>
+      </div>}
       {items === null ? (
-        <p className="mt-4 text-sm text-muted-foreground">Looking…</p>
-      ) : !list.length ? (
-        <div className="flex flex-1 flex-col items-center justify-center py-8 text-center">
-          <span className="flex size-14 items-center justify-center rounded-full bg-success-soft text-success-soft-foreground"><CheckCheck className="size-6" /></span>
-          <p className="mt-3 font-semibold">All clear</p>
-          <p className="text-[13px] text-muted-foreground">No late work, open payments or waiting leads.</p>
-        </div>
-      ) : (
-        <ul className="-mx-2 mt-3 space-y-0.5">
-          {(all ? list : list.slice(0, FIRST)).map((i) => (
-            <li key={i.href + i.text}>
-              <Link href={i.href} className="group flex items-center gap-3 rounded-xl px-2 py-2 transition hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg [&_svg]:size-4", i.late ? "bg-danger-soft text-danger-soft-foreground" : "bg-primary-soft text-primary-soft-foreground")}>{i.icon}</span>
+        <p role="status" className="mt-4 text-sm text-muted-foreground">Checking for updates…</p>
+      ) : list.length ? (
+        <ul>
+          {(all ? list : list.slice(0, FIRST)).map((i, index) => (
+            <li key={i.href + i.text + index}>
+              <Link href={i.href}>
+                <span className={cn(s.taskIcon, i.late && s.late)}>{i.icon}</span>
                 <span className="min-w-0 flex-1">
-                  <span className="block break-words text-[13px] font-medium leading-snug">{i.text}</span>
-                  <span className="flex items-center gap-1 truncate text-xs text-muted-foreground"><MapPin className="size-3 shrink-0" /> {i.where}</span>
+                  <span className="block wrap-anywhere leading-tight">{i.text}</span>
+                  <span className="mt-0.5 block truncate text-xs font-normal text-muted-foreground">{i.where}</span>
                 </span>
-                <ArrowRight className="size-4 shrink-0 text-muted-foreground transition group-hover:translate-x-0.5" />
+                <ChevronRight className="size-5 shrink-0" />
               </Link>
             </li>
           ))}
         </ul>
+      ) : !failed.length && (
+        <div role="status" className="flex flex-1 flex-col items-center justify-center gap-2 py-6 text-center">
+          <CheckCheck className="size-8 text-success" />
+          <p className="font-semibold">All clear</p>
+          <p className="text-sm text-muted-foreground">No pending actions right now.</p>
+        </div>
       )}
       {list.length > FIRST && (
-        <button type="button" onClick={() => setAll(!all)} className="mt-2 self-start rounded text-[13px] font-medium underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          {all ? "Show fewer" : `Show all ${list.length}`}
+        <button type="button" aria-expanded={all} onClick={() => setAll(!all)} className="mt-2 self-start rounded text-sm font-semibold underline-offset-4 hover:underline">
+          {all ? "Show fewer" : `Show all ${list.length} items`}
         </button>
       )}
     </section>

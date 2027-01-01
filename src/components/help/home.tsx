@@ -190,7 +190,7 @@ export function HelpHome() {
         <section className="side-menu relative rounded-3xl px-6 pb-24 pt-10 sm:px-12 sm:pb-28 sm:pt-14">
           <div className="grid items-center gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
             <div className="space-y-6">
-              <h1 className="text-balance text-4xl font-semibold leading-[1.05] tracking-tight sm:text-5xl">How can we help?</h1>
+              <h1 className="text-balance text-4xl font-extrabold leading-[1.05] tracking-[-0.035em] sm:text-5xl">How can we help?</h1>
               <GuideSearch open={guide} ask={(title) => ask({ kind: "question", title })} />
               <Running />
             </div>

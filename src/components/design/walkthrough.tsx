@@ -18,8 +18,9 @@ import { LAMP, ceilingPlan, featureOf } from "@/components/plan3d/room-surfaces"
 import type { Storey } from "@/lib/design/storeys";
 import { DEFAULT_HEIGHTS, DOOR_OPEN } from "@/components/plan3d/model";
 import { forwardOf, yawOf, type WalkHover, type WalkNav } from "./walk-nav";
+import { WalkStride, lookAhead, turnTowards } from "./walk-stride";
 
-const EYE = 1.6;
+import { EYE_HEIGHT as EYE, courtEntry, eyeAt, isDeck, straightFlight, stairStep } from "./walk-eye";
 const RADIUS = 0.22;
 /** Clearance to an open door leaf: you brush past it, as in real life. */
 const LEAF = 0.1;
@@ -28,19 +29,20 @@ const WALK = 1.5; // m/s
 const STEP = 0.5;
 const MAX_PUSH = 2.5;
 /** Lens: natural eye-level view, and the Ctrl+scroll / pinch zoom range (vertical fov, degrees). */
-const WALK_FOV = 56;
+const WALK_FOV = 62;
 const MIN_FOV = 25;
 const MAX_FOV = 90;
 const PASSABLE = new Set(["door", "sliding_door", "opening"]);
 const FLAT = /^(rug|lawn|driveway|footpath|parking-bay|flower-bed|manhole|rainwater-pit|stair-|septic|sump)/;
 
 interface Obstacles {
+  floor?: (p: Point) => boolean;
   walls: { a: Point; b: Point; r: number; gaps: [number, number][] }[];
   leaves: { a: Point; b: Point }[];
   boxes: { o: NonNullable<FloorPlan["objects"]>[number] }[];
 }
 
-function obstaclesOf(plan: FloorPlan): Obstacles {
+function obstaclesOf(plan: FloorPlan, plinth: number) {
   const walls = plan.walls.map((w) => {
     const gaps = plan.openings
       .filter((o) => o.wall_id === w.id && PASSABLE.has(o.kind))
@@ -48,14 +50,19 @@ function obstaclesOf(plan: FloorPlan): Obstacles {
       .filter(([a, b]) => b > a);
     return { a: w.start, b: w.end, r: w.thickness / 2 + RADIUS, gaps };
   });
+  const decks = (plan.objects ?? []).filter(o => isDeck(o, plinth) && !plan.rooms.some(r => pointInPolygon(o, r.polygon)));
   const boxes = (plan.objects ?? [])
     .filter((o) => {
       const it = catalogItem(o.item);
       const h = o.height ?? it?.h ?? 0;
       const base = o.elevation ?? it?.elev ?? 0;
+      if (decks.includes(o)) return false;
+      // A roof drawn above open ground has posts of its own.
+      if (o.item === "custom-piece" && o.parts?.length && o.parts.every(p => p.y + base >= EYE + plinth + 0.1)) return false;
       return h >= 0.35 && base < 1.2 && !FLAT.test(o.item);
     })
-    .map((o) => ({ o }));
+    .map(o => ({ o: /^(tree|tree-small|palm)$/.test(o.item)
+      ? { ...o, width: Math.min(.38, o.width), depth: Math.min(.38, o.depth) } : o }));
   // open door leaves (hinged at the start jamb, as drawn in 3D)
   const byId = new Map(plan.walls.map((w) => [w.id, w]));
   const leaves = plan.openings
@@ -73,10 +80,18 @@ function obstaclesOf(plan: FloorPlan): Obstacles {
       const len = o.width - 0.08;
       return [{ a: hinge, b: { x: hinge.x + dir.x * len, y: hinge.y + dir.y * len } }];
     });
-  return { walls, boxes, leaves };
+  return { walls, boxes, leaves, decks };
+}
+
+function onUpperFloor(plan: FloorPlan, p: Point) {
+  // Rooms stop at the wall finish. Keep the short gap between two rooms
+  // walkable at the threshold, but never step out over the open courtyard.
+  return plan.rooms.some(r => pointInPolygon(p, r.polygon) ||
+    r.polygon.some((a, i) => projectOnSegment(p, a, r.polygon[(i+1)%r.polygon.length]).distance < .125));
 }
 
 function blocked(p: Point, ob: Obstacles): boolean {
+  if (ob.floor && !ob.floor(p)) return true;
   for (const w of ob.walls) {
     const pr = projectOnSegment(p, w.a, w.b);
     if (pr.distance >= w.r) continue;
@@ -536,7 +551,7 @@ function pick(ray: THREE.Ray, storey: Storey, ob: Obstacles): Pick | null {
     const c = catalogItem(it.item);
     const hgt = it.height ?? c?.h ?? 0;
     const base = it.elevation ?? c?.elev ?? 0;
-    if (hgt < 0.05 || FLAT.test(it.item)) continue;
+    if (hgt < 0.05 || FLAT.test(it.item) || isDeck(it, storey.index === 0 ? storey.z : 0)) continue;
     const lo = toLocal(it, o);
     const tip = toLocal(it, { x: it.x + d.x, y: it.y + d.y });
     const ld = { x: tip.x, y: tip.y };
@@ -612,25 +627,43 @@ function pick(ray: THREE.Ray, storey: Storey, ob: Obstacles): Pick | null {
 
 // ---------------------------------------------------------------- the walker
 
-export function Walker({ storey, token, nav }: { storey: Storey; token: number; nav?: WalkNav }) {
+export function Walker({ storey, levels, onFloor, token, nav }: {
+  storey: Storey; levels: Storey[]; onFloor?: (index: number) => void; token: number; nav?: WalkNav;
+}) {
   const gl = useThree((x) => x.gl);
   const get = useThree((x) => x.get);
-  const ob = React.useMemo(() => obstaclesOf(storey.plan), [storey.plan]);
+  const plinth = storey.index === 0 ? storey.z : 0;
+  // Only join matching floors when there is a real landing to step onto.
+  const flights = React.useMemo(() => !onFloor ? [] : levels.flatMap((level, i) => {
+    const upper = levels[i+1];
+    if (!upper || (i !== storey.index && i+1 !== storey.index)) return [];
+    return (level.plan.objects ?? []).flatMap(o => {
+      const flight = straightFlight(o, i, level.z, upper.z-level.z);
+      if (!flight || !upper.plan.rooms.some(r => pointInPolygon(flight.landing, r.polygon))) return [];
+      return [flight];
+    });
+  }), [levels, storey.index, onFloor]);
+  const ob = React.useMemo(() => ({
+    ...obstaclesOf(storey.plan, plinth),
+    floor: flights.some(f => f.floor < storey.index) ? (p: Point) => onUpperFloor(storey.plan, p) : undefined,
+  }), [storey.plan, storey.index, plinth, flights]);
   const grid = React.useMemo(() => buildGrid(storey.plan, ob), [storey.plan, ob]);
   // walls only: used when furniture leaves no way through
-  const bare = React.useMemo(() => ({ walls: ob.walls, boxes: [], leaves: [] }), [ob]);
+  const bare = React.useMemo(() => ({ walls: ob.walls, boxes: [], leaves: [], floor: ob.floor }), [ob]);
   const bareGrid = React.useMemo(() => buildGrid(storey.plan, bare), [storey.plan, bare]);
   const st = React.useRef({
     p: { x: 0, y: 0 },
     yaw: 0,
     pitch: -0.05,
     keys: new Set<string>(),
+    stride: new WalkStride(),
     drag: null as null | { x: number; y: number },
     down: null as null | { x: number; y: number; t: number },
     push: 0,
     pushDir: { x: 0, y: 1 },
     fov: WALK_FOV,
     route: null as Point[] | null,
+    showDestination: false,
     endYaw: null as number | null,
     endPitch: -0.05,
     /** How far the walk has got up to speed, 0 to 1. */
@@ -638,6 +671,8 @@ export function Walker({ storey, token, nav }: { storey: Storey; token: number; 
     /** Usual time between two pictures (seconds). */
     usual: 0.03,
     lastPose: 0,
+    stairZ: null as number | null,
+    crossing: null as number | null,
     /** Guided tour: rooms still to visit, and the look-around in the current one. */
     tour: null as null | { left: string[]; n: number; look: number; pan: number; base: number },
   });
@@ -653,6 +688,13 @@ export function Walker({ storey, token, nav }: { storey: Storey; token: number; 
     const same = arrived.current === key;
     arrived.current = key;
     const now = st.current;
+    if (now.crossing === storey.index) {
+      // Retain gaze, speed and position across a stair landing.
+      now.crossing = now.stairZ = null;
+      return;
+    }
+    now.crossing = now.stairZ = null;
+    now.stride.reset();
     if (same) {
       now.route = null;
       now.endYaw = null;
@@ -678,7 +720,7 @@ export function Walker({ storey, token, nav }: { storey: Storey; token: number; 
     }
     const asked = nav?.arrive?.plan === storey.plan.id ? storey.plan.rooms.find((r) => r.id === nav?.arrive?.room && r.polygon.length >= 3) : undefined;
     const into = asked && (viewOf(storey.plan, ob, asked, nav?.arrive?.main ?? []) ?? roomView(storey.plan, ob, asked) ?? { p: polygonCentroid(asked.polygon), yaw: NaN });
-    const s = nav?.start ?? into ?? spawn(storey.plan, storey.index === 0, ob);
+    const s = nav?.start ?? into ?? courtEntry(storey.plan, ob.decks, plinth, p => blocked(p, ob)) ?? spawn(storey.plan, storey.index === 0, ob);
     now.p = s.p;
     now.yaw = Number.isNaN(s.yaw) ? bestView(s.p, ob) : s.yaw;
     now.pitch = nav?.start?.pitch ?? (into && "pitch" in into ? (into.pitch as number) : into && !Number.isNaN(into.yaw) ? viewPitch(into.p, into.yaw, storey.plan, ob) : -0.05);
@@ -689,7 +731,7 @@ export function Walker({ storey, token, nav }: { storey: Storey; token: number; 
     now.endYaw = null;
     now.tour = null;
     nav?.set({ tour: null, moving: false });
-  }, [storey.plan, storey.index, token, ob, nav]);
+  }, [storey.plan, storey.index, token, ob, nav, plinth]);
 
   // commands from the HUD
   // eslint-disable-next-line react-hooks/immutability -- the effect fills and clears the shared handle
@@ -698,9 +740,18 @@ export function Walker({ storey, token, nav }: { storey: Storey; token: number; 
     const stopTour = () => {
       if (!st.current.tour) return;
       st.current.tour = null;
-      nav.set({ tour: null });
+      st.current.route = null;
+      st.current.endYaw = null;
+      nav.set({ tour: null, moving: false });
+    };
+    const onFlight = () => {
+      const feet = st.current.stairZ;
+      if (feet === null || Math.abs(feet - storey.z) < .001) return false;
+      nav.say("Finish the stairs with the movement arrows before choosing a room");
+      return true;
     };
     const go = (p: Point, yaw?: number) => {
+      if (onFlight()) return false;
       stopTour();
       const r = route(grid, ob, st.current.p, p);
       if (!r) {
@@ -708,6 +759,7 @@ export function Walker({ storey, token, nav }: { storey: Storey; token: number; 
         return false;
       }
       st.current.route = r;
+      st.current.showDestination = true;
       st.current.endYaw = yaw ?? null;
       st.current.endPitch = -0.05;
       st.current.push = 0;
@@ -725,6 +777,7 @@ export function Walker({ storey, token, nav }: { storey: Storey; token: number; 
       const r = route(grid, ob, st.current.p, to, inside) ?? route(bareGrid, bare, st.current.p, to, inside);
       if (r) {
         st.current.route = r;
+        st.current.showDestination = false;
         st.current.endYaw = view?.yaw ?? bestView(r[r.length - 1], ob);
         st.current.endPitch = view ? viewPitch(view.p, view.yaw, storey.plan, ob) : -0.05;
       } else {
@@ -744,11 +797,13 @@ export function Walker({ storey, token, nav }: { storey: Storey; token: number; 
       return true;
     };
     nav.goRoom = (id: string) => {
+      if (onFlight()) return false;
       stopTour();
       return toRoom(id);
     };
     nav.tourRoom = toRoom;
     nav.startTour = () => {
+      if (onFlight()) return;
       // from where you stand, always on to the nearest room not seen yet
       const rest = storey.plan.rooms.filter((r) => r.polygon.length >= 3 && r.kind !== "duct" && r.kind !== "lift" && polygonArea(r.polygon) > 0.8);
       const order: string[] = [];
@@ -773,7 +828,8 @@ export function Walker({ storey, token, nav }: { storey: Storey; token: number; 
       toRoom(first);
     };
     nav.stopTour = stopTour;
-    const { keys } = st.current;
+    const state = st.current;
+    const { keys } = state;
     nav.hold = (key, on) => {
       if (on) {
         stopTour();
@@ -787,9 +843,9 @@ export function Walker({ storey, token, nav }: { storey: Storey; token: number; 
       nav.startTour = null;
       nav.stopTour = null;
       nav.hold = null;
-      keys.clear();
+      if (state.crossing === null) keys.clear();
     };
-  }, [nav, grid, ob, bareGrid, bare, storey.plan]);
+  }, [nav, grid, ob, bareGrid, bare, storey.plan, storey.z]);
 
   // wide lens while walking
   React.useEffect(() => {
@@ -855,6 +911,7 @@ export function Walker({ storey, token, nav }: { storey: Storey; token: number; 
       const r = route(grid, ob, s.p, target);
       if (!r) return;
       s.route = r;
+      s.showDestination = true;
       s.endYaw = yaw ?? null;
       s.endPitch = -0.05;
       s.push = 0;
@@ -931,7 +988,10 @@ export function Walker({ storey, token, nav }: { storey: Storey; token: number; 
       }
     };
     const ku = (e: KeyboardEvent) => s.keys.delete(keyOf(e));
-    const blur = () => s.keys.clear();
+    const blur = () => {
+      s.keys.clear();
+      s.stride.reset();
+    };
     // eslint-disable-next-line react-hooks/immutability -- DOM element, not React state
     el.style.cursor = "grab";
     el.addEventListener("pointerdown", down);
@@ -957,6 +1017,11 @@ export function Walker({ storey, token, nav }: { storey: Storey; token: number; 
   }, [gl, get, storey, ob, grid, nav]);
 
   useFrame(({ camera, clock, scene }, dtRaw) => {
+    if (scene.userData.takingPhoto) {
+      st.current.keys.clear();
+      st.current.stride.reset();
+      return;
+    }
     // generous cap so slow machines still move at true speed; steps are split below
     const s = st.current;
     // one slow picture must not become a leap: follow the usual pace of the last pictures
@@ -975,7 +1040,7 @@ export function Walker({ storey, token, nav }: { storey: Storey; token: number; 
     if (k.has("a")) side -= 1;
     if (!s.route) s.pace = 0;
     const manual = fwd !== 0 || side !== 0 || k.has("q") || k.has("e");
-    if (manual && s.route) {
+    if (manual && (s.route || s.endYaw !== null)) {
       s.route = null;
       s.endYaw = null;
       nav?.set({ moving: false });
@@ -984,12 +1049,13 @@ export function Walker({ storey, token, nav }: { storey: Storey; token: number; 
     const f = forwardOf(s.yaw);
     const r = { x: Math.cos(s.yaw), y: Math.sin(s.yaw) };
 
+    if (s.route || s.tour || s.push) s.stride.reset();
     // following a route: glide leg by leg, looking where you are going
     if (s.route && s.route.length) {
       const total = s.route.reduce((acc, q, i) => acc + Math.hypot(q.x - (i ? s.route![i - 1].x : s.p.x), q.y - (i ? s.route![i - 1].y : s.p.y)), 0);
       // sets off and arrives softly
       s.pace = Math.min(1, s.pace + dt / 0.7);
-      const v = (s.tour ? Math.min(1.7, Math.max(0.35, total * 1.2)) : Math.min(3.2, Math.max(0.45, total * 1.5))) * (0.12 + 0.88 * ease(s.pace));
+      const v = (s.tour ? Math.min(1.32, Math.max(0.32, total * 1.12)) : Math.min(1.85, Math.max(0.38, total * 1.5))) * (0.12 + 0.88 * ease(s.pace));
       let stepLeft = v * dt;
       while (stepLeft > 1e-6 && s.route.length) {
         const q = s.route[0];
@@ -1006,12 +1072,14 @@ export function Walker({ storey, token, nav }: { storey: Storey; token: number; 
         }
       }
       if (!s.drag && s.route.length) {
-        const q = s.route[0];
-        // the last steps are taken while already turning to the view
-        const near = s.endYaw !== null && total < 1.4;
-        const want = near ? s.endYaw! : yawOf({ x: q.x - s.p.x, y: q.y - s.p.y });
-        if (near || Math.hypot(q.x - s.p.x, q.y - s.p.y) > 0.15) s.yaw += angleDiff(want, s.yaw) * Math.min(1, dt * 4 * (0.25 + 0.75 * ease(s.pace)));
-        s.pitch += ((near ? s.endPitch : -0.05) - s.pitch) * Math.min(1, dt * 3);
+        const q = lookAhead(s.p, s.route);
+        const dir = { x: q.x - s.p.x, y: q.y - s.p.y };
+        const heading = Math.hypot(dir.x, dir.y) > 0.1 ? yawOf(dir) : s.yaw;
+        // Ease towards the final view over the last step through the door.
+        const blend = s.endYaw === null ? 0 : 1 - THREE.MathUtils.smoothstep(total, 0.22, 1.4);
+        const want = heading + blend * angleDiff(s.endYaw ?? heading, heading);
+        s.yaw = turnTowards(s.yaw, want, dt, (s.tour ? 1.18 : 1.85) * (0.35 + 0.65 * ease(s.pace)));
+        s.pitch += (THREE.MathUtils.lerp(-0.085, s.endPitch, blend) - s.pitch) * -Math.expm1(-dt * 3);
       }
       if (!s.route.length) {
         s.route = null;
@@ -1022,7 +1090,7 @@ export function Walker({ storey, token, nav }: { storey: Storey; token: number; 
       // arrived: turn to face what you clicked
       const dYaw = angleDiff(s.endYaw, s.yaw);
       const dPitch = s.endPitch - s.pitch;
-      s.yaw += dYaw * Math.min(1, dt * 5);
+      s.yaw = turnTowards(s.yaw, s.endYaw, dt, s.tour ? 1.18 : 1.85);
       s.pitch += dPitch * Math.min(1, dt * 5);
       if (Math.abs(dYaw) < 0.01 && Math.abs(dPitch) < 0.01) {
         s.endYaw = null;
@@ -1037,8 +1105,8 @@ export function Walker({ storey, token, nav }: { storey: Storey; token: number; 
         t.pan = here && polygonArea(here.polygon) > 6 ? 6.5 : 3;
       }
       t.look += dt;
-      const swing = t.pan > 4 ? 0.75 : 0.35;
-      s.yaw = t.base + Math.sin(Math.min(1, t.look / t.pan) * Math.PI * 2) * swing;
+      const swing = t.pan > 4 ? 0.45 : 0.2;
+      s.yaw = t.base + Math.sin(ease(Math.min(1, t.look / t.pan)) * Math.PI * 2) * swing;
       if (t.look >= t.pan) {
         t.look = 0;
         const next = t.left.shift();
@@ -1053,6 +1121,29 @@ export function Walker({ storey, token, nav }: { storey: Storey; token: number; 
       }
     }
 
+    // The floor route planner is 2D. Keyboard, pad and wheel can traverse
+    // an open straight flight in either direction, without any head bob.
+    if (s.route || s.tour) s.stairZ = null;
+    const advance = (to: Point) => {
+      if (s.crossing !== null) return false;
+      for (const flight of flights) {
+        const step = stairStep(flight, storey.index, s.p, to);
+        if (step === null) continue;
+        if (!step) return false;
+        s.p = to;
+        s.stairZ = step.feet;
+        if (step.floor !== storey.index) {
+          s.crossing = step.floor;
+          onFloor?.(step.floor);
+        }
+        return true;
+      }
+      if (blocked(to, ob)) return false;
+      s.p = to;
+      s.stairZ = null;
+      return true;
+    };
+
     // scroll: cover exactly the scrolled distance, easing out, and stop dead at walls and furniture
     if (s.push !== 0) {
       let glide = s.push * Math.min(1, dt * 9);
@@ -1061,40 +1152,33 @@ export function Walker({ storey, token, nav }: { storey: Storey; token: number; 
       let hit = false;
       for (let i = 0; i < n && !hit; i++) {
         const next = { x: s.p.x + (s.pushDir.x * glide) / n, y: s.p.y + (s.pushDir.y * glide) / n };
-        if (blocked(next, ob)) hit = true;
-        else s.p = next;
+        hit = !advance(next);
       }
       s.push = hit ? 0 : s.push - glide;
     }
-    const dx = (f.x * fwd + r.x * side) * speed * dt;
-    const dy = (f.y * fwd + r.y * side) * speed * dt;
+    const { dx, dy } = s.stride.advance(f.x * fwd + r.x * side, f.y * fwd + r.y * side, speed, dt);
     if (dx || dy) {
       // small sub-steps so a fast step can never tunnel through a thin wall
       const n = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 0.08));
       for (let i = 0; i < n; i++) {
         const next = { x: s.p.x + dx / n, y: s.p.y + dy / n };
         // slide along walls: try full step, then each axis
-        if (!blocked(next, ob)) s.p = next;
-        else if (!blocked({ x: next.x, y: s.p.y }, ob)) s.p = { x: next.x, y: s.p.y };
-        else if (!blocked({ x: s.p.x, y: next.y }, ob)) s.p = { x: s.p.x, y: next.y };
+        if (!advance(next) && !advance({ x: next.x, y: s.p.y })) advance({ x: s.p.x, y: next.y });
       }
     }
-    // a gentle head bob while moving with keys (scroll and click-walks stay steady)
-    const moving = Math.abs(fwd) + Math.abs(side) > 0;
-    const bob = moving ? Math.sin(performance.now() / 160) * 0.012 : 0;
     const pc = camera as THREE.PerspectiveCamera;
     if (Math.abs(pc.fov - s.fov) > 0.01) {
       pc.fov += (s.fov - pc.fov) * Math.min(1, dt * 12);
       pc.updateProjectionMatrix();
     }
-    camera.position.set(s.p.x, storey.z + EYE + bob, -s.p.y);
+    camera.position.set(s.p.x, eyeAt(s.stairZ ?? storey.z), -s.p.y);
     camera.rotation.set(s.pitch, s.yaw, 0, "YXZ");
 
     if (s.route) scene.userData.redraw = 2;
     // destination marker
     const end = s.route?.[s.route.length - 1];
     if (dest.current) {
-      dest.current.visible = !!end;
+      dest.current.visible = !!end && s.showDestination;
       if (end) {
         dest.current.position.set(end.x, storey.z + 0.025, -end.y);
         const pulse = 1 + 0.12 * Math.sin(clock.elapsedTime * 6);
@@ -1171,7 +1255,7 @@ export function RoomLights({ storey, slab }: { storey: Storey; slab: number }) {
           const off = fan ? Math.max(0.95, Math.max(w, h) * 0.24) : 0;
           const at = w >= h ? { x: c.x + off, y: c.y } : { x: c.x, y: c.y + off };
           const design = designOf(storey.plan, r.id);
-          return { id: r.id, c, area, at: pointInPolygon(at, r.polygon) ? at : c, power: Math.min(15, 4 + area * 0.55) * ({ dim: 0.5, normal: 1, bright: 1.7 }[design?.light.level ?? "normal"] ?? 1), polygon: r.polygon, spots: design ? washSpots(storey.plan, r, design, storey.z, storey.ftf - slab) : [], tone: design ? LAMP[design.light.tone] : "#fff1e2", design, disc: !design || (!design.ceiling.spots && design.light.fixture === "none") };
+          return { id: r.id, c, area, at: pointInPolygon(at, r.polygon) ? at : c, power: Math.min(13.8, 3.75 + area * 0.49) * ({ dim: 0.5, normal: 1, bright: 1.7 }[design?.light.level ?? "normal"] ?? 1), polygon: r.polygon, spots: design ? washSpots(storey.plan, r, design, storey.z, storey.ftf - slab) : [], tone: design ? LAMP[design.light.tone] : "#fff1e2", design, disc: !design || (!design.ceiling.spots && design.light.fixture === "none") };
         }),
     [storey, slab],
   );
@@ -1317,9 +1401,9 @@ export function RoomLights({ storey, slab }: { storey: Storey; slab: number }) {
           color="#ffe9cc"
           castShadow
           shadow-mapSize={[512, 512]}
-          shadow-bias={-0.004}
-          shadow-normalBias={0.04}
-          shadow-radius={5}
+          shadow-bias={-0.0015}
+          shadow-normalBias={0.018}
+          shadow-radius={4.5}
           shadow-camera-near={0.08}
           shadow-camera-far={14}
         />

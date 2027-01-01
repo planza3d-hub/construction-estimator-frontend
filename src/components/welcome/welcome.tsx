@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { OutlineLogo as Logo } from "@/components/common/logo";
 import { ArrowRight } from "lucide-react";
 import { BRAND, inApp } from "./brand";
 import { Boq } from "./boq";
@@ -35,21 +36,13 @@ const OUT = [
 
 const CREDITS = [...new Map(Object.values(PHOTOS).map((p) => [p.by, p.page]))];
 
-export function Mark() {
-  return (
-    <svg viewBox="0 0 32 32" aria-hidden>
-      <path d="M4 28V4h24v24H18V16h-6v12z" />
-    </svg>
-  );
-}
-
 export function Welcome() {
   return (
     <div className={s.page}>
       <div className={s.progress} aria-hidden />
       <header className={s.top}>
         <a href="#top" className={s.logo}>
-          <Mark /> {BRAND}
+          <Logo />
         </a>
         <nav aria-label="On this page">
           {NAV.map(([href, label]) => (
@@ -95,7 +88,7 @@ export function Welcome() {
       </main>
       <footer className={s.foot}>
         <span className={s.logo}>
-          <Mark /> {BRAND}
+          <Logo />
         </span>
         <nav aria-label="Footer">
           {NAV.map(([href, label]) => (

@@ -3,6 +3,7 @@
 // The picture is there after a moment and gets finer until it is done.
 import * as THREE from "three";
 import { FullScreenQuad } from "three/examples/jsm/postprocessing/Pass.js";
+import { lightingPlan, meterExposure, meterWhite, photoBudget } from "../photography";
 import { isSky, readScene, type PhotoData } from "./scene-data";
 import { clean, develop, divide, fullScreen, gather, spread, trace } from "./shaders";
 
@@ -11,13 +12,11 @@ const SKY = { day: 1.15, night: 0.05 };
 /** Hidden light strips are thin; this makes them as strong as real ones. */
 const STRIP = 7;
 /** The lamp in the middle of a room stands for all its small ones; here those shine themselves. */
-const LAMP = 0.55;
+const LAMP = 0.46;
 /** Milliseconds of work given to the graphics card at a time. */
 const SLICE = 32;
 /** Rounds that only look: sharp edges and patterns at full size cost little. */
 const LOOKS = 16;
-/** Seconds a photo may take; a slow card works out the light on fewer points. */
-const PATIENCE = 75;
 
 export interface PhotoOptions {
   width: number;
@@ -26,6 +25,7 @@ export interface PhotoOptions {
   inside: boolean;
   /** Rays per point at most. */
   rays: number;
+  best: boolean;
 }
 
 export interface PhotoState {
@@ -86,7 +86,7 @@ export class Photo {
   ) {
     const { width, height } = options;
     this.weak = weakCard(gl);
-    this.fine = this.layer(width, height, true, LOOKS);
+    this.fine = this.layer(width, height, true, options.best ? LOOKS * 2 : LOOKS);
     this.shape = this.sheet(width, height);
     this.lit = this.sheet(width, height);
     this.print = this.sheet(width, height, THREE.UnsignedByteType);
@@ -99,10 +99,10 @@ export class Photo {
       );
     const of = (...names: string[]) => Object.fromEntries(names.map((n) => [n, { value: null as unknown }]));
     this.quads = {
-      trace: quad(trace, { ...of("nodes", "nodeCount", "triangles", "corners", "materials", "pictures", "lamps", "sources", "sky", "lampCount", "glowCount", "paneCount", "pass"), look: { value: false }, bounces: { value: 6 }, lampUp: { value: 1 }, lampGain: { value: 1 }, clouds: { value: 0 }, skyLight: { value: 1 }, glowGain: { value: STRIP }, fogColor: { value: new THREE.Color() }, size: { value: new THREE.Vector2() }, cameraWorld: { value: new THREE.Matrix4() }, cameraBack: { value: new THREE.Matrix4() } }, true),
+      trace: quad(trace, { ...of("nodes", "nodeCount", "triangles", "corners", "materials", "pictures", "largeMaps", "lamps", "sources", "sky", "lampCount", "glowCount", "paneCount", "pass"), look: { value: false }, bounces: { value: 6 }, lampUp: { value: 1 }, lampGain: { value: 1 }, clouds: { value: 0 }, skyLight: { value: 1 }, glowGain: { value: STRIP }, fogColor: { value: new THREE.Color() }, size: { value: new THREE.Vector2() }, cameraWorld: { value: new THREE.Matrix4() }, cameraBack: { value: new THREE.Matrix4() } }, true),
       gather: quad(gather, of("light", "color")),
       divide: quad(divide, of("a", "light")),
-      clean: quad(clean, { ...of("light", "shape", "gap"), strength: { value: 3 } }),
+      clean: quad(clean, { ...of("light", "shape", "gap"), strength: { value: options.inside ? 3.4 : 2.5 } }),
       spread: quad(spread, of("light", "coarse", "shape")),
       develop: quad(develop, { ...of("light", "color", "count"), exposure: { value: 1 }, white: { value: new THREE.Color(1, 1, 1) }, raw: { value: false } }),
     };
@@ -113,7 +113,9 @@ export class Photo {
   }
 
   private layer(width: number, height: number, look: boolean, until: number): Layer {
-    const type = this.gl.extensions.has("EXT_float_blend") ? THREE.FloatType : THREE.HalfFloatType;
+    // Colour and shape only accumulate 16–32 passes. Keep full floats for
+    // lighting variance, which can span hundreds of passes at high brightness.
+    const type = !look && this.gl.extensions.has("EXT_float_blend") ? THREE.FloatType : THREE.HalfFloatType;
     const sums = new THREE.WebGLRenderTarget(width, height, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false, type, count: 3 });
     this.aside(() => {
       const { gl } = this;
@@ -136,9 +138,12 @@ export class Photo {
     const { gl } = this;
     const before = { target: gl.getRenderTarget(), clear: gl.autoClear };
     gl.autoClear = false;
-    f();
-    gl.setRenderTarget(before.target);
-    gl.autoClear = before.clear;
+    try {
+      f();
+    } finally {
+      gl.setRenderTarget(before.target);
+      gl.autoClear = before.clear;
+    }
   }
 
   /** The sky all around, and how strongly it lights things. */
@@ -159,10 +164,18 @@ export class Photo {
       return target;
     };
     const shadows = gl.shadowMap.needsUpdate;
-    this.sky = take(1024, THREE.HalfFloatType);
-    const small = take(16, THREE.FloatType);
-    gl.shadowMap.needsUpdate = shadows;
-    for (const o of hidden) o.visible = true;
+    const clear = gl.autoClear;
+    let small: THREE.WebGLCubeRenderTarget;
+    try {
+      // The sky is drawn at the far plane. Clear depth on all six new faces.
+      gl.autoClear = true;
+      this.sky = take(this.weak ? 512 : 1024, THREE.HalfFloatType);
+      small = take(16, THREE.FloatType);
+    } finally {
+      gl.autoClear = clear;
+      gl.shadowMap.needsUpdate = shadows;
+      for (const o of hidden) o.visible = true;
+    }
     // mean brightness of the upper half
     let [sum, n] = [0, 0];
     const buf = new Float32Array(16 * 16 * 4);
@@ -214,13 +227,14 @@ export class Photo {
     u.corners.value = d.corners;
     u.materials.value = d.materials;
     u.pictures.value = d.pictures.texture;
+    u.largeMaps.value = d.largeMaps;
     u.lamps.value = d.lamps;
     u.sources.value = d.sources;
     u.sky.value = this.sky!.texture;
     for (const k of ["nodeCount", "lampCount", "glowCount", "paneCount"] as const) u[k].value = d[k];
     u.pass.value = 0;
     u.lampUp.value = options.inside ? 0.04 : 1;
-    u.clouds.value = Math.max(0, 0.85 - 2 * ((scene.userData.night as number | undefined) ?? 0));
+    u.clouds.value = scene.userData.hdrSky ? 0 : Math.max(0, 0.85 - 2 * (scene.userData.night ?? 0));
     u.lampGain.value = options.inside ? LAMP : 1;
     const holder = new THREE.Scene();
     for (const q of Object.values(this.quads)) holder.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), q.material as THREE.Material));
@@ -254,11 +268,19 @@ export class Photo {
 
   /** Finds out how quick the card is and plans the photo so that nobody has to wait too long. */
   private async measure() {
-    const { width, height } = this.options;
+    // The speed probe only needs a sample of the frame. A full set of 4K
+    // accumulation targets here would briefly cost another 380 MB or more.
+    const scale = Math.min(1, 1024 / Math.max(this.options.width, this.options.height));
+    const width = Math.max(2, Math.round(this.options.width * scale));
+    const height = Math.max(2, Math.round(this.options.height * scale));
     const probe = this.layer(width, height, false, 1);
     // the first tile only gets the program going
     probe.side = 8;
     await this.tile(probe);
+    if (this.stop) {
+      probe.sums.dispose();
+      return;
+    }
     // a sleepy card wakes up while it works: larger tiles until one takes a moment
     let speed = 0;
     probe.side = 64;
@@ -278,17 +300,14 @@ export class Photo {
 
   /** On how many points the light is worked out, and how often. `speed`: points per millisecond. */
   private plan(speed: number) {
-    const { width, height, rays } = this.options;
-    const slow = speed < 1500;
-    // on a slow card the third bounce is the last; the rest hardly shows
+    const { width, height, rays, best } = this.options;
+    const slow = !best && speed < 1500;
+    // Standard can trade indirect light for speed. Best retains the full path.
     this.uniforms("trace").bounces.value = slow ? 3 : 6;
-    const budget = speed * PATIENCE * 1000;
-    const all = width * height;
-    const k = Math.sqrt(Math.min(1, Math.max(0.045, budget / 72 / all)));
-    const [w, h] = [Math.round(width * k), Math.round(height * k)];
+    const { w, h, samples } = lightingPlan(width, height, speed, rays, best);
     this.light?.sums.dispose();
     for (const t of Object.values(this.rooms ?? {})) t.dispose();
-    this.light = this.layer(w, h, false, Math.round(Math.min(rays, Math.max(48, budget / (w * h)))));
+    this.light = this.layer(w, h, false, samples);
     this.speed = speed;
     // tiles that keep the card busy for a moment from the start
     const side = Math.sqrt(speed * SLICE);
@@ -330,12 +349,17 @@ export class Photo {
         }
       }
       // slower than it seemed (another program is busy): good enough is good enough
-      if (light.pass >= 40 && performance.now() - this.began > PATIENCE * 2500) light.until = light.pass;
+      if (light.pass >= (this.options.best ? 72 : 40) && performance.now() - this.began > photoBudget(this.options.best) * 2500) light.until = light.pass;
       l.y = 0;
       l.side = Math.max(32, Math.min(Math.max(l.width, l.height), Math.round(l.side * Math.sqrt(Math.min(4, Math.max(0.3, SLICE / Math.max(4, took)))))));
       const now = performance.now();
       if (!light.pass || (light.pass < light.until && now - shown < (light.pass < 12 ? 900 : 2500))) continue;
-      const picture = await this.picture();
+      let picture = await this.picture();
+      // A brightness adjustment may be reading the previous pass.
+      while (!picture && !this.stop && light.pass >= light.until) {
+        await new Promise((r) => setTimeout(r, 30));
+        picture = await this.picture();
+      }
       if (this.stop) return;
       if (picture) show(picture, { done: light.pass / light.until, rays: light.pass });
       shown = performance.now();
@@ -370,8 +394,8 @@ export class Photo {
         step("develop", this.meter, { light: this.lit.texture, color: paint, count, raw: true });
         const buf = new Float32Array(64 * 36 * 4);
         gl.readRenderTargetPixels(this.meter, 0, 0, 64, 36, buf);
-        this.balance(buf);
-        step("develop", this.print, { exposure: this.exposure(buf) * this.brightness, raw: false });
+        (this.uniforms("develop").white.value as THREE.Color).copy(meterWhite(buf, this.options.inside));
+        step("develop", this.print, { exposure: meterExposure(buf, this.options.inside) * this.brightness, raw: false });
       });
       const out = new Uint8Array(width * height * 4);
       await gl.readRenderTargetPixelsAsync(this.print, 0, 0, width, height, out);
@@ -381,32 +405,6 @@ export class Photo {
     }
   }
 
-  /** White balance: takes back a good part of the lamps' yellow, as a camera does. */
-  private balance(points: Float32Array) {
-    const sum = [0, 0, 0];
-    for (let i = 0; i < points.length; i += 4) {
-      const l = 0.2126 * points[i] + 0.7152 * points[i + 1] + 0.0722 * points[i + 2];
-      // strong colours belong to things, not to the light
-      const [top, low] = [Math.max(points[i], points[i + 1], points[i + 2]), Math.min(points[i], points[i + 1], points[i + 2])];
-      if (l < 0.02 || low < top * 0.35) continue;
-      for (let k = 0; k < 3; k++) sum[k] += points[i + k] / l;
-    }
-    const mid = (sum[0] + sum[1] + sum[2]) / 3;
-    const k = this.options.inside ? 0.42 : 0.3;
-    const w = sum.map((v) => (mid > 0 ? Math.min(1.5, Math.max(0.7, mid / v)) ** k : 1));
-    (this.uniforms("develop").white.value as THREE.Color).setRGB(w[0], w[1], w[2]);
-  }
-
-  /** Like the light meter of a camera: the middle tones come out in the middle. */
-  private exposure(points: Float32Array): number {
-    const all: number[] = [];
-    for (let i = 0; i < points.length; i += 4) all.push(0.2126 * points[i] + 0.7152 * points[i + 1] + 0.0722 * points[i + 2]);
-    const mean = Math.exp(all.reduce((sum, l) => sum + Math.log(Math.max(0.004, l)), 0) / all.length);
-    if (!this.options.inside) return Math.min(1.5, Math.max(0.55, 0.36 / mean));
-    // white kitchens and bathrooms keep their marble: the bright parts stay below pure white
-    const bright = all.sort((p, q) => p - q)[Math.floor(all.length * 0.8)];
-    return Math.min(4, Math.max(0.35, Math.min(0.4 / mean, 0.8 / Math.max(0.01, bright))));
-  }
 
   dispose() {
     this.stop = true;

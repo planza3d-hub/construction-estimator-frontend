@@ -1,0 +1,167 @@
+/* The navigation remains ink in both themes. Design and document editors
+   use the original 56px bar to keep their canvas height predictable. */
+.side-menu {
+  color-scheme: dark;
+  scrollbar-color: #ffffff40 transparent;
+  --ring: var(--brand);
+  background: var(--sidebar);
+  color: #fff;
+}
+.workspace-rail {
+  width: var(--rail-size);
+  border-right: 1px solid #ffffff20;
+  transition: width 180ms;
+}
+.workspace-rail.is-compact { width: 68px; }
+.workspace-logo {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  align-items: center;
+  min-height: clamp(76px, 10.8dvh, 112px);
+  padding-inline: 7.5%;
+}
+.is-compact .workspace-logo { display: flex; justify-content: center; min-height: 64px; }
+.workspace-nav {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0%;
+  overflow-y: auto;
+  min-height: 0;
+  scrollbar-width: thin;
+  gap: 2px;
+  padding: 6px 9px max(10px, env(safe-area-inset-bottom));
+  --row: clamp(36px, calc(5.2dvh - 8px), 49px);
+}
+.workspace-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: var(--row);
+  padding: 0 clamp(13px,1.12vw,20px);
+  gap: clamp(12px,1.18vw,21px);
+  border-radius: 8px;
+  font-size: clamp(15px,1.2vw,20px);
+  letter-spacing: -.016em;
+  font-weight: 450;
+  transition: background 140ms;
+}
+.workspace-link svg { flex: none; width: 1.32em; height: 1.32em; }
+.workspace-link:hover, .rail-fold:hover { background: #ffffff12; }
+.workspace-link[aria-current] { background: var(--brand); color: var(--ink); font-weight: 700; }
+.workspace-link:focus-visible { outline: 2px solid white; outline-offset: -3px; }
+.workspace-link[aria-current]:focus-visible { outline-color: var(--ink); }
+.workspace-nav p {
+  margin: clamp(8px,1.85dvh,23px) 0 4px;
+  padding-inline: clamp(13px,1.12vw,20px);
+  color: #d1d6db;
+  font-size: clamp(11px, .86vw, 14px);
+  font-weight: 550;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+}
+.workspace-divider { flex: 1 0 14px; margin: 0 7px 6px; border-bottom: 1px solid #ffffff40; }
+.workspace-nav[data-compact=true] .workspace-link { padding: 0; justify-content: center; height: min(44px, var(--row)); }
+.rail-fold {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: #cdd6dd;
+  border-radius: 6px;
+  opacity: .45;
+}
+.rail-fold:is(:hover,:focus-visible) { opacity: 1; }
+.rail-fold svg { width: 16px; }
+.is-compact .rail-fold { position: static; width: 48px; flex: none; height: 40px; margin: 3px auto 8px; opacity: 1; }
+.is-compact .rail-fold svg { width: 20px; }
+.workspace-header {
+  --control: 38px;
+  height: 56px;
+  padding: 0 clamp(16px,1.7vw,32px);
+  gap: clamp(8px,1vw,18px);
+  background: var(--background);
+}
+.home-header {
+  --control: clamp(40px, 3vw, 48px);
+  height: clamp(64px, 4.94vw, 80px);
+  padding-right: clamp(14px, 1vw, 22px);
+}
+.home-header h1 { font-size: clamp(26px, 2.5vw, 42px); line-height: 1.15; }
+.header-tool,.new-project,.header-account>span {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  flex: none;
+  width: var(--control);
+  height: var(--control);
+  border-radius: 9px;
+  font-size: clamp(14px, 1.12vw, 18px);
+  gap: .55em;
+  transition: background .16s;
+}
+.header-tool:hover { background: var(--accent); }
+.header-tool svg,.new-project svg { width: 1.42em; height: 1.42em; }
+.header-account>span { background: #0d1115; border-radius: 50%; color: white; border: 1px solid #ffffff60; font-weight: 600; }
+.new-project { background: var(--brand); color: var(--ink); font-weight: 700; letter-spacing: -.02em; }
+.new-project:hover { background: #efbd29; }
+@media(min-width:640px) {
+  .new-project { padding: 0 1em; width: auto; }
+  .header-search {
+    justify-content: start;
+    width: clamp(156px,21.4vw,360px);
+    background: var(--card);
+    border: 1px solid var(--input);
+    color: var(--muted-foreground);
+    padding-inline: .85em;
+  }
+  .header-search svg { width: 1.24em; }
+}
+@media(max-width:1023px) {
+  .workspace-nav { --row: 44px; }
+  .workspace-link { font-size: 16px; }
+  .workspace-header { padding-inline: 8px 14px; gap: 8px; }
+}
+@media(max-width:639px) {
+  .workspace-header { --control: 40px; gap: 3px; padding-inline: 4px 9px; }
+  .home-header h1 { font-size: clamp(17px,5.4vw,25px); }
+  .header-tool svg, .new-project svg { width: 21px; height: 21px; }
+  .new-project { margin-left: 5px; }
+  .header-account>span { font-size: 13px; width: 34px; height: 34px; }
+}
+@media(max-width:359px) {
+  .workspace-header { --control: 35px; gap: 1px; }
+}
+@media(max-height:800px) and (min-width:1024px) {
+  .workspace-nav { --row: 35px; }
+  .workspace-logo { min-height: 68px; }
+  .workspace-nav p { margin-block: 6px 1px; }
+  .workspace-link { font-size: 15px; }
+}
+/* Reveal the blueprint only where the rail has room for it. */
+
+.workspace-divider { container: spacer / size; }
+
+@container spacer (min-height: 54px) {
+  .workspace-divider::after {
+    content: "";
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: url("/brand/sidebar/sketch-dark.png") center / auto min(95%, 130px) no-repeat;
+    opacity: .7;
+  }
+}
+
+.drawing-placeholder { container-type: inline-size; }
+.drawing-placeholder > [aria-hidden] {
+  background: url("/brand/sidebar/sketch-light.png") center / contain no-repeat;
+  opacity: .7;
+}
+.dark .drawing-placeholder > [aria-hidden] { background-image: url("/brand/sidebar/sketch-dark.png"); }
+@container (width < 140px) {
+  .drawing-placeholder > span:not([aria-hidden]) { display: none; }
+}

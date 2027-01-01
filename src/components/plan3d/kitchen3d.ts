@@ -154,15 +154,29 @@ function modules(from: Span[], goal: number, fixed: { at: Span; kind: string }[]
   return out;
 }
 
+const bowlDepth = 0.2;
+
 /** Base units with their fronts at z = `zf`; `h` is the underside of the worktop. */
-function baseUnits(put: Put, k: KitchenDesign, spans: Span[], fixed: { at: Span; kind: string }[], h: number, zf: number, back: number) {
+function baseUnits(put: Put, k: KitchenDesign, spans: Span[], fixed: { at: Span; kind: string }[], h: number, zf: number, back: number, sink?: Span) {
   const plinth = 0.1;
   const rail = k.handle === "none" ? 0.028 : 0.004;
   const alu = libraryMaterial("metal", k.metal);
   const f = k.lower_finish;
   for (const [a, b] of spans) {
     const [c, w] = [(a + b) / 2, b - a];
-    put(roundedBox(w, h - plinth, zf - back - 0.002, 0.002), dark(), [c, plinth + (h - plinth) / 2, (zf + back) / 2 - 0.001]);
+    // Leave the basin clear of the solid cabinet body, including its drain.
+    const body = (left: number, right: number, top: number) => {
+      // Recess the core behind the finished end panels to avoid depth flicker.
+      const width = right - left - 0.004;
+      if (width < 0.001 || top <= plinth) return;
+      put(roundedBox(width, top - plinth, zf - back - 0.002, 0.002), dark(), [(left + right) / 2, (plinth + top) / 2, (zf + back) / 2 - 0.001]);
+    };
+    if (sink && sink[0] < b && sink[1] > a) {
+      const left = Math.max(a, sink[0]), right = Math.min(b, sink[1]);
+      body(a, left, h);
+      body(left, right, h - bowlDepth);
+      body(right, b, h);
+    } else body(a, b, h);
     put(roundedBox(w, plinth, 0.016, 0.002), kitchenMaterial({ ...f, color: shade(f.color, 0.55) }), [c, plinth / 2, zf - 0.055], undefined, false);
     // finger groove below the worktop
     if (k.handle === "none") put(roundedBox(w, 0.02, 0.01, 0.002), alu, [c, h - 0.012, zf - 0.012], undefined, false);
@@ -237,7 +251,8 @@ function counter(put: Put, o: PlacedObject, s: KitchenSetting, w: number, d: num
   const inside = near.filter((n) => Math.abs(n.x) < w / 2 && Math.abs(n.z) < d / 2);
   const sink = inside.find((n) => n.m.item === "sink");
   const hob = inside.find((n) => n.m.item === "hob");
-  baseUnits(put, k, shown, [...(hob ? [{ at: [hob.x - 0.45, hob.x + 0.45] as Span, kind: "drawers" }] : []), ...(sink ? [{ at: [sink.x - 0.4, sink.x + 0.4] as Span, kind: "doors" }] : [])], top - T, zf, z0);
+  const cut: Span | undefined = sink && [sink.x - sink.m.width / 2, sink.x + sink.m.width / 2];
+  baseUnits(put, k, shown, [...(hob ? [{ at: [hob.x - 0.45, hob.x + 0.45] as Span, kind: "drawers" }] : []), ...(sink ? [{ at: [sink.x - 0.4, sink.x + 0.4] as Span, kind: "doors" }] : [])], top - T, zf, z0, cut);
   // closed corner where the fronts of two runs meet
   for (const [p, q] of fillers) {
     put(roundedBox(q - p, top - T - 0.128, 0.02, 0.002), kitchenMaterial(k.lower_finish), [(p + q) / 2, 0.1 + (top - T - 0.128) / 2, zf - 0.004]);
@@ -291,13 +306,21 @@ function counter(put: Put, o: PlacedObject, s: KitchenSetting, w: number, d: num
 
 function sinkBowl(put: Put, w: number, d: number, metal: string) {
   const m = steel();
-  const [t, h] = [0.012, 0.2];
+  const [t, h] = [0.012, bowlDepth];
   put(roundedBox(w, t, d, 0.004), m, [0, -h, 0], undefined, false);
   for (const s of [-1, 1]) {
+    put(roundedBox(0.019, 0.006, d + 0.014, 0.002), m, [s * (w / 2 - 0.0025), 0, 0], undefined, false);
+    put(roundedBox(w - 2 * t, 0.006, 0.019, 0.002), m, [0, 0, s * (d / 2 - 0.0025)], undefined, false);
     put(roundedBox(t, h - 0.004, d, 0.003), m, [s * (w / 2 - t / 2), -h / 2 - 0.004, 0], undefined, false);
     put(roundedBox(w, h - 0.004, t, 0.003), m, [0, -h / 2 - 0.004, s * (d / 2 - t / 2)], undefined, false);
   }
-  put(disc(0.04, 0.004), iron(), [0, -h + t, 0], undefined, false);
+  put(rod(0.05, 0.004), m, [0, -h + t / 2, 0], undefined, false);
+  put(rod(0.04, 0.002), iron(), [0, -h + 0.009, 0], undefined, false);
+  put(rod(0.028, 0.003), m, [0, -h + 0.01, 0], undefined, false);
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4;
+    put(rod(0.004, 0.001), dark(), [0.019 * Math.sin(a), -h + 0.013, 0.019 * Math.cos(a)], undefined, false);
+  }
   const tap = libraryMaterial("metal", metal);
   const z = -d / 2 - 0.035;
   put(disc(0.026, 0.012), tap, [0, 0, z]);
@@ -309,8 +332,15 @@ function hobTop(put: Put, w: number, d: number) {
   put(roundedBox(w, 0.008, d, 0.004), glassBlack(), [0, 0.004, 0]);
   const spots: [number, number, number][] = w > 0.7 ? [[-0.24, -0.1, 0.05], [-0.24, 0.12, 0.038], [0.02, 0, 0.062], [0.26, -0.1, 0.038], [0.26, 0.12, 0.05]].map(([x, z, r]) => [x * (w / 0.75), z, r]) : [[-0.15, -0.09, 0.05], [0.15, -0.09, 0.05], [-0.15, 0.13, 0.038], [0.15, 0.13, 0.038]];
   for (const [x, z, r] of spots) {
+    put(lathe([[r, 0], [r * 1.18, 0], [r * 1.15, 0.004], [r, 0.006], [r, 0]], 32), steel(), [x, 0.008, z]);
+    put(rod(r * 0.9, 0.005), steel(), [x, 0.026, z]);
     put(lathe([[0, 0], [r, 0], [r, 0.012], [r * 0.8, 0.018], [r * 0.8, 0.024], [0, 0.026]], 32), iron(), [x, 0.008, z]);
-    for (let i = 0; i < 4; i++) put(roundedBox(r * 1.1, 0.01, 0.01, 0.002), iron(), [x + Math.cos((i * Math.PI) / 2 + 0.785) * r * 1.25, 0.042, z + Math.sin((i * Math.PI) / 2 + 0.785) * r * 1.25], [0, -(i * Math.PI) / 2 - 0.785, 0]);
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 2 + Math.PI / 4;
+      const dx = Math.cos(a) * r, dz = Math.sin(a) * r;
+      put(roundedBox(r * 1.1, 0.01, 0.01, 0.002), iron(), [x + dx * 1.25, 0.042, z + dz * 1.25], [0, -a, 0]);
+      put(roundedBox(0.012, 0.03, 0.01, 0.002), iron(), [x + dx * 1.65, 0.023, z + dz * 1.65], [0, -a, 0]);
+    }
     put(lathe([[r * 1.55, 0], [r * 1.75, 0], [r * 1.75, 0.008], [r * 1.55, 0.008], [r * 1.55, 0]], 32), iron(), [x, 0.034, z]);
   }
   for (let i = 0; i < Math.min(5, spots.length); i++) put(lathe([[0, 0], [0.014, 0], [0.013, 0.016], [0, 0.018]], 20), steel(), [(i - (Math.min(5, spots.length) - 1) / 2) * 0.052, 0.008, d / 2 - 0.035]);

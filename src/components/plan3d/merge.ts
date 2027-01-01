@@ -17,6 +17,17 @@ export interface MergedMesh {
   cast: boolean;
 }
 
+/** Retain the individual reflecting planes when a whole storey is batched. */
+export function reflectionFace({ geometry, matrix }: MeshPart) {
+  if (!geometry.boundingBox) geometry.computeBoundingBox();
+  const bounds = geometry.boundingBox!;
+  const scale = new THREE.Vector3().setFromMatrixScale(matrix);
+  const size = bounds.getSize(new THREE.Vector3()).multiply(scale);
+  const center = bounds.getCenter(new THREE.Vector3()).applyMatrix4(matrix);
+  const normal = new THREE.Vector3(0, 0, 1).transformDirection(matrix);
+  return { center, normal, area: size.x * size.y, radius: size.length() / 2, depth: size.z / 2 };
+}
+
 type Triple = [number, number, number];
 
 export function placeMatrix(position: Triple, rotation: Triple, scale: Triple = [1, 1, 1]): THREE.Matrix4 {
@@ -61,6 +72,12 @@ export function mergeParts(parts: MeshPart[]): MergedMesh[] {
       // each board or cushion starts elsewhere in the pattern
       const e = p.matrix.elements;
       const from = list[0].material.userData.vary ? [(e[12] * 0.37 + e[13] * 0.61 + e[14] * 0.83) % 1, (e[12] * 0.71 + e[13] * 0.29 + e[14] * 0.47) % 1] : [0, upright && metres ? e[13] / metres : 0];
+      if (metres && p.material.userData.coursed) {
+        // Map the horizontal vein in world space, including reversed wall runs.
+        const axisX = Math.abs(e[0]) >= Math.abs(e[2]);
+        from[0] = (axisX ? e[12] : e[14]) / metres;
+        if ((axisX ? e[0] : e[2]) < 0) scale.x *= -1;
+      }
       if (metres) {
         if (!g.boundingBox) g.computeBoundingBox();
         g.boundingBox!.getSize(size).multiply(scale);
@@ -112,6 +129,7 @@ export function mergeParts(parts: MeshPart[]): MergedMesh[] {
       }
     }
     const geometry = new THREE.BufferGeometry();
+    if (list[0].material.userData.reflecting) geometry.userData.planes = list.map(reflectionFace);
     geometry.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     geometry.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
     geometry.setAttribute("uv", new THREE.BufferAttribute(uv, 2));

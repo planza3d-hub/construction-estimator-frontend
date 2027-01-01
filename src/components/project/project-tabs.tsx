@@ -52,13 +52,13 @@ export function ProjectTabs({ projectId }: { projectId: string }) {
             href={t.href}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "inline-flex h-10 shrink-0 items-center gap-2 border-b-2 px-3 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+              "inline-flex h-11 shrink-0 items-center gap-2 rounded-t-lg border-b-2 px-3 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
               active
-                ? "border-primary text-foreground"
+                ? "border-brand bg-primary-soft font-bold text-primary-soft-foreground"
                 : "border-transparent text-muted-foreground hover:border-border hover:text-foreground",
             )}
           >
-            <t.icon className={cn("size-4", active && "text-primary")} />
+            <t.icon className={cn("size-4", active && "text-primary-soft-foreground")} />
             {t.label}
           </Link>
         );

@@ -9,9 +9,9 @@ import { screenOf } from "@/lib/design/arrange-storage";
 import { styleOf } from "@/lib/design/room-design";
 import { glowMaterial, libraryMaterial } from "./library";
 import { placeMatrix, type MeshPart } from "./merge";
-import { builtIn, gloss, tvWall } from "./built-ins";
+import { builtIn, gloss, tube, tvWall } from "./built-ins";
 import { kitchenUnit, type KitchenSetting } from "./kitchen3d";
-import { areca, pothos, type Greens } from "./greenery";
+import { areca, cuttings, pothos, type Greens } from "./greenery";
 import { abstractArt, arcRug, leafArt, shade, wornRug } from "./pictures";
 import { roundedBox } from "./realism";
 
@@ -62,7 +62,7 @@ export function pillow(s: number, t: number): THREE.BufferGeometry {
   const key = `pillow|${s}|${t}`;
   const known = soft.get(key);
   if (known) return known;
-  const N = 22;
+  const N = 32;
   const box = new THREE.BoxGeometry(2, 2, 2, N, N, 1);
   box.deleteAttribute("uv");
   box.deleteAttribute("normal");
@@ -73,7 +73,10 @@ export function pillow(s: number, t: number): THREE.BufferGeometry {
     const full = Math.max(0, (1 - x ** 4) * (1 - y ** 4)) ** 0.42;
     // sides are drawn in between the corners
     const draw = (a: number) => 1 - 0.07 * (1 - a * a);
-    p.setXYZ(i, (x * draw(y) * s) / 2, (y * draw(x) * s) / 2, z * (0.006 + (full * t) / 2) + 0.004 * Math.sin(x * 5 + 1) * Math.sin(y * 6) * full);
+    // Creases radiate inwards from the seams, leaving the centre full.
+    const crease = Math.sin(28 * y + 5 * x + 1.8 * Math.sin(10 * y)) * x ** 6 + Math.sin(31 * x - 5 * y + 1.4 * Math.cos(8 * x)) * y ** 6;
+    const loft = 0.002 + full * t * (0.5 + 0.047 * crease);
+    p.setXYZ(i, (x * draw(y) * s) / 2, (y * draw(x) * s) / 2, z * loft + 0.004 * Math.sin(x * 5 + 1) * Math.sin(y * 6) * full);
   }
   g.computeVertexNormals();
   soft.set(key, g);
@@ -129,9 +132,19 @@ function sofa(put: Put, o: PlacedObject, w: number, d: number, seats: number, st
   const x0 = -w / 2 + left;
   const sw = inner / seats;
   const sd = d - back - 0.0;
+  const edging = libraryMaterial("weave", shade(o.color!, 0.78));
   for (let i = 0; i < seats; i++) {
     const x = x0 + sw * (i + 0.5);
     put(cushion(sw - 0.008, 0.17, sd, round ? 0.07 : 0.045, round ? 0.035 : 0.022, 0.012), m, [x, seatH - 0.075, -d / 2 + back + sd / 2 + 0.005]);
+    // A welt follows the curved front of each upholstered seat.
+    if (sw > 0.22) {
+      const edge = sw / 2 - 0.026;
+      const line: V3[] = Array.from({ length: 13 }, (_, j) => {
+        const t = (j - 6) / 6;
+        return [t * edge, 0.018, 0.012 * Math.sqrt(1 - t*t) - (round ? 0.016 : 0.006) * t ** 10];
+      });
+      put(tube(line, 0.0032), edging, [x, seatH - 0.075, d / 2 + 0.005], undefined, false);
+    }
     const bh = h - seatH + (round ? 0.0 : 0.02);
     put(cushion(sw - 0.02, bh, 0.17, round ? 0.075 : 0.06, 0.012, round ? 0.05 : 0.035), m, [x, seatH + bh / 2 + 0.02, -d / 2 + back + 0.075], [-0.16, 0, 0]);
   }
@@ -158,13 +171,24 @@ function books(put: Put, x: number, y: number, z: number, w: number, k0: number,
   }
 }
 
-const screen = new THREE.MeshPhysicalMaterial({ color: "#07080a", roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05 });
+const screen = new THREE.MeshPhysicalMaterial({ color: "#17191a", metalness: 0.966, roughness: 0.075, clearcoat: 0.76, clearcoatRoughness: 0.055, envMapIntensity: 1.3 });
+screen.userData.reflecting = "screen";
 const plane = new THREE.PlaneGeometry(1, 1);
 
 const green = (color: string, roughness: number) => new THREE.MeshPhysicalMaterial({ color, roughness, side: THREE.DoubleSide, sheen: 0.3, sheenColor: new THREE.Color("#b8d86a") });
 const GREENS = { dark: green("#3f6b27", 0.5), light: green("#6f9c35", 0.45), stems: green("#8ea04a", 0.6) };
 const soil = new THREE.MeshStandardMaterial({ color: "#2e231b", roughness: 1 });
-function plant(put: Put, g: Greens, at: V3) {
+
+function hardback(put: Put, x: number, y: number, w: number, h: number, d: number, angle: number, cover: THREE.Material) {
+  const pages = libraryMaterial("paint", "#efe6cf");
+  const turn: V3 = [0, angle, 0];
+  put(roundedBox(w - 0.009, h - 0.005, d - 0.008, 0.002), pages, [x, y + h / 2, 0.02], turn);
+  for (const offset of [0.002, h - 0.002])
+    put(roundedBox(w, 0.004, d, 0.002), cover, [x, y + offset, 0.02], turn);
+  const side = (d - 0.005) / 2;
+  put(roundedBox(w, h, 0.006, 0.002), cover, [x + Math.sin(angle) * side, y + h / 2, 0.02 + Math.cos(angle) * side], turn);
+}
+export function plant(put: Put, g: Greens, at: V3) {
   for (const k of ["dark", "light", "stems"] as const) put(g[k], GREENS[k], at);
 }
 
@@ -238,6 +262,24 @@ export function designedParts(o: PlacedObject, accent = "#a5673f", kitchen?: Kit
   if (kitchen && kitchenUnit(put, o, kitchen)) return out;
   if (builtIn(put, o, style, accent)) return out;
   switch (o.item) {
+    case "ceiling-fan": {
+      const radius = Math.min(w, d) * 0.5;
+      const height = o.height ?? 0.4;
+      if (radius < 0.25 || height < 0.18) return null;
+      const cream = libraryMaterial("paint", "#f3eee5", { polish: true });
+      const hub = radius * 0.22;
+      put(lathe([[0, 0.02], [hub * 0.69, 0.024], [hub * 0.95, 0.038], [hub, 0.059],
+        [hub, 0.088], [hub * 0.9, 0.102], [hub * 0.55, 0.113], [0, 0.113]]), cream, [0, 0, 0], undefined, false);
+      put(rod(0.015, height - 0.11), cream, [0, 0.11, 0], undefined, false);
+      put(rod(hub * 1.006, 0.003), brass, [0, 0.063, 0], undefined, false);
+      put(lathe([[0, 0], [0.024, 0.002], [0.029, 0.018], [0.064, 0.04], [0.068, 0.06], [0, 0.06]]), cream, [0, height - 0.06, 0], undefined, false);
+      const length = radius - hub * 0.87;
+      for (let i = 0; i < 3; i++) {
+        const a = i * Math.PI * 2 / 3, r = radius - length / 2;
+        put(roundedBox(length, 0.015, radius * 0.21, 0.006), m, [r * Math.cos(a), 0.078, -r * Math.sin(a)], [0.13, a, 0], false);
+      }
+      break;
+    }
     case "sofa-3":
       sofa(put, o, w, d, 3, style, accent, h);
       break;
@@ -282,8 +324,16 @@ export function designedParts(o: PlacedObject, accent = "#a5673f", kitchen?: Kit
         for (const x of [-w / 2 + 0.07, w / 2 - 0.07]) for (const z of [-d / 2 + 0.06, d / 2 - 0.06]) put(roundedBox(0.028, h - 0.035, 0.028, 0.004), black, [x, (h - 0.035) / 2, z]);
       }
       // two big books and a bowl
-      put(roundedBox(0.3, 0.03, 0.22, 0.003), libraryMaterial("paint", "#d8cfc0"), [-w * 0.14, h + 0.015, 0.02], [0, 0.25, 0]);
-      put(roundedBox(0.26, 0.026, 0.19, 0.003), libraryMaterial("linen", shade(accent, 0.9)), [-w * 0.14, h + 0.043, 0.02], [0, 0.05, 0]);
+      hardback(put, -w * 0.14, h, 0.3, 0.03, 0.22, 0.25, libraryMaterial("paint", "#6b7468"));
+      hardback(put, -w * 0.14, h + 0.03, 0.26, 0.026, 0.19, 0.05, libraryMaterial("linen", shade(accent, 0.9)));
+      if (w > 0.8 && d > 0.52) {
+        // A glazed stoneware cup with a circular foot and a loop handle.
+        const stoneware = gloss("#ebe5d5");
+        const x = -w * 0.25, z = -0.181;
+        put(lathe([[0, 0], [0.032, 0], [0.041, 0.012], [0.046, 0.084], [0.042, 0.084], [0.037, 0.014], [0, 0.014]], 28), stoneware, [x, h, z]);
+        put(tube([[0.043, 0.07, 0], [0.073, 0.067, 0], [0.069, 0.035, 0], [0.041, 0.022, 0]], 0.005), stoneware, [x, h, z]);
+        put(rod(0.041, 0.002), gloss("#482a17"), [x, h + 0.066, z]);
+      }
       put(lathe([[0, 0], [0.045, 0], [0.1, 0.035], [0.12, 0.062], [0.112, 0.062], [0.092, 0.04], [0.04, 0.012], [0, 0.012]]), brass, [w * 0.2, h, -0.03]);
       break;
     case "side-table":
@@ -302,6 +352,7 @@ export function designedParts(o: PlacedObject, accent = "#a5673f", kitchen?: Kit
         const ty = bottom + (tw * 0.565) / 2;
         put(roundedBox(tw, tw * 0.565, 0.03, 0.006), black, [0, ty, -d / 2 + 0.065]);
         put(roundedBox(tw - 0.012, tw * 0.565 - 0.012, 0.004, 0.001), screen, [0, ty, -d / 2 + 0.082]);
+        put(roundedBox(0.051, 0.009, 0.011, 0.002), black, [0, bottom - 0.003, -d / 2 + 0.079], undefined, false);
       };
       if (style === "capsule") {
         const top = capsule(put, o, w, d, m);
@@ -327,7 +378,14 @@ export function designedParts(o: PlacedObject, accent = "#a5673f", kitchen?: Kit
       // television on the wall
       set();
       const top = y0 + bh + 0.02;
+      if (w > 1.4 && d > 0.26) {
+        const length = Math.min(w * 0.49, 0.95);
+        put(roundedBox(length, 0.058, 0.101, 0.015), black, [0, top + 0.029, 0.025]);
+        put(roundedBox(length - 0.015, 0.046, 0.007, 0.003), libraryMaterial("weave", "#434446"), [0, top + 0.029, 0.074]);
+        put(roundedBox(0.036, 0.004, 0.003, 0.001), brass, [0, top + 0.029, 0.079], undefined, false);
+      }
       put(lathe([[0, 0], [0.05, 0], [0.085, 0.07], [0.075, 0.17], [0.032, 0.25], [0.036, 0.29], [0.028, 0.29], [0.024, 0.25], [0, 0.24]]), libraryMaterial("travertine", "#d9cfbf"), [-w / 2 + 0.17, top, 0]);
+      if (w >= 1.65) plant(put, cuttings(), [-w / 2 + 0.17, top + 0.29, 0]);
       books(put, w / 2 - 0.33, top, 0, 0.2, 2, ["#d9d0c2", shade(accent, 0.8), "#3c3a38", "#b9ab97"]);
       break;
     }

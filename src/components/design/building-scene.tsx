@@ -5,7 +5,9 @@ import * as THREE from "three";
 import { Photo } from "@/components/plan3d/photo/photo";
 import type { TakePhoto } from "./real-photo";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { CameraControls, Sky } from "@react-three/drei";
+import { CameraControls } from "@react-three/drei";
+import { Daylight } from "@/components/plan3d/daylight";
+import { photoCamera, photoSize, sunDirection } from "@/components/plan3d/photography";
 import type { FloorPlan, FrontSide, PlacedObject, Point, StructuralModel } from "@/lib/types";
 import { pointInPolygon, wallLength } from "@/lib/geometry";
 import { floorPieces, planBounds, wallPieces, type Box, type Heights } from "@/components/plan3d/model";
@@ -23,12 +25,18 @@ import { LibraryWatch, RoomInterior, RoomProbe } from "./room-interior";
 import { wantShadows } from "@/components/plan3d/light-fade";
 import { RoomLights, Walker } from "./walkthrough";
 import type { WalkNav } from "./walk-nav";
-import { libraryMaterial } from "@/components/plan3d/library";
+import { grassMaterial, libraryMaterial } from "@/components/plan3d/library";
+import { GRASS_REPEAT, grassBlades, grassExclusions, grassTufts } from "@/components/plan3d/grass";
+import { FloorReflection, WalkFloor } from "@/components/plan3d/walk-light";
+import { UprightViews, Uprights } from "@/components/plan3d/upright";
+import { openingHardware } from "@/components/plan3d/hardware";
+import { waterTank, windowGrille } from "@/components/plan3d/exterior";
 import { StructureFrame, type Stage } from "./structure-3d";
 import { Surroundings } from "./surroundings";
-import { type FittedFront, crownOf, fitFront } from "@/lib/design/front-fit";
+import { type FittedFront, YARD, crownOf, fitFront } from "@/lib/design/front-fit";
 import { guessSide } from "@/lib/design/front-sheet";
 import { Front3D } from "./front-3d";
+import { FRONT_TOUR_SECONDS, TURNED, frontPath } from "./front-tour";
 
 export type ViewPreset = "aerial" | "front" | "street" | "top" | "walk";
 
@@ -43,12 +51,16 @@ export interface BuildingSceneProps {
   wallColour: string;
   preset: ViewPreset;
   orbit: boolean;
+  frontTour?: boolean;
+  stopFrontTour?: () => void;
   frameToken: number;
   shotRef: React.RefObject<((scale: number) => string | null) | null>;
   /** Starts a calculated photo of the view (see plan3d/photo). */
   photoRef?: React.RefObject<TakePhoto | null>;
+  takingPhoto?: boolean;
   /** Walk mode: storey index to walk on, and whether room lights are on. */
   walkFloor?: number;
+  onWalkFloor?: (index: number) => void;
   lightsOn?: boolean;
   /** Structure view: the frame model and the construction stage to show (undefined = finished building). */
   structure?: StructuralModel;
@@ -88,6 +100,9 @@ function useMats(wallColour: string, inside: boolean, frameColour = "#2f3236", t
       envMapIntensity: 1.8,
       clearcoat: 1,
       clearcoatRoughness: 0.02,
+      emissive: "#ffb765",
+      emissiveIntensity: 0,
+      userData: { reflecting: "glass" },
     });
     // from outside, panes mirror the sky; from inside you look through clear glass
     const clearGlass = new THREE.MeshStandardMaterial({ color: "#dfeaec", roughness: 0.04, transparent: true, opacity: 0.1, envMapIntensity: 0.6, depthWrite: false });
@@ -97,7 +112,7 @@ function useMats(wallColour: string, inside: boolean, frameColour = "#2f3236", t
     const door = surfaceMaterial("wood", { color: "#d6cbc2", roughness: 0.45 });
     const coping = surfaceMaterial("concrete", { color: trim ?? "#d2cbbf", roughness: 0.85 }, 0.3);
     const terrace = surfaceMaterial("pavers", { color: "#fff6e8", roughness: 0.9 }, 0.2);
-    const tank = new THREE.MeshStandardMaterial({ color: "#25272a", roughness: 0.5 });
+    const tank = new THREE.MeshStandardMaterial({ color: "#31302c", roughness: 0.41 });
     const pavers = surfaceMaterial("pavers", { roughness: 0.85 }, 0.5);
     // see-through slab for the structure view, so beams and columns read from above
     const slabGhost = surfaceMaterial("concrete", { color: "#cfcac1", roughness: 0.85, transparent: true, opacity: 0.42, depthWrite: false }, 0.3);
@@ -167,7 +182,7 @@ function outward(plan: FloorPlan, w: FloorPlan["walls"][number]): Point {
 }
 
 /** RCC sunshades (chajjas) over outside openings and projecting window sills. */
-function facadeDetails(plan: FloorPlan, heights: Heights, own: Set<string>, /** Openings the front design looks after. */ dressed: Set<string>): Box[] {
+function facadeDetails(plan: FloorPlan, heights: Heights, own: Set<string>, /** Openings the front design looks after. */ dressed: Set<string>, grills: boolean): Box[] {
   const out: Box[] = [];
   const walls = new Map(plan.walls.map((w) => [w.id, w]));
   for (const o of plan.openings) {
@@ -184,6 +199,14 @@ function facadeDetails(plan: FloorPlan, heights: Heights, own: Set<string>, /** 
     const top = isDoor ? (o.height ?? heights.door) : sill + (o.height ?? (o.kind === "ventilator" ? heights.ventilator : heights.window));
     const proj = o.kind === "ventilator" ? 0.3 : isDoor ? 0.75 : 0.6;
     const off = w.thickness / 2 + proj / 2;
+    if (grills && o.kind === "window") {
+      out.push(...windowGrille({ key: o.id, cx: at.x, cy: at.y, angle, z0: sill, z1: top, length: o.width, depth: w.thickness, part: "frame" }, n.x, n.y));
+    }
+    if (!dressed.has(o.id)) {
+      const lip = w.thickness / 2 + proj - 0.014;
+      out.push({ key: `drip-${o.id}`, cx: at.x + n.x * lip, cy: at.y + n.y * lip,
+        z0: top + 0.139, z1: top + 0.168, length: o.width + 0.32, depth: 0.058, angle, part: "sill" });
+    }
     if (!dressed.has(o.id)) out.push({
       key: `ch-${o.id}`,
       cx: at.x + n.x * off,
@@ -238,6 +261,7 @@ function Slabs({ polys, y, thickness, material, edge }: { polys: Point[][]; y: n
 }
 
 function FloorFinish({ plan, y, finishes, skip }: { skip: Set<string>; plan: FloorPlan; y: number; finishes?: FinishesLike | null }) {
+  const reflection = React.useContext(WalkFloor);
   const meshes = React.useMemo(
     () =>
       floorPieces(plan, (k) => flooringFor(k, finishes)).filter((p) => !skip.has(p.room.id)).map((p) => {
@@ -250,9 +274,10 @@ function FloorFinish({ plan, y, finishes, skip }: { skip: Set<string>; plan: Flo
         } else {
           mat = new THREE.MeshStandardMaterial({ color: "#b5b0a8", roughness: 0.9 });
         }
+        if (reflection?.elevation === y) reflection.bind(mat);
         return { key: p.key, geom, mat };
       }),
-    [plan, finishes, skip],
+    [plan, finishes, skip, y, reflection],
   );
   React.useEffect(() => () => meshes.forEach((m) => (m.geom.dispose(), m.mat.dispose())), [meshes]);
   return (
@@ -310,7 +335,7 @@ function edgeWalls(plan: FloorPlan): FloorPlan["walls"] {
   return plan.walls.filter((w) => w.kind === "external").flatMap(outerRuns);
 }
 
-const tankGeom = new THREE.CylinderGeometry(0.92, 1, 1, 32);
+const tankGeom = waterTank(48);
 
 /** A polygon made larger all around by `d`. */
 function grown(poly: Point[], d: number): Point[] {
@@ -348,7 +373,7 @@ function stairCabins(plan: FloorPlan) {
 /** full = finished storey · walls = bare walls + slab (no finishes, furniture) · frame = slab only. */
 type StoreyMode = "full" | "walls" | "frame";
 
-function StoreyMesh({ s, mats, heights, finishes, isTop, ceiling, roof, inside3d = false, mode = "full", front }: { /** The designed street side, which brings its own surfaces. */ front?: FittedFront | null; inside3d?: boolean; s: Storey; mats: Mats; heights: Heights; finishes?: FinishesLike | null; isTop: boolean; ceiling: boolean; roof: boolean; mode?: StoreyMode }) {
+function StoreyMesh({ s, mats, heights, finishes, isTop, ceiling, roof, inside3d = false, mode = "full", front, side }: { /** The designed street side, which brings its own surfaces. */ front?: FittedFront | null; side: FrontSide; inside3d?: boolean; s: Storey; mats: Mats; heights: Heights; finishes?: FinishesLike | null; isTop: boolean; ceiling: boolean; roof: boolean; mode?: StoreyMode }) {
   const { plan } = s;
   const wallH = s.ftf;
   const all = React.useMemo(() => wallPieces(plan, { ...heights, wall: wallH }, Infinity), [plan, heights, wallH]);
@@ -397,7 +422,8 @@ function StoreyMesh({ s, mats, heights, finishes, isTop, ceiling, roof, inside3d
   const ownCurtains = React.useMemo(() => new Set(designed.flatMap(({ room }) => curtainOpenings(plan, room).map((c) => c.o.id))), [designed, plan]);
   const ownFloors = React.useMemo(() => new Set(designed.filter((d) => d.design.floor).map((d) => d.room.id)), [designed]);
   const aroundOf = React.useCallback((o: PlacedObject) => (styleOf(o.style) ? { accent: accentAt(plan, o), kitchen: kitchenOf(plan, o, wallH - SLAB) } : undefined), [plan, wallH]);
-  const details = React.useMemo(() => facadeDetails(plan, heights, ownCurtains, taken.seen), [plan, heights, ownCurtains, taken]);
+  const grills = finishes?.window_grills ?? true;
+  const details = React.useMemo(() => facadeDetails(plan, heights, ownCurtains, taken.seen, grills), [plan, heights, ownCurtains, taken, grills]);
   // 100 mm tile skirting on both faces of every solid wall run
   const skirting = React.useMemo(() => {
     // walls of a designed front have it on the room side only
@@ -422,10 +448,12 @@ function StoreyMesh({ s, mats, heights, finishes, isTop, ceiling, roof, inside3d
   // stone on the street side of the ground floor; from inside the wall stays painted
   const clad = React.useMemo(() => {
     if (inside3d || s.index !== 0 || front) return new Set<string>();
-    const outer = pieces.filter((p) => p.part === "wall" && p.wallKind === "external" && Math.abs(Math.sin(p.angle)) < 0.1);
-    const y = Math.min(...outer.map((p) => p.cy));
-    return new Set(outer.filter((p) => p.cy < y + 1.6).map((p) => p.key));
-  }, [pieces, s.index, inside3d, front]);
+    const outer = pieces.filter((p) => (p.part === "wall" || p.part === "sill" || p.part === "lintel") &&
+      p.wallKind === "external" && Math.abs(Math.sin(p.angle - TURNED[side])) < 0.1);
+    const distance = (p: Box) => ofSide(side, p.cx, p.cy).y;
+    const y = Math.min(...outer.map(distance));
+    return new Set(outer.filter((p) => distance(p) < y + 1.6).map((p) => p.key));
+  }, [pieces, s.index, inside3d, front, side]);
   // under a sloped roof nobody comes out on a terrace
   const covered = !!front?.design.elements.some((e) => e.kind === "roof" && e.style !== "lean" && e.x1 - e.x0 > front.sheet.width * 0.8);
   const cabin = React.useMemo(() => (roof && !covered ? stairCabins(plan) : []), [roof, covered, plan]);
@@ -433,10 +461,14 @@ function StoreyMesh({ s, mats, heights, finishes, isTop, ceiling, roof, inside3d
 
   const merged = React.useMemo(() => {
     const out = pieces.map((p) => (clad.has(p.key) ? // the stone stands a little proud of the plastered ends of the side walls
-      boxPart({ ...p, depth: p.depth + 0.016 }, libraryMaterial("stone", "#cbb89c")) : boxPart(p, wallMat(mats, p))));
+      boxPart({ ...p, depth: p.depth + 0.016 }, libraryMaterial("travertine", "#d3bfa5", { coursed: true })) : boxPart(p, wallMat(mats, p))));
+    out.push(...openingHardware(pieces));
     for (const p of details) out.push(boxPart(p, p.part === "furniture" ? mats.curtain : p.part === "frame" ? mats.frame : mats.concrete));
     for (const p of skirting) out.push(boxPart(p, mats.skirting));
-    if (!isTop || ceiling || roof) for (const p of band) out.push(boxPart(p, mats.band, wallH - SLAB - 0.04));
+    if (!isTop || ceiling || roof) for (const p of band) {
+      out.push(boxPart(p, mats.band, wallH - SLAB - 0.04));
+      out.push(boxPart({ ...p, depth: p.depth + 0.036, length: p.length + 0.03, z0: 0, z1: 0.034 }, mats.coping, wallH + 0.023));
+    }
     for (const p of parapet) {
       out.push(boxPart(p, mats.ext, wallH));
       out.push(boxPart({ ...p, z0: PARAPET, z1: PARAPET + 0.05, depth: p.depth + 0.06 }, mats.coping, wallH));
@@ -517,15 +549,6 @@ function Plinth({ s, mats }: { s: Storey; mats: Mats }) {
 
 // ---------------------------------------------------------------- environment
 
-/** Where the sun stands. `north`: degrees clockwise from up on the plan; unknown = up. */
-function sunDirection(hour: number, north = 0): THREE.Vector3 {
-  const t = Math.min(1, Math.max(0, (hour - 6) / 12));
-  const az = Math.PI * (1 - t); // east (+x) → west (−x)
-  const el = Math.max(0.08, Math.sin(Math.PI * t) * 1.2);
-  // the sun stays to the south (+z = plan −y) in India
-  return new THREE.Vector3(Math.cos(az) * Math.cos(el), Math.sin(el), 0.45 * Math.cos(el)).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), (-north * Math.PI) / 180);
-}
-
 /** Dusk: the last light at the horizon under a deepening blue. */
 function DuskSky({ night }: { night: number }) {
   const map = React.useMemo(() => {
@@ -569,16 +592,30 @@ function HourLooks({ hour, glass }: { hour: number; glass: THREE.MeshStandardMat
   return null;
 }
 
+type Bounds = ReturnType<typeof planBounds>;
+
+function YardGrass({ bounds, walls, pad, plan }: { bounds: Bounds; walls: Bounds; pad: number; plan: FloorPlan }) {
+  const geometry = React.useMemo(() => {
+    const blocked = grassExclusions(plan.objects ?? []);
+    const plot = { x0: bounds.x0 - pad, x1: bounds.x1 + pad, y0: bounds.y0 - pad, y1: bounds.y1 + pad };
+    // The paved apron projects 75 cm beyond the walls.
+    return grassTufts(plot, 18000, (x, y) =>
+      (x >= walls.x0 - 0.78 && x <= walls.x1 + 0.78 && y >= walls.y0 - 0.78 && y <= walls.y1 + 0.78) || blocked(x, y));
+  }, [bounds, walls, pad, plan]);
+  React.useEffect(() => () => geometry?.dispose(), [geometry]);
+  return geometry && <mesh geometry={geometry} position={[0, -0.03, 0]} material={grassBlades} receiveShadow />;
+}
+
 function Ground({ cx, cz, see }: { cx: number; cz: number; see?: boolean }) {
   const { geom, mat, ghost } = React.useMemo(() => {
-    const g = worldUV(new THREE.PlaneGeometry(480, 480, 1, 1), realSurfaces().grass.metres);
-    const m = surfaceMaterial("grass", { roughness: 1, color: "#fbf7d6" }, 0.8);
+    const g = worldUV(new THREE.PlaneGeometry(480, 480, 1, 1), GRASS_REPEAT);
+    const m = grassMaterial();
     // structure view: translucent ground so the footings below it show
     // a faint, neutral earth tone (not grass) so concrete below ground keeps its true grey
     const gh = new THREE.MeshStandardMaterial({ color: "#cdbfa8", roughness: 1, transparent: true, opacity: 0.16, depthWrite: false });
     return { geom: g, mat: m, ghost: gh };
   }, []);
-  React.useEffect(() => () => (geom.dispose(), mat.dispose(), ghost.dispose()), [geom, mat, ghost]);
+  React.useEffect(() => () => (geom.dispose(), ghost.dispose()), [geom, ghost]);
   return <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, -0.03, cz]} receiveShadow geometry={geom} material={see ? ghost : mat} />;
 }
 
@@ -616,7 +653,7 @@ function Exposure({ inside, frame }: { inside: boolean; /** Bare structure on an
   React.useEffect(() => {
     const { gl, scene } = get();
     gl.toneMapping = THREE.NeutralToneMapping;
-    gl.toneMappingExposure = inside ? 1.05 : frame ? 0.8 : 1.06;
+    gl.toneMappingExposure = inside ? 0.67 : frame ? 0.8 : 1.02;
     scene.userData.redraw = 4;
   }, [get, inside, frame]);
   return null;
@@ -630,20 +667,21 @@ function Lights({ dir, lamp, hour, cx, cz, span, top, inside }: { dir: THREE.Vec
     light.current?.target.updateMatrixWorld();
   }, [cx, cz]);
   const s = span * 0.9 + top * 0.5;
-  const warm = hour < 8 || hour > 16.5;
+  const warmth = THREE.MathUtils.smoothstep(Math.abs(hour - 12), 3.4, 6);
   const n = nightAt(hour);
   return (
     <>
-      <hemisphereLight args={[blend(inside ? "#e6f0ff" : "#fff4e4", "#8d9bc6", n), blend("#cfc6b8", "#6a6266", n), (inside ? 0.12 : 0.7) * (1 - 0.35 * n)]} />
+      <hemisphereLight args={[blend("#e6f0ff", "#8d9bc6", n), blend("#cfc6b8", "#6a6266", n), (inside ? 0.12 : 0.36) * (1 - 0.35 * n)]} />
       <directionalLight
         ref={light}
         position={[cx + dir.x * dist, dir.y * dist, cz + dir.z * dist]}
-        intensity={(warm ? 2.4 : 3.2) * (1 - n) + 0.4 * n}
-        color={blend(warm ? "#ffd2a1" : "#fff1da", "#b4c2ee", n)}
+        intensity={(4.16 - 2.25 * warmth) * (1 - n) + 0.4 * n}
+        color={blend("#fff4e8", "#ffbe82", warmth).lerp(new THREE.Color("#b4c2ee"), n)}
         castShadow
         shadow-mapSize={[4096, 4096]}
-        shadow-bias={-0.0003}
-        shadow-normalBias={0.03}
+        shadow-bias={-0.00012}
+        shadow-normalBias={0.011}
+        shadow-radius={2.65 + warmth}
         shadow-camera-left={-s}
         shadow-camera-right={s}
         shadow-camera-top={s}
@@ -660,14 +698,27 @@ function Lights({ dir, lamp, hour, cx, cz, span, top, inside }: { dir: THREE.Vec
 // ---------------------------------------------------------------- camera
 
 const UP = new THREE.Vector3(0, 1, 0);
-/** Turn that brings a street drawn below to this side of the plan. */
-const TURNED: Record<FrontSide, number> = { bottom: 0, top: Math.PI, right: Math.PI / 2, left: -Math.PI / 2 };
+const EXTERIOR_FOV = 35;
 /** A plan point as seen with this side below. */
 const ofSide = (side: FrontSide, x: number, y: number) => (side === "bottom" ? { x, y } : side === "top" ? { x: -x, y: -y } : side === "right" ? { x: y, y: -x } : { x: -y, y: x });
 
-function Rig({ side, box, house, preset, frameToken, orbit }: { side: FrontSide; box: THREE.Box3; /** The walls alone, up to the highest part of the front. */ house: THREE.Box3; preset: ViewPreset; frameToken: number; orbit: boolean }) {
+function Rig({ side, box, house, preset, frameToken, orbit, frontTour, stopFrontTour }: Pick<BuildingSceneProps, "preset" | "frameToken" | "orbit" | "frontTour" | "stopFrontTour"> & { side: FrontSide; box: THREE.Box3; house: THREE.Box3 }) {
   const ref = React.useRef<CameraControls>(null);
-  const { size } = useThree();
+  const { size, gl } = useThree();
+  const path = React.useMemo(() => frontPath(house, box, side, size.width / Math.max(size.height, 1), EXTERIOR_FOV), [house, box, side, size.width, size.height]);
+  const elapsed = React.useRef(0);
+  const running = frontTour && preset === "front";
+  React.useEffect(() => {
+    elapsed.current = 0;
+    if (!running || !stopFrontTour) return;
+    const canvas = gl.domElement;
+    canvas.addEventListener("pointerdown", stopFrontTour);
+    canvas.addEventListener("wheel", stopFrontTour, { passive: true });
+    return () => {
+      canvas.removeEventListener("pointerdown", stopFrontTour);
+      canvas.removeEventListener("wheel", stopFrontTour);
+    };
+  }, [gl, running, stopFrontTour]);
   const first = React.useRef(true);
   React.useEffect(() => {
     const c = ref.current;
@@ -678,9 +729,12 @@ function Rig({ side, box, house, preset, frameToken, orbit }: { side: FrontSide;
     if (preset === "top") {
       void c.rotateTo(0, 0, animate);
       void c.fitToBox(box, animate, { paddingTop: 2, paddingBottom: 2, paddingLeft: 2, paddingRight: 2 });
-    } else if (preset === "street" || preset === "front") {
+    } else if (preset === "front") {
+      const { from, target } = path(0);
+      void c.setLookAt(from.x, from.y, from.z, target.x, target.y, target.z, animate);
+    } else if (preset === "street") {
       // worked out with the street below, then turned to its side
-      const b = preset === "front" ? house : box;
+      const b = box;
       const p = [ofSide(side, b.min.x, -b.max.z), ofSide(side, b.max.x, -b.min.z)];
       const wide = Math.abs(p[1].x - p[0].x);
       const mid = (p[0].x + p[1].x) / 2;
@@ -690,20 +744,9 @@ function Rig({ side, box, house, preset, frameToken, orbit }: { side: FrontSide;
         const [f, t] = [from, to].map((q) => new THREE.Vector3(...q).applyAxisAngle(UP, TURNED[side]));
         void c.setLookAt(f.x, f.y, f.z, t.x, t.y, t.z, animate);
       };
-      if (preset === "front") {
-        // straight on, like an elevation drawing, below the toolbar and high
-        // enough to look over the compound wall
-        const clear = Math.min(0.2, 62 / size.height);
-        const tall = (high + 1) / (1 - clear);
-        const all = Math.max(tall, (wide * 1.16 * size.height) / size.width);
-        const far = all / 0.63;
-        const middle = all > tall ? high * 0.62 : all / 2 - 0.7;
-        see([mid, Math.max(middle, Math.min(high * 0.95, 1.5 + far * 0.2)), front + far], [mid, middle, front]);
-      } else {
-        // from across the road, a little above eye level
-        const back = Math.max(9, high * 1.45, (wide * 1.25 * size.height) / size.width / 0.63);
-        see([mid + wide * 0.75, Math.max(2.4, high * 0.45), front + back], [mid, high * 0.46, front - 2]);
-      }
+      // from across the road, a little above eye level
+      const back = Math.max(9, high * 1.45, (wide * 1.25 * size.height) / size.width / 0.63);
+      see([mid + wide * 0.75, Math.max(2.4, high * 0.45), front + back], [mid, high * 0.46, front - 2]);
     } else {
       void c.rotateTo(Math.PI / 5 + TURNED[side], Math.PI / 3.3, animate);
       // a low window: keep the roof clear of the toolbar
@@ -711,18 +754,28 @@ function Rig({ side, box, house, preset, frameToken, orbit }: { side: FrontSide;
       void c.fitToSphere(sphere, animate);
     }
     // frameToken forces a re-frame on request
-  }, [side, box, house, preset, frameToken, size.width, size.height]);
-  useFrame((_, dt) => {
-    if (orbit) ref.current?.rotate(dt * 0.12, 0, false);
+  }, [side, box, path, preset, frameToken, size.width, size.height]);
+  useFrame(({ scene }, dt) => {
+    const c = ref.current;
+    if (!c || scene.userData.takingPhoto) return;
+    if (running) {
+      if (scene.userData.preparing || scene.userData.prepare || elapsed.current >= FRONT_TOUR_SECONDS) return;
+      elapsed.current = Math.min(FRONT_TOUR_SECONDS, elapsed.current + Math.min(dt, 0.1));
+      const { from, target } = path(elapsed.current / FRONT_TOUR_SECONDS);
+      void c.setLookAt(from.x, from.y, from.z, target.x, target.y, target.z, false);
+      if (elapsed.current === FRONT_TOUR_SECONDS) stopFrontTour?.();
+    } else if (orbit) c.rotate(dt * 0.12, 0, false);
   });
   return <CameraControls ref={ref} makeDefault minDistance={3} maxDistance={350} maxPolarAngle={Math.PI / 2.05} smoothTime={0.4} />;
 }
 
-function Shooter({ shotRef, photoRef, inside, renderRef }: { shotRef: BuildingSceneProps["shotRef"]; photoRef: BuildingSceneProps["photoRef"]; inside: boolean; renderRef: React.RefObject<(() => void) | null> }) {
-  const { gl, scene, camera, size } = useThree();
+function Shooter({ shotRef, photoRef, inside, takingPhoto, renderRef }: Pick<BuildingSceneProps, "shotRef" | "photoRef" | "takingPhoto"> & { inside: boolean; renderRef: React.RefObject<(() => void) | null> }) {
+  const { gl, scene, camera, size, get } = useThree();
   const draw = React.useCallback(() => (renderRef.current ? renderRef.current() : gl.render(scene, camera)), [renderRef, gl, scene, camera]);
   React.useEffect(() => {
     shotRef.current = (scale: number) => {
+      // A temporary preview can reuse the preserved frame. Save image still supersamples.
+      if (scale === 1) return gl.domElement.toDataURL("image/jpeg", 0.9);
       const prev = gl.getPixelRatio();
       const target = scale >= 4 ? 3840 : 1920;
       gl.setPixelRatio(Math.max(prev, target / Math.max(1, size.width)));
@@ -737,13 +790,20 @@ function Shooter({ shotRef, photoRef, inside, renderRef }: { shotRef: BuildingSc
     };
   }, [gl, scene, camera, size.width, shotRef, draw]);
   React.useEffect(() => {
-    if (!photoRef) return;
-    photoRef.current = (width, rays) =>
-      camera instanceof THREE.PerspectiveCamera && size.width > 0 ? new Photo(gl, scene, camera, { width, height: Math.round((width * size.height) / size.width / 2) * 2, inside, rays }) : null;
+    if (!photoRef || !takingPhoto || !(camera instanceof THREE.PerspectiveCamera)) return;
+    const view = camera.clone();
+    const { scene } = get();
+    scene.userData.takingPhoto = true;
+    photoRef.current = ({ edge, rays, best, lens }) => {
+      if (!size.width || !size.height) return null;
+      const dimensions = photoSize(edge, size.width / size.height);
+      return new Photo(gl, scene, photoCamera(view, lens), { ...dimensions, inside, rays, best });
+    };
     return () => {
       photoRef.current = null;
+      scene.userData.takingPhoto = false;
     };
-  }, [gl, scene, camera, size.width, size.height, photoRef, inside]);
+  }, [gl, get, camera, size.width, size.height, photoRef, inside, takingPhoto]);
   return null;
 }
 
@@ -803,7 +863,16 @@ export default function BuildingScene(props: BuildingSceneProps) {
   const top = last ? last.z + last.ftf + PARAPET : 3;
   const box = React.useMemo(() => new THREE.Box3(new THREE.Vector3(bounds.x0, 0, -bounds.y1), new THREE.Vector3(bounds.x1, top, -bounds.y0)), [bounds, top]);
   const crown = React.useMemo(() => Math.max(top, front ? crownOf(front) : 0), [front, top]);
-  const house = React.useMemo(() => new THREE.Box3(new THREE.Vector3(walls.x0, 0, -walls.y1), new THREE.Vector3(walls.x1, crown, -walls.y0)), [walls, crown]);
+  const house = React.useMemo(() => {
+    // An upper storey may project beyond the ground-floor walls.
+    const volume = new THREE.Box3(new THREE.Vector3(walls.x0, 0, -walls.y1), new THREE.Vector3(walls.x1, crown, -walls.y0));
+    for (const s of allStoreys.slice(1)) {
+      const b = planBounds({ ...s.plan, objects: [] });
+      volume.expandByPoint(new THREE.Vector3(b.x0, 0, -b.y1));
+      volume.expandByPoint(new THREE.Vector3(b.x1, 0, -b.y0));
+    }
+    return volume;
+  }, [walls, crown, allStoreys]);
   const cx = (bounds.x0 + bounds.x1) / 2;
   const cz = -(bounds.y0 + bounds.y1) / 2;
   const span = Math.max(bounds.x1 - bounds.x0, bounds.y1 - bounds.y0, 6);
@@ -820,11 +889,17 @@ export default function BuildingScene(props: BuildingSceneProps) {
     return [v.x, v.y, v.z];
   }, [walls, side]);
   const walled = !!allStoreys[0]?.plan.objects?.some((o) => o.item === "compound-wall" || o.item === "fence" || o.item.startsWith("gate-"));
+  const plot = React.useMemo(() => walled ? box : box.clone().expandByVector(new THREE.Vector3(YARD, 0, YARD)), [box, walled]);
   const visibleTop = storeys.length - 1;
   const renderRef = React.useRef<(() => void) | null>(null);
   const preparing = React.useRef<((busy: boolean) => void) | null>(null);
   const walkStorey = props.preset === "walk" ? allStoreys[Math.min(props.walkFloor ?? 0, allStoreys.length - 1)] : undefined;
-  const warm = props.hour < 8 || props.hour > 16.5;
+  const reflection = React.useMemo(() => walkStorey ? new FloorReflection(walkStorey.z, walkStorey.plan, walkStorey.ftf - SLAB, heights) : null, [walkStorey, heights]);
+  React.useEffect(() => () => reflection?.dispose(), [reflection]);
+  const detail = inside || props.preset === "front" || props.preset === "street";
+  const views = React.useMemo(() => detail ? new UprightViews(walkStorey?.plan) : null, [detail, walkStorey]);
+  React.useEffect(() => () => views?.dispose(), [views]);
+  const strength = inside ? 0.5 : 0.79;
   const night = nightAt(props.hour);
   const stage = props.preset === "walk" ? undefined : props.stage;
 
@@ -835,13 +910,18 @@ export default function BuildingScene(props: BuildingSceneProps) {
       shadows="percentage"
       onCreated={quickShaders}
       dpr={[1, 1.75]}
-      gl={{ antialias: true, preserveDrawingBuffer: true, toneMapping: THREE.NeutralToneMapping, toneMappingExposure: 1.06 }}
-      camera={{ fov: 35, near: 0.1, far: 2000, position: [cx + 30, 25, cz + 30] }}
+      gl={{ antialias: false, preserveDrawingBuffer: true, toneMapping: THREE.NeutralToneMapping, toneMappingExposure: 1.06 }}
+      camera={{ fov: EXTERIOR_FOV, near: 0.1, far: 2000, position: [cx + 30, 25, cz + 30] }}
     >
-      {night > 0.05 ? <DuskSky night={night} /> : <Sky distance={4500} sunPosition={[sun.x, sun.y, sun.z]} turbidity={6} rayleigh={props.hour < 8 || props.hour > 16.5 ? 2.5 : 1.2} mieCoefficient={0.004} mieDirectionalG={0.85} />}
+      {night > 0.05 ? (
+        <>
+          <DuskSky night={night} />
+          <SkyEnvironment sun={sun} warm strength={strength} night={night} resolution={inside ? 256 : 512} />
+        </>
+      ) : <Daylight sun={sun} strength={strength} hour={props.hour} resolution={inside ? 256 : 512} />}
       <fog attach="fog" args={[blend("#dfe9f1", "#2a2f49", night), 120, 420]} />
       <HourLooks hour={props.hour} glass={mats.glass} />
-      <SkyEnvironment sun={sun} warm={warm} strength={inside ? 0.5 : 0.9} night={night} />
+      <Uprights.Provider value={views}>
       <Lights dir={sun} lamp={lamp} hour={props.hour} cx={cx} cz={cz} span={span} top={top} inside={inside} />
       {(stage === undefined || stage >= 4) && (
         <group rotation={[0, TURNED[side], 0]}>
@@ -853,13 +933,18 @@ export default function BuildingScene(props: BuildingSceneProps) {
       <Exposure inside={inside} frame={stage !== undefined && stage < 4} />
       <LibraryWatch />
       <Ground cx={cx} cz={cz} see={stage !== undefined && stage <= 2} />
+      {allStoreys[0] && (stage === undefined || stage >= 4) && (
+        <YardGrass bounds={bounds} walls={walls} pad={walled ? 0 : YARD} plan={allStoreys[0].plan} />
+      )}
       {(stage === undefined || stage >= 3) && <Apron bounds={walls} mats={mats} />}
       {storeys[0] && (stage === undefined || stage >= 3) && <Plinth s={storeys[0]} mats={mats} />}
       {props.structure && stage !== undefined && stage < 4 && <StructureFrame model={props.structure} storeys={storeys} stage={stage} labels />}
+      <WalkFloor.Provider value={reflection}>
       {(stage === undefined || stage >= 2) && storeys.map((s, i) => (
         // inside, floors further away than the next one cannot be seen
         <group key={s.key} visible={!walkStorey || Math.abs(s.index - walkStorey.index) <= 1}>
         <StoreyMesh
+          side={side}
           mode={stage === undefined || stage >= 4 ? "full" : stage === 3 ? "walls" : "frame"}
           s={s}
           inside3d={inside}
@@ -875,15 +960,17 @@ export default function BuildingScene(props: BuildingSceneProps) {
       ))}
       {props.preset === "walk" && walkStorey ? (
         <>
-          <Walker storey={walkStorey} token={props.frameToken} nav={props.walkNav} />
+          <Walker storey={walkStorey} levels={allStoreys} onFloor={props.onWalkFloor} token={props.frameToken} nav={props.walkNav} />
           <RoomProbe plan={walkStorey.plan} z={walkStorey.z} top={walkStorey.ftf - SLAB} />
           {props.lightsOn !== false && <RoomLights storey={walkStorey} slab={SLAB} />}
         </>
       ) : (
-        <Rig side={side} box={box} house={house} preset={props.preset} frameToken={props.frameToken} orbit={props.orbit} />
+        <Rig side={side} box={props.preset === "front" ? plot : box} house={house} preset={props.preset} frameToken={props.frameToken} orbit={props.orbit} frontTour={props.frontTour} stopFrontTour={props.stopFrontTour} />
       )}
-      <AmbientOcclusion enabled idle renderRef={renderRef} onPreparing={preparing} />
-      <Shooter shotRef={props.shotRef} photoRef={props.photoRef} inside={inside} renderRef={renderRef} />
+      <AmbientOcclusion enabled idle plot={detail && !inside ? plot : undefined} renderRef={renderRef} onPreparing={preparing} />
+      </WalkFloor.Provider>
+      </Uprights.Provider>
+      <Shooter shotRef={props.shotRef} photoRef={props.photoRef} takingPhoto={props.takingPhoto} inside={inside} renderRef={renderRef} />
     </Canvas>
     </>
   );

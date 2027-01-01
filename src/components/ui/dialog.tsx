@@ -26,7 +26,7 @@ export function DialogContent({
       >
         {children}
         {!hideClose && (
-          <D.Close className="absolute right-4 top-4 rounded-md p-1 text-muted-foreground transition hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+          <D.Close className="absolute right-3 top-3 rounded-md p-2 text-muted-foreground transition hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
             <X className="size-4" />
             <span className="sr-only">Close</span>
           </D.Close>
@@ -43,7 +43,7 @@ export function DialogFooter({ className, ...props }: React.HTMLAttributes<HTMLD
   return <div className={cn("flex flex-col-reverse gap-2 sm:flex-row sm:justify-end", className)} {...props} />;
 }
 export function DialogTitle({ className, ...props }: React.ComponentProps<typeof D.Title>) {
-  return <D.Title className={cn("text-base font-semibold tracking-tight", className)} {...props} />;
+  return <D.Title className={cn("font-display text-xl font-bold tracking-tight", className)} {...props} />;
 }
 export function DialogDescription({ className, ...props }: React.ComponentProps<typeof D.Description>) {
   return <D.Description className={cn("text-sm text-muted-foreground", className)} {...props} />;

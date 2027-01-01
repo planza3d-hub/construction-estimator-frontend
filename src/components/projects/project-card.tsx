@@ -13,15 +13,15 @@ export function ProjectCard({ project: p, typeLabel, to = "projects" }: { projec
   return (
     <Link
       href={`/${to}/${p.id}`}
-      className="group flex flex-col overflow-hidden rounded-2xl border bg-card transition duration-300 hover:-translate-y-1 hover:border-foreground/20 hover:shadow-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="group flex flex-col overflow-hidden rounded-2xl border bg-card transition duration-150 hover:border-foreground/40 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <span className="model-stage relative block h-48 overflow-hidden">
+      <span className="model-stage relative block h-48 overflow-hidden border-b">
         <ProjectModel id={p.id} name={p.name} className="absolute inset-x-5 bottom-3 top-8" />
         <span className="absolute right-3 top-3"><StatusBadge status={p.status} /></span>
       </span>
       <span className="flex flex-1 flex-col p-4">
         <span className="flex items-baseline justify-between gap-3">
-          <span className="truncate font-semibold tracking-tight">{p.name}</span>
+          <span className="truncate font-display text-lg font-bold tracking-tight">{p.name}</span>
           {cost && p.latest_total && <span className="tabular shrink-0 font-semibold">{formatINRCompact(p.latest_total)}</span>}
         </span>
         <span className="truncate text-[13px] text-muted-foreground">{p.client_name || typeLabel}</span>

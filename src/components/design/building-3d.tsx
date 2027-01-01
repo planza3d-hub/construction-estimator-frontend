@@ -21,7 +21,7 @@ import { sampleHome } from "@/lib/design/sample-home";
 import { storeys } from "@/lib/design/storeys";
 import { applyFront } from "@/lib/design/front-apply";
 import { FrontPanel } from "./front-panel";
-import { RealPhoto, type TakePhoto } from "./real-photo";
+import { LIGHTS, RealPhoto, type PhotoSession, type TakePhoto } from "./real-photo";
 
 const Scene = dynamic(() => import("./building-scene"), {
   ssr: false,
@@ -68,6 +68,7 @@ export function Building3D({
   like,
   visitor,
   startFront,
+  startWalking,
 }: {
   plans: FloorPlan[];
   intake?: ProjectIntake | null;
@@ -90,6 +91,7 @@ export function Building3D({
   visitor?: boolean;
   /** Start before the house with the front elevation panel open; the id of a look puts it on. */
   startFront?: string | null;
+  startWalking?: boolean;
 }) {
   const [designing, setDesigning] = React.useState(!!concept);
   const [fronting, setFronting] = React.useState(!!startFront && !concept);
@@ -116,8 +118,10 @@ export function Building3D({
   const [roof, setRoof] = React.useState(true);
   const [hour, setHour] = React.useState(10.5);
   const [wall, setWall] = React.useState(WALL_COLOURS[0].value);
-  const [preset, setPreset] = React.useState<ViewPreset>(concept ? "walk" : startFront ? "front" : "aerial");
+  const [preset, setPreset] = React.useState<ViewPreset>(concept ? "walk" : startFront ? "front" : startWalking ? "walk" : "aerial");
   const [orbit, setOrbit] = React.useState(false);
+  const [frontTour, setFrontTour] = React.useState(false);
+  const stopFrontTour = React.useCallback(() => setFrontTour(false), []);
   const [token, setToken] = React.useState(0);
   const [paletteOpen, setPaletteOpen] = React.useState(false);
   const [walkFloor, setWalkFloor] = React.useState(() => {
@@ -188,6 +192,7 @@ export function Building3D({
     return () => clearInterval(t);
   }, [playing]);
   const play = () => {
+    stopFrontTour();
     setStructView(true);
     setStage(0);
     setPlaying(true);
@@ -196,7 +201,7 @@ export function Building3D({
   const shot = React.useRef<BuildingSceneProps["shotRef"]["current"]>(null);
 
   const takePhoto = React.useRef<TakePhoto>(null);
-  const [photo, setPhoto] = React.useState<{ view: string | null } | null>(null);
+  const [photo, setPhoto] = React.useState<PhotoSession | null>(null);
 
   const [seenLen, setSeenLen] = React.useState(list.length);
   if (seenLen !== list.length) {
@@ -245,16 +250,20 @@ export function Building3D({
         roof={walking || (roof && upTo === list.length)}
         ceilingOnTop={walking || roof}
         walkFloor={walkFloor}
-        lightsOn={lightsOn}
+        onWalkFloor={setWalkFloor}
+        lightsOn={photo?.hour === LIGHTS.Lamps || lightsOn}
         heights={heights}
         finishes={intake?.finishes ?? null}
-        hour={hour}
+        hour={photo?.hour ?? hour}
         wallColour={wall}
         preset={preset}
         orbit={orbit}
+        frontTour={frontTour}
+        stopFrontTour={stopFrontTour}
         frameToken={token}
         shotRef={shot}
         photoRef={takePhoto}
+        takingPhoto={!!photo}
         structure={structure}
         stage={structView && !walking ? stage : undefined}
         walkNav={walkNav}
@@ -307,14 +316,14 @@ export function Building3D({
           setDraft={setFrontDraft}
           onKeep={onPlanEdit}
           onClose={() => (setFronting(false), setFrontDraft(null))}
-          face={() => (setPreset("front"), setRoof(true), setShowUpTo(list.length), setToken((t) => t + 1))}
+          face={() => (stopFrontTour(), setPreset("front"), setRoof(true), setShowUpTo(list.length), setToken((t) => t + 1))}
           hour={hour}
           setHour={setHour}
           shot={(scale) => shot.current?.(scale)}
         />
       )}
 
-      {photo && <RealPhoto take={(w, r) => takePhoto.current?.(w, r) ?? null} view={photo.view} title={title} onClose={() => setPhoto(null)} />}
+      {photo && <RealPhoto take={takePhoto} session={photo} inside={walking} title={title} onHour={(hour) => setPhoto({ ...photo, hour })} onClose={() => setPhoto(null)} />}
 
       {/* view toolbar */}
       <div className={beside}>
@@ -326,7 +335,7 @@ export function Building3D({
               ["front", "Front"],
               ["street", "Street"],
               ["top", "Top"],
-              ["walk", "Walk inside"],
+              ["walk", "Walk inside · 6 ft"],
             ] as const
           ).map(([v, label]) => (
             <button
@@ -334,6 +343,8 @@ export function Building3D({
               role="radio"
               aria-checked={preset === v}
               onClick={() => {
+                stopFrontTour();
+                setOrbit(false);
                 setPreset(v);
                 setDrafts([]);
                 setDesigning(false);
@@ -347,6 +358,28 @@ export function Building3D({
           ))}
         </div>
         <div className="mx-0.5 h-5 w-px bg-border" />
+        {!walking && (
+          <Button
+            variant={frontTour ? "default" : "soft"}
+            size="sm"
+            className="h-7 whitespace-nowrap px-2 text-xs"
+            aria-pressed={frontTour}
+            title={frontTour ? "Stop at this angle" : "See the complete front elevation from both sides"}
+            onClick={() => {
+              if (frontTour) return stopFrontTour();
+              setPlaying(false);
+              setStructView(false);
+              setOrbit(false);
+              setPaletteOpen(false);
+              setRoof(true);
+              setShowUpTo(list.length);
+              setPreset("front");
+              setFrontTour(true);
+            }}
+          >
+            {frontTour ? <><Pause /> Stop tour</> : <><Play /> Front tour</>}
+          </Button>
+        )}
         {!walking && !visitor && (
           <Button
             variant={fronting ? "soft" : "default"}
@@ -354,6 +387,8 @@ export function Building3D({
             className="h-7 px-2.5 text-xs"
             aria-pressed={fronting}
             onClick={() => {
+              stopFrontTour();
+              setOrbit(false);
               setStructView(false);
               setPlaying(false);
               setPaletteOpen(false);
@@ -376,6 +411,7 @@ export function Building3D({
               className="h-7 px-2 text-xs"
               aria-pressed={structView}
               onClick={() => {
+                stopFrontTour();
                 setPlaying(false);
                 setStructView((v) => !v);
               }}
@@ -405,7 +441,7 @@ export function Building3D({
         )}
         {!walking && (
           <Tooltip content={orbit ? "Stop orbit" : "Slowly orbit the building"}>
-            <Button variant={orbit ? "soft" : "ghost"} size="icon-sm" aria-pressed={orbit} aria-label="Orbit" onClick={() => setOrbit((v) => !v)}>
+            <Button variant={orbit ? "soft" : "ghost"} size="icon-sm" aria-pressed={orbit} aria-label="Orbit" onClick={() => { stopFrontTour(); setOrbit((v) => !v); }}>
               <Orbit />
             </Button>
           </Tooltip>
@@ -423,8 +459,11 @@ export function Building3D({
             size="sm"
             className="h-7 px-2.5 text-xs"
             onClick={() => {
+              stopFrontTour();
               setOrbit(false);
-              setPhoto({ view: shot.current?.(1) ?? null });
+              setPlaying(false);
+              walkNav.stopTour?.();
+              setPhoto({ view: shot.current?.(1) ?? null, hour: null });
             }}
           >
             <Aperture /> Real photo
@@ -496,17 +535,17 @@ export function Building3D({
           </button>
         </div>
       )}
-      {!walking && !info && (
+      {!walking && !info && !frontTour && (
         <Button variant="outline" size="sm" className={cn("absolute bottom-3 left-3 h-8 bg-card/90 px-2.5 text-xs shadow-lg backdrop-blur", fronting && "hidden")} onClick={() => setInfo(true)}>
           <ChevronUp /> Floors and sun
         </Button>
       )}
-      <div className={cn((walking ? !more : !info) && "hidden", "absolute bottom-3 left-3 w-52 space-y-2 rounded-xl border bg-card/90 p-2.5 text-xs @4xl:w-64 @4xl:space-y-3 @4xl:p-3 short:w-52! short:space-y-2! short:p-2.5! shadow-lg backdrop-blur", panel && (walking ? "max-sm:hidden" : "hidden"))}>
+      <div className={cn((walking ? !more : !info || frontTour) && "hidden", "absolute bottom-3 left-3 w-52 space-y-2 rounded-xl border bg-card/90 p-2.5 text-xs @4xl:w-64 @4xl:space-y-3 @4xl:p-3 short:w-52! short:space-y-2! short:p-2.5! shadow-lg backdrop-blur", panel && (walking ? "max-sm:hidden" : "hidden"))}>
         {walking ? (
           <div>
             <div className="mb-1.5 flex items-center justify-between font-medium">
               <span className="flex items-center gap-1.5">
-                <Footprints className="size-3.5 text-muted-foreground" /> Walking on
+                <Footprints className="size-3.5 text-muted-foreground" /> 6 ft eye level
               </span>
               <span className="ml-auto truncate text-muted-foreground">{list[Math.min(walkFloor, list.length - 1)]?.label}</span>
               {hide}
@@ -571,6 +610,22 @@ export function Building3D({
             <span className="tabular-nums text-muted-foreground">{time}</span>
           </div>
           <Slider value={[hour]} min={6.5} max={19.5} step={0.5} onValueChange={([v]) => setHour(v)} aria-label="Time of day" />
+          <div className="mt-2 flex gap-0.5 rounded-lg bg-muted p-0.5" role="group" aria-label="Lighting presets">
+            {Object.entries(LIGHTS).map(([name, at]) => (
+              <button
+                key={name}
+                type="button"
+                aria-pressed={at === hour && (!walking || name !== "Lamps" || lightsOn)}
+                className="h-6 flex-1 rounded-md px-0.5 text-[10px] font-medium text-muted-foreground hover:text-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm @4xl:text-[11px]"
+                onClick={() => {
+                  setHour(at);
+                  if (walking && name === "Lamps") setLightsOn(true);
+                }}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
       {structView && !walking && (

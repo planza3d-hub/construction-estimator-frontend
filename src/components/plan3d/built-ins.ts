@@ -4,7 +4,8 @@
 // designed.ts: x right, y up from the base, z towards the front.
 import * as THREE from "three";
 import type { PlacedObject } from "@/lib/types";
-import { cushion, disc, lathe, pillow, rod, type Put } from "./designed";
+import { cushion, disc, lathe, pillow, plant, rod, type Put } from "./designed";
+import { pothos } from "./greenery";
 import { glowMaterial, libraryMaterial } from "./library";
 import { shade } from "./pictures";
 import { roundedBox } from "./realism";
@@ -21,8 +22,10 @@ export function gloss(color: string): THREE.MeshPhysicalMaterial {
   return m;
 }
 const mirror = new THREE.MeshStandardMaterial({ color: "#e9eced", metalness: 1, roughness: 0.02 });
+mirror.userData.reflecting = "mirror";
 const gap = new THREE.MeshStandardMaterial({ color: "#1c1815", roughness: 1 });
 const flat = new THREE.PlaneGeometry(1, 1);
+const ringVase = new THREE.TorusGeometry(0.061, 0.025, 12, 32);
 const GOLD = "#c9a24b";
 const COPPER = "#a9683f";
 const WARM = TONE.warm;
@@ -97,8 +100,12 @@ function trinket(put: Put, i: number, x: number, y: number, z: number, w: number
 
 function handle(put: Put, x: number, y: number, len: number, z: number, color: string, wide = 0.014) {
   const m = libraryMaterial("metal", color);
-  put(roundedBox(wide, len, 0.014, 0.004), m, [x, y, z + 0.026]);
-  for (const s of [-1, 1]) put(roundedBox(0.01, 0.014, 0.024, 0.003), m, [x, y + s * (len / 2 - 0.05), z + 0.012]);
+  put(roundedBox(wide, len, 0.016, 0.006), m, [x, y, z + 0.034]);
+  for (const s of [-1, 1]) {
+    const cy = y + s * (len / 2 - 0.05);
+    put(rod(0.014, 0.005), m, [x, cy, z + 0.002], [Math.PI / 2, 0, 0]);
+    put(rod(0.008, 0.024), m, [x, cy, z + 0.006], [Math.PI / 2, 0, 0]);
+  }
 }
 
 function wardrobe(put: Put, o: PlacedObject, w: number, d: number, h: number, style: string) {
@@ -230,12 +237,23 @@ function dresser(put: Put, o: PlacedObject, w: number, d: number, h: number, sty
   for (let i = 0; i < 5; i++) {
     const sy = my - mh / 2 + 0.06 + i * 0.19;
     board(put, wood, -mw / 2 + 0.02, -0.005, sy, sy + 0.015, -d / 2 + 0.05, -d / 2 + 0.15);
+    if (i > 0) {
+      const x = -mw * 0.235;
+      put(roundedBox(mw * 0.41, 0.006, 0.008, 0.002), glowMaterial("#ffce86", 4), [x, sy - 0.003, -d / 2 + 0.126], undefined, false);
+      wash(put, mw * 0.43, 0.17, [x, sy - 0.085, -d / 2 + 0.054], [0, 0, Math.PI], 0.49);
+    }
     if (i < 4) vase(put, -mw * 0.33 + (i % 2) * 0.1, sy + 0.015, -d / 2 + 0.1, 0.42, ["#e9e4da", "#4a4643", "#b58a4a", "#8c9279"][i]);
+    else {
+      vase(put, -mw * 0.25, sy + 0.015, -d / 2 + 0.10, 0.51, "#837954");
+      plant(put, pothos(0.045, 0.45), [-mw * 0.25, sy + 0.13, -d / 2 + 0.10]);
+    }
   }
   wash(put, mw, 0.3, [0, my + mh / 2 + 0.15, -d / 2 + 0.004], [0, 0, 0], 0.4);
   // table lamp
-  put(lathe([[0, 0], [0.055, 0], [0.06, 0.02], [0.02, 0.05], [0.045, 0.1], [0.02, 0.17], [0, 0.18]]), gloss("#efe6d8"), [w * 0.34, y, -0.04]);
-  put(lathe([[0.1, 0], [0.065, 0.12]], 32), glowMaterial("#ffdcae", 1.6), [w * 0.34, y + 0.17, -0.04], undefined, false);
+  put(lathe([[0, 0], [0.04, 0], [0.055, 0.016], [0.062, 0.043], [0.064, 0.068], [0.057, 0.105], [0.043, 0.131], [0.015, 0.145], [0.013, 0.18], [0, 0.18]]), gloss("#efe6d8"), [w * 0.34, y, -0.04]);
+  put(lathe([[0.098, 0], [0.101, 0.003], [0.067, 0.129], [0.064, 0.131]], 56), glowMaterial("#ffcc89", 3.15), [w * 0.34, y + 0.17, -0.04], undefined, false);
+  put(sheet(0.58, 0.36), poolMaterial("#ffb665", 1.24), [w * 0.34, y + 0.003, 0], [-Math.PI / 2, 0, 0], false);
+  put(sheet(0.72, 0.76), poolMaterial("#ffc474", 0.88), [w * 0.34, y + 0.24, -d / 2 + 0.005], undefined, false);
   bottles(put, -w * 0.3, y, 0);
   stool(put, 0, d / 2 - 0.05, o.second ?? "#cfc4b4");
 }
@@ -258,7 +276,7 @@ export function tvWall(put: Put, o: PlacedObject, w: number, d: number, h: numbe
   const mw = w - 2 * tower;
   board(put, stone, -mw / 2, mw / 2, u1, band, back, back + 0.06);
   put(roundedBox(mw - 0.04, 0.01, 0.014, 0.003), glowMaterial(WARM, 6), [0, band - 0.007, back + 0.075], undefined, false);
-  wash(put, mw, 0.75, [0, band - 0.375, back + 0.063], [0, 0, Math.PI], 0.75);
+  wash(put, mw, 0.38, [0, band - 0.19, back + 0.063], [0, 0, Math.PI], 1.2);
   for (const s of [-1, 1]) {
     put(roundedBox(0.01, band - u1 - 0.06, 0.012, 0.003), glowMaterial(WARM, 5), [s * (mw / 2 - 0.008), (band + u1) / 2, back + 0.068], undefined, false);
     wash(put, band - u1, 0.3, [s * (mw / 2 - 0.15), (band + u1) / 2, back + 0.064], [0, 0, (s * Math.PI) / 2], 0.45);
@@ -300,7 +318,7 @@ export function tvWall(put: Put, o: PlacedObject, w: number, d: number, h: numbe
   }
   board(put, top, -w / 2 - 0.01, w / 2 + 0.01, u1 - 0.022, u1 + 0.012, back, d / 2 + 0.012, 0.004);
   put(roundedBox(w - 0.1, 0.01, 0.02, 0.003), glowMaterial(WARM, 6), [0, u0 - 0.007, d / 2 - 0.08], undefined, false);
-  wash(put, w - 0.05, 0.95, [0, 0.02, -d / 2 + 0.49], [-Math.PI / 2, 0, Math.PI], 0.6);
+  wash(put, w - 0.05, 0.72, [0, 0.02, -d / 2 + 0.38], [-Math.PI / 2, 0, Math.PI], 0.45);
   // television and soundbar
   const tw = Math.min(1.45, mw * 0.72);
   const th = tw * 0.565;
@@ -309,10 +327,81 @@ export function tvWall(put: Put, o: PlacedObject, w: number, d: number, h: numbe
   put(roundedBox(tw, th, 0.03, 0.006), black, [0, ty, back + 0.095]);
   put(roundedBox(tw - 0.012, th - 0.012, 0.004, 0.001), screen, [0, ty, back + 0.112]);
   put(roundedBox(tw * 0.62, 0.06, 0.07, 0.012), libraryMaterial("paint", "#222223"), [0, u1 + 0.075, back + 0.11]);
+  if (mw > 1.44) {
+    vase(put, -mw / 2 + 0.14, u1 + 0.012, back + 0.18, 0.82, "#ab9375");
+    plant(put, pothos(0.057, 0.3), [-mw / 2 + 0.14, u1 + 0.20, back + 0.18]);
+    put(ringVase, gloss("#ece2cd"), [-mw / 2 + 0.33, u1 + 0.098, back + 0.18], [0, 0.3, 0]);
+  }
 }
 
 /** Width of the hung bedside tables on each side of a cane bed. */
 export const WING = 0.46;
+
+// One repeat per stitched cell. UVs follow the sheet around the bed,
+// including the sides. A real texture also works in the photo renderer.
+function quiltFabric(color: string) {
+  const key = "quilt|" + color;
+  const old = cache.get(key);
+  if (old) return old;
+  const size = 128;
+  const pixels = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const edge = Math.min(x, y, size - 1 - x, size - 1 - y);
+    const seam = 0.14 * Math.exp(-edge / 6) + (edge < 2 ? 0.28 : 0);
+    const fibre = Math.sin((x + y) * Math.PI / 2) * 0.045 + Math.cos(y * Math.PI) * 0.02;
+    const thread = edge === 0 && (x + y) % 9 < 5 ? 0.21 : 0;
+    const tone = Math.round(235 * (1 - seam + fibre + thread));
+    pixels.set([tone, tone, tone, 255], (y * size + x) * 4);
+  }
+  const map = new THREE.DataTexture(pixels, size, size);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.minFilter = THREE.LinearMipmapLinearFilter;
+  map.magFilter = THREE.LinearFilter;
+  map.anisotropy = 8;
+  map.generateMipmaps = map.needsUpdate = true;
+  const material = new THREE.MeshPhysicalMaterial({
+    map, color, roughness: 0.94, sheen: 0.32, sheenRoughness: 0.86, sheenColor: color,
+    bumpMap: map, bumpScale: 0.085,
+  });
+  cache.set(key, material);
+  return material;
+}
+
+/** The woven throw follows the crown of the duvet and hangs over both edges. */
+function bedThrow(width: number) {
+  const key = `throw|${width.toFixed(3)}`;
+  const known = planes.get(key);
+  if (known) return known;
+  const half = Math.max(0.1, width / 2);
+  const radius = 0.085;
+  const flat = half - 0.055;
+  // Four intervals across each stitched pocket. Displace along the fold
+  // normal so the quilting follows the cloth all the way down both sides.
+  const cols = Math.min(38, Math.round((flat + 0.31) * 27));
+  const g = new THREE.PlaneGeometry(2 * (flat + 0.31), 0.62, 4 * cols, 40).rotateX(-Math.PI / 2);
+  const p = g.getAttribute("position");
+  const uv = g.getAttribute("uv");
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i);
+    const edge = Math.max(0, Math.abs(x) - flat);
+    const angle = Math.min(Math.PI / 2, edge / radius);
+    const wave = Math.sin(z * 35 - x * 3) + 0.45 * Math.sin(z * 52 + x * 9);
+    const u = uv.getX(i), v = uv.getY(i);
+    uv.setXY(i, u * cols, v * 10);
+    const pocket = Math.abs(Math.sin(u * cols * Math.PI) * Math.sin(v * 10 * Math.PI));
+    const quilting = 0.006 * Math.sqrt(pocket) + 0.001 * Math.sin(146 * x + z * 23) * pocket;
+    const fold = wave * (0.006 + edge * 0.016) + 0.004 * Math.cos(x * 14 + z * 6) + quilting;
+    const crown = 0.023 * Math.max(0, 1 - (x / half) ** 2);
+    const down = Math.max(0, edge - Math.PI * radius / 2);
+    const side = Math.min(flat, Math.abs(x)) + (radius + fold) * Math.sin(angle);
+    const top = 0.582 + crown - radius + (radius + fold) * Math.cos(angle) - down;
+    p.setXYZ(i, Math.sign(x) * side, top, z + 0.016 * Math.sin(x * 5 + 0.5) + 0.014 * x);
+  }
+  g.computeVertexNormals();
+  planes.set(key, g);
+  return g;
+}
 
 function bed(put: Put, o: PlacedObject, w: number, d: number, h: number, style: string, accent: string) {
   const wood = libraryMaterial(o.material!, o.color!);
@@ -330,7 +419,7 @@ function bed(put: Put, o: PlacedObject, w: number, d: number, h: number, style: 
   put(cushion(bw + 0.022, 0.07, 0.24, 0.034, 0.012), white, [0, 0.555, d / 2 - len + 0.1]);
   // throw across the foot
   const cover = style === "panelled" || style === "upholstered" ? accent : second;
-  put(cushion(bw + 0.05, 0.215, 0.62, 0.075, 0.026), libraryMaterial("weave", cover), [0, 0.458, d / 2 - 0.62]);
+  put(bedThrow(bw), quiltFabric(shade(cover, 1.2)), [0, 0, d / 2 - 0.62]);
   const pw = bw > 1.3 ? Math.min(0.74, bw / 2 - 0.06) : bw - 0.2;
   const sides = bw > 1.3 ? [-1, 1] : [0];
   for (const s of sides) {
@@ -338,8 +427,8 @@ function bed(put: Put, o: PlacedObject, w: number, d: number, h: number, style: 
     put(cushion(pw * 0.94, 0.15, 0.42, 0.07, 0.04), white, [s * (bw / 4), 0.64, back + 0.44], [0.75, -s * 0.05, 0]);
   }
   if (bw > 1.3) {
-    put(pillow(0.42, 0.15), libraryMaterial("boucle", shade(accent, 1)), [-0.16, 0.73, back + 0.62], [-0.42, 0.12, 0.05]);
-    put(pillow(0.38, 0.14), libraryMaterial("weave", second), [0.24, 0.715, back + 0.63], [-0.46, -0.14, -0.06]);
+    put(pillow(0.43, 0.17), libraryMaterial("boucle", shade(accent, 1)), [-0.22, 0.74, back + 0.62], [-0.32, 0.21, 0.075]);
+    put(pillow(0.4, 0.16), libraryMaterial("weave", second), [0.21, 0.728, back + 0.65], [-0.39, -0.12, -0.08]);
   }
   if (style === "cane") {
     const cane = libraryMaterial("weave", "#cdb994");

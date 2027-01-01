@@ -25,7 +25,7 @@ export function Field({
   aside?: React.ReactNode;
 }) {
   return (
-    <div className={cn("flex min-w-0 flex-col gap-1.5", className)}>
+    <div className={cn("flex min-w-0 flex-col gap-2", className)}>
       {(label || aside) && (
         <div className="flex min-h-4 items-center justify-between gap-2">
           {label && (

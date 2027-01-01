@@ -25,7 +25,7 @@ export default function FrontsPage() {
     <PageContainer>
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">Front elevation</h1>
+          <h1 className="text-[1.75rem] font-extrabold tracking-[-0.035em] sm:text-4xl">Front elevation</h1>
           <p className="max-w-2xl text-sm text-muted-foreground">Show a photo of a house front you love, or say it in words. It is laid out on your own walls, windows and balconies, drawn to scale and added to the BOQ.</p>
         </div>
         {list.length > 0 && (

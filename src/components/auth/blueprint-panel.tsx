@@ -1,20 +1,14 @@
-import { PHOTOS, lines, sizes } from "@/components/welcome/photos";
+import Image from "next/image";
 import s from "./blueprint-panel.module.css";
 
-/** Beside the sign-in form: the drawing becomes the home. */
 export function BlueprintPanel() {
   return (
     <div className={s.panel}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img {...sizes(PHOTOS.villa)} sizes="100vw" alt="" />
-      <div className={s.wipe}>
-        <div>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img {...lines(PHOTOS.villa)} sizes="100vw" alt="" />
-        </div>
+      <div className={s.objects}>
+        <Image src="/brand/mockup/notebook.png" alt="" width={1194} height={1005} sizes="42vw" />
+        <Image src="/brand/mockup/pencil.png" alt="" width={62} height={869} sizes="4vw" />
       </div>
-      <span className={s.edge} aria-hidden />
-      <p>Walk into the home while it&rsquo;s still a drawing.</p>
+      <p>From drawing to keys.</p>
     </div>
   );
 }

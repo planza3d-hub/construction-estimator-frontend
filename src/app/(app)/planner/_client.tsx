@@ -135,7 +135,7 @@ export default function PlanMaker() {
     <div className="mx-auto w-full max-w-[1760px] px-4 py-5 sm:px-6">
       <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Plan maker</h1>
+          <h1 className="text-[1.75rem] font-extrabold tracking-[-0.035em] sm:text-4xl">Plan maker</h1>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Tell us about the site and the family. You get complete floor plans to compare, change and open in the design studio.</p>
         </div>
         {round && !three && (

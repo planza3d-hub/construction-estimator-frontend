@@ -1,23 +1,24 @@
 import type { Do } from "@/lib/auth";
-import { Calculator, FolderKanban, LayoutDashboard, Megaphone, BookOpenText, HardHat, PencilRuler, Settings, Shapes, Wand2, Building2, FileText, Flame, Rotate3d, LifeBuoy } from "lucide-react";
+import { BookOpenText, Flame, Rotate3d, type LucideIcon } from "lucide-react";
+import { Dashboard, Projects, PlanMaker, DesignStudio, RoomConcepts, FrontElevation, Sites, Documents, Marketing, Rates, Settings, HelpCenter } from "@/components/brand/icons";
 
-/** `group` starts a new block in the menu. */
-export const NAV: { href: string; label: string; icon: typeof Settings; exact?: boolean; needs?: Do; group?: string }[] = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, exact: true },
-  { href: "/projects", label: "Projects", icon: FolderKanban },
+type Destination = { href: string; label: string; icon: LucideIcon; exact?: boolean; needs?: Do; group?: "Design" | "Business" | "Account" };
+export const NAV: Destination[] = [
+  { href: "/dashboard", label: "Dashboard", icon: Dashboard, exact: true },
+  { href: "/projects", label: "Projects", icon: Projects },
+  { href: "/planner", label: "Plan maker", icon: PlanMaker, group: "Design" },
+  { href: "/design", label: "Design studio", icon: DesignStudio, group: "Design" },
+  { href: "/concepts", label: "Room concepts", icon: RoomConcepts, group: "Design" },
+  { href: "/fronts", label: "Front elevation", icon: FrontElevation, group: "Design" },
   { href: "/trends", label: "Trends", icon: Flame, group: "Design" },
-  { href: "/planner", label: "Plan maker", icon: Shapes },
-  { href: "/design", label: "Design studio", icon: PencilRuler },
-  { href: "/concepts", label: "Room concepts", icon: Wand2 },
-  { href: "/fronts", label: "Front elevation", icon: Building2 },
-  { href: "/sites", label: "Sites", icon: HardHat, group: "Business" },
-  { href: "/visits", label: "Property visits", icon: Rotate3d },
-  { href: "/documents", label: "Documents", icon: FileText },
-  { href: "/marketing", label: "Marketing", icon: Megaphone, needs: "see_marketing" },
-  { href: "/rates", label: "Rates", icon: Calculator, needs: "see_cost", group: "Company" },
-  { href: "/norms", label: "Norms", icon: BookOpenText },
-  { href: "/settings", label: "Settings", icon: Settings },
-  { href: "/help", label: "Help center", icon: LifeBuoy },
+  { href: "/sites", label: "Sites", icon: Sites, group: "Business" },
+  { href: "/documents", label: "Documents", icon: Documents, group: "Business" },
+  { href: "/marketing", label: "Marketing", icon: Marketing, needs: "see_marketing", group: "Business" },
+  { href: "/visits", label: "Property visits", icon: Rotate3d, group: "Business" },
+  { href: "/rates", label: "Rates", icon: Rates, needs: "see_cost", group: "Business" },
+  { href: "/norms", label: "Norms", icon: BookOpenText, group: "Business" },
+  { href: "/settings", label: "Settings", icon: Settings, group: "Account" },
+  { href: "/help", label: "Help center", icon: HelpCenter, group: "Account" },
 ];
 
 export function isActive(pathname: string, href: string, exact?: boolean): boolean {

@@ -114,6 +114,30 @@ function texture(name: string, map: "color" | "normal" | "rough"): Promise<THREE
 /** Colour maps are stored at 1/1.6 so that light parts are not cut off. */
 const HEADROOM = 1.6;
 
+let turf: THREE.MeshStandardMaterial | undefined;
+/** Both the landscape and placed lawns use the same local scan. Keep a
+ * procedural fallback while the library textures decode. */
+export function grassMaterial(): THREE.MeshStandardMaterial {
+  if (turf) return turf;
+  const fallback = realSurfaces().grass;
+  const m = new THREE.MeshStandardMaterial({ map: fallback.map, bumpMap: fallback.bump, bumpScale: 0.7, roughness: 1 });
+  turf = m;
+  void Promise.all([texture("garden", "color"), texture("garden", "normal")]).then(([map, normal]) => {
+    if (map) {
+      m.map = map;
+      m.color.set("#98c97b");
+    }
+    if (normal) {
+      m.bumpMap = null;
+      m.normalMap = normal;
+      m.normalScale.setScalar(0.62);
+    }
+    m.needsUpdate = true;
+    libraryLoaded();
+  });
+  return m;
+}
+
 /**
  * A floor that mirrors the room it is in: the room's picture (RoomProbe) is
  * projected onto the real walls instead of a sphere far away.
@@ -121,6 +145,12 @@ const HEADROOM = 1.6;
 export function mirrorRoom(m: THREE.MeshPhysicalMaterial, low: THREE.Vector3, high: THREE.Vector3, eye: THREE.Vector3): THREE.MeshPhysicalMaterial {
   const c = m.clone();
   c.roughness *= 0.6;
+  // A polished stone or sealed tile has a thin, smoother layer over the
+  // rough base. Leave timber, textured finishes and existing glazes alone.
+  if (m.roughness <= 0.45 && !m.clearcoat && !m.metalness) {
+    c.clearcoat = 0.91;
+    c.clearcoatRoughness = Math.max(0.095, c.roughness * 0.6);
+  }
   const u = { roomLow: { value: low }, roomHigh: { value: high }, roomEye: { value: eye } };
   c.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
@@ -130,10 +160,12 @@ export function mirrorRoom(m: THREE.MeshPhysicalMaterial, low: THREE.Vector3, hi
       .replace(
         "#include <envmap_physical_pars_fragment>",
         THREE.ShaderChunk.envmap_physical_pars_fragment.replace(
-          "reflectVec = inverseTransformDirection( reflectVec, viewMatrix );",
-          `reflectVec = inverseTransformDirection( reflectVec, viewMatrix );
-          vec3 far = max((roomHigh - vRoom) / reflectVec, (roomLow - vRoom) / reflectVec);
-          reflectVec = normalize(vRoom + reflectVec * max(0.0, min(min(far.x, far.y), far.z)) - roomEye);`,
+          "reflectVec = transformDirectionByInverseViewMatrix( reflectVec, viewMatrix );",
+          `$&
+          // Intersect the reflected ray with the room before sampling the probe.
+          vec3 safeDir = mix(reflectVec, vec3(1e-6), lessThan(abs(reflectVec), vec3(1e-6)));
+          vec3 wall = max((roomHigh - vRoom) / safeDir, (roomLow - vRoom) / safeDir);
+          reflectVec = normalize(vRoom + reflectVec * max(0.0, min(min(wall.x, wall.y), wall.z)) - roomEye);`,
         ),
       );
   };
@@ -144,8 +176,14 @@ export function mirrorRoom(m: THREE.MeshPhysicalMaterial, low: THREE.Vector3, hi
 const cache = new Map<string, THREE.MeshPhysicalMaterial>();
 
 /** Shared material; do not dispose. Unknown names give plain paint. */
-export function libraryMaterial(name: string, color: string, extra: { polish?: boolean; /** The shape brings its own texture coordinates, in repeats of `userData.metres`. */ own?: boolean } = {}): THREE.MeshPhysicalMaterial {
-  const key = `${name}|${color}|${extra.polish ? 1 : 0}${extra.own ? "o" : ""}`;
+export function libraryMaterial(name: string, color: string, extra: {
+  polish?: boolean;
+  /** The shape brings its own texture coordinates, in repeats of userData.metres. */
+  own?: boolean;
+  /** Lay horizontal stone courses continuously across separate wall pieces. */
+  coursed?: boolean;
+} = {}): THREE.MeshPhysicalMaterial {
+  const key = `${name}|${color}|${extra.polish ? 1 : 0}${extra.own ? "o" : ""}${extra.coursed ? "c" : ""}`;
   const known = cache.get(key);
   if (known) return known;
   if (name === "tile") return brickTiles(color);
@@ -179,13 +217,14 @@ export function libraryMaterial(name: string, color: string, extra: { polish?: b
     const s = realSurfaces().plaster;
     m.map = s.map;
     m.bumpMap = extra.polish ? null : (s.bump ?? null);
-    m.bumpScale = 0.12;
+    m.bumpScale = 0.08;
     m.roughness = extra.polish ? 0.45 : 0.92;
     m.userData[extra.own ? "metres" : "project"] = s.metres;
     return m;
   }
   m.userData[extra.own ? "metres" : "project"] = METRES[name];
-  m.userData.vary = !extra.own;
+  m.userData.vary = !extra.own && !extra.coursed;
+  if (extra.coursed) m.userData.upright = m.userData.coursed = true;
   void Promise.all([texture(name, "color"), texture(name, "normal"), texture(name, "rough")]).then(([map, normal, rough]) => {
     if (map) {
       m.map = map;

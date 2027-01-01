@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./workspace.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 /* laptop windows: little height left for panels over the 3D view */
@@ -9,10 +10,15 @@
  * semantic success / warning / danger / info.
  */
 :root {
-  --radius: 0.5rem;
+  --radius: 0.625rem;
+  --rail-size: clamp(218px, 16.55vw, 276px);
+  --ink: #14181c;
+  --paper: #fafaf8;
+  --concrete: #e3e3de;
+  --blueprint: #1f6fc4;
 
-  --background: #fafaf8;
-  --foreground: #14181c;
+  --background: var(--paper);
+  --foreground: var(--ink);
   --card: oklch(1 0 0);
   --card-foreground: #14181c;
   --popover: oklch(1 0 0);
@@ -21,9 +27,9 @@
   --muted-foreground: #596069;
   --accent: #efeee9;
   --accent-foreground: #14181c;
-  --border: #e3e3de;
-  --input: #d5d6d0;
-  --ring: #a87a00;
+  --border: #d1d5da;
+  --input: #79838d;
+  --ring: var(--blueprint);
 
   --primary: #14181c;
   --primary-foreground: #ffffff;
@@ -34,7 +40,7 @@
   --brand: #f7ce51;
   --brand-foreground: #14181c;
   /* what is picked on a drawing: must differ from the ink of the walls */
-  --pick: #1f6fc4;
+  --pick: var(--blueprint);
 
   --success: oklch(0.56 0.14 155);
   --success-soft: oklch(0.95 0.04 155);
@@ -49,7 +55,7 @@
   --info-soft: oklch(0.95 0.03 235);
   --info-soft-foreground: oklch(0.43 0.11 240);
 
-  --sidebar: #f4f4f0;
+  --sidebar: #101519;
 
   /* Chart tokens (dataviz reference palette, light). */
   --chart-surface: #ffffff;
@@ -74,18 +80,18 @@
 }
 
 .dark {
-  --background: #101315;
+  --background: #0d1115;
   --foreground: #f3f3f0;
-  --card: #181c1f;
+  --card: #13191e;
   --card-foreground: #f3f3f0;
-  --popover: #1b1f23;
+  --popover: #181f25;
   --popover-foreground: #f3f3f0;
   --muted: #23282c;
-  --muted-foreground: #a4abb2;
+  --muted-foreground: #bcc5ce;
   --accent: #262c31;
   --accent-foreground: #f3f3f0;
-  --border: #2d3338;
-  --input: #3a4147;
+  --border: #39444f;
+  --input: #74818d;
   --ring: #f7ce51;
 
   --primary: #f7ce51;
@@ -95,7 +101,7 @@
 
   --brand: #f7ce51;
   --brand-foreground: #14181c;
-  --pick: #6db0f2;
+  --pick: #82bcff;
 
   --success: oklch(0.68 0.15 155);
   --success-soft: oklch(0.3 0.06 155);
@@ -110,7 +116,7 @@
   --info-soft: oklch(0.3 0.06 240);
   --info-soft-foreground: oklch(0.86 0.07 235);
 
-  --sidebar: #13171a;
+  --sidebar: #080c10;
 
   --chart-surface: #191919;
   --chart-grid: #303030;
@@ -218,8 +224,11 @@
   }
   h1 {
     font-family: var(--font-display);
-    font-stretch: 112%;
+    font-stretch: 100%;
+    font-weight: 800;
+    letter-spacing: -.035em;
   }
+  :where(button:not(:disabled), [role="button"]:not([aria-disabled="true"])) { cursor: pointer; }
   :focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
@@ -292,25 +301,6 @@
   from { opacity: 0; transform: translateY(-14%); }
 }
 
-/* Dashboard: the sky over the building follows the clock */
-.scene { background: var(--sky); transition: color 400ms; }
-.scene[data-sky="dawn"] { --sky: linear-gradient(170deg, #f3c9b0 0%, #f9e2c9 45%, #fdf3e0 100%); --orb: #fff3d6; --veil: rgb(255 246 232 / 0.55); }
-.scene[data-sky="day"] { --sky: linear-gradient(170deg, #9fcdea 0%, #cfe6f1 48%, #f6f0dd 100%); --orb: #fff6cf; --veil: rgb(240 248 252 / 0.6); }
-.scene[data-sky="dusk"] { --sky: linear-gradient(170deg, #221c40 0%, #653a5e 52%, #d9824f 100%); --orb: #ffcf8a; --veil: rgb(24 17 44 / 0.62); }
-.scene[data-sky="night"] { --sky: linear-gradient(170deg, #080d1a 0%, #131d38 52%, #2a3a63 100%); --orb: #eef2ff; --veil: rgb(8 13 26 / 0.45); }
-.scene-veil { background: linear-gradient(90deg, var(--veil), transparent 55%); }
-.scene-orb {
-  left: 80%; top: 1.6rem;
-  width: 3.4rem; height: 3.4rem; border-radius: 50%; background: var(--orb);
-  box-shadow: 0 0 2.5rem 0.6rem color-mix(in srgb, var(--orb) 55%, transparent), 0 0 8rem 3rem color-mix(in srgb, var(--orb) 22%, transparent);
-  transition: left 1.2s ease, top 1.2s ease, background 600ms;
-}
-@media (min-width: 64rem) { .scene-orb { left: var(--x); top: var(--y); } }
-.scene[data-sky="night"] .scene-orb { width: 2.4rem; height: 2.4rem; }
-.scene-stars { opacity: 0; transition: opacity 800ms; background-image: radial-gradient(1.2px 1.2px at 12% 18%, #fff, transparent), radial-gradient(1px 1px at 31% 9%, #fff, transparent), radial-gradient(1.4px 1.4px at 46% 26%, #fff, transparent), radial-gradient(1px 1px at 58% 12%, #fff, transparent), radial-gradient(1.2px 1.2px at 71% 31%, #fff, transparent), radial-gradient(1px 1px at 83% 8%, #fff, transparent), radial-gradient(1.5px 1.5px at 92% 24%, #fff, transparent), radial-gradient(1px 1px at 24% 38%, #fff, transparent), radial-gradient(1px 1px at 66% 44%, #fff, transparent); }
-.scene[data-sky="night"] .scene-stars { opacity: 0.85; }
-.scene[data-sky="dusk"] .scene-stars { opacity: 0.3; }
-
 /* from the drawing to the keys: one colour, step by step stronger */
 :root { --way-1: #f6dc8c; --way-2: #eebd3c; --way-3: #c48f12; --way-4: #855f0a; --way-5: #3f2e08; }
 .dark { --way-1: #594517; --way-2: #8a691b; --way-3: #bd9022; --way-4: #ecbf45; --way-5: #fbe7ab; }
@@ -324,19 +314,6 @@
 /* what the building of a card stands on */
 .model-stage { background: radial-gradient(120% 90% at 50% 8%, #fdf6e0 0%, #f1efe6 55%, #e7e5db 100%); }
 .dark .model-stage { background: radial-gradient(120% 90% at 50% 8%, #333a42 0%, #20262b 60%, #191e22 100%); }
-
-/* the menu: ink with the faint lines of a drawing, in both looks */
-.side-menu {
-  color-scheme: dark;
-  scrollbar-color: rgb(255 255 255 / 0.22) transparent;
-  color: #fff;
-  background:
-    linear-gradient(180deg, transparent 40%, #14181c 100%),
-    repeating-linear-gradient(0deg, rgb(255 255 255 / 0.028) 0 1px, transparent 1px 28px),
-    repeating-linear-gradient(90deg, rgb(255 255 255 / 0.028) 0 1px, transparent 1px 28px),
-    #14181c;
-}
-.dark .side-menu { box-shadow: inset -1px 0 0 rgb(255 255 255 / 0.08); }
 
 /* Property visits: the line of the guided tour. */
 .tour-line { appearance: none; height: 1.5rem; background: transparent; cursor: pointer; }

@@ -828,6 +828,8 @@ export interface ProjectSummary {
   updated_at: IsoDate;
   latest_total: Money | null;
   latest_estimate_at: IsoDate | null;
+  latest_built_up_area_sqft?: number | null;
+  latest_cost_per_sqft?: Money | null;
 }
 
 export interface CreateProjectRequest {

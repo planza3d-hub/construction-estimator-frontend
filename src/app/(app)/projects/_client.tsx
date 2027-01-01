@@ -7,8 +7,8 @@ import { PROJECT_STATUSES } from "@/lib/types";
 import { toNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useOptionLabel, useProjects } from "@/hooks/queries";
-import { canEdit, useAuth } from "@/lib/auth";
-import { isStep, stepOf, STEPS } from "@/lib/stages";
+import { canEdit, may, useAuth } from "@/lib/auth";
+import { inScope, isStep, projectScope, SCOPES, stepOf, STEPS } from "@/lib/stages";
 import { useSites } from "@/lib/works/hooks";
 import { PageContainer } from "@/components/layout/page";
 import { PageHeader } from "@/components/common/page-header";
@@ -63,6 +63,7 @@ export default function ProjectsPage() {
   // chosen on the dashboard
   const wanted = params.get("step");
   const step = isStep(wanted) ? wanted : null;
+  const scope = step ? null : projectScope(params.get("scope"), may(user, "see_cost"));
   const sites = useSites();
   const [shown, setShown] = React.useState(12);
   const createOpen = params.get("new") === "1";
@@ -76,18 +77,22 @@ export default function ProjectsPage() {
         .map((c) => ({ value: c, label: c })),
     [all],
   );
+  const scoped = React.useMemo(() => {
+    if (scope) return all.filter(p => inScope(p, scope));
+    if (!step) return all;
+    const bySite = new Map((sites.data ?? []).map((s) => [s.project_id, s]));
+    return all.filter(p => stepOf(p, bySite) === step);
+  }, [all, scope, step, sites.data]);
   const counts = React.useMemo(() => {
-    const m: Record<string, number> = { all: all.length };
-    for (const p of all) m[p.status] = (m[p.status] ?? 0) + 1;
+    const m: Record<string, number> = { all: scoped.length };
+    for (const p of scoped) m[p.status] = (m[p.status] ?? 0) + 1;
     return m;
-  }, [all]);
+  }, [scoped]);
 
   const rows = React.useMemo(() => {
     const q = query.trim().toLowerCase();
-    const bySite = new Map((sites.data ?? []).map((s) => [s.project_id, s]));
-    const list = all.filter(
+    const list = scoped.filter(
       (p) =>
-        (!step || stepOf(p, bySite) === step) &&
         (status === "all" || p.status === status) &&
         (!city || p.city === city) &&
         (!q ||
@@ -104,15 +109,15 @@ export default function ProjectsPage() {
       });
     }
     return list;
-  }, [all, query, status, city, sort, step, sites.data]);
+  }, [scoped, query, status, city, sort]);
 
-  const filtered = query || status !== "all" || city || step;
+  const filtered = query || status !== "all" || city || step || scope;
 
   return (
     <PageContainer>
       <PageHeader
         title="Projects"
-        description="Every building you work on. Point at one to lift its floors apart."
+        description="Find a project by name, client or city."
         actions={
           canEdit(user) && (
             <Button onClick={() => setCreateOpen(true)}>
@@ -122,8 +127,8 @@ export default function ProjectsPage() {
         }
       />
 
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-        <div className="relative lg:w-80">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="relative w-full sm:min-w-56 sm:flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={query}
@@ -133,7 +138,7 @@ export default function ProjectsPage() {
             aria-label="Search projects"
           />
         </div>
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by status">
+        <div className="order-last flex w-full flex-wrap gap-1.5 2xl:order-none 2xl:w-auto" role="group" aria-label="Filter by status">
           {(["all", ...PROJECT_STATUSES] as const).map((s) => (
             <button
               key={s}
@@ -141,9 +146,9 @@ export default function ProjectsPage() {
               aria-pressed={status === s}
               onClick={() => setStatus(s)}
               className={cn(
-                "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 status === s
-                  ? "border-primary/30 bg-primary-soft text-primary-soft-foreground"
+                  ? "border-transparent bg-brand text-brand-foreground"
                   : "bg-card text-muted-foreground hover:text-foreground",
               )}
             >
@@ -152,7 +157,7 @@ export default function ProjectsPage() {
             </button>
           ))}
         </div>
-        <div className="flex items-center gap-2 lg:ml-auto">
+        <div className="flex max-w-full items-center gap-2 lg:ml-auto">
           <Select
             className="w-44"
             aria-label="Filter by city"
@@ -177,15 +182,15 @@ export default function ProjectsPage() {
         </div>
       </div>
 
-      {step && (
+      {(step || scope) && (
         <p className="-mt-2">
           <button type="button" onClick={() => router.replace(pathname, { scroll: false })} className="inline-flex h-8 items-center gap-1.5 rounded-full bg-foreground pl-3 pr-2 text-xs font-medium text-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
-            {STEPS.find((s) => s.step === step)?.label} <X className="size-3.5" aria-label="Show all steps" />
+            {scope ? SCOPES[scope] : STEPS.find((s) => s.step === step)?.label} <X className="size-3.5" aria-label="Clear dashboard filter" />
           </button>
         </p>
       )}
 
-      {projects.isPending ? (
+      {projects.isPending || (step && sites.isPending) ? (
         view === "table" ? (
           <Card>
             <TableSkeleton rows={6} cols={6} />
@@ -201,6 +206,8 @@ export default function ProjectsPage() {
         <Card>
           <ErrorState error={projects.error} onRetry={() => projects.refetch()} />
         </Card>
+      ) : step && sites.isError ? (
+        <Card><ErrorState error={sites.error} onRetry={() => sites.refetch()} /></Card>
       ) : all.length === 0 ? (
         <Card>
           <EmptyState
@@ -230,7 +237,7 @@ export default function ProjectsPage() {
                     setQuery("");
                     setStatus("all");
                     setCity(null);
-                    if (step) router.replace(pathname, { scroll: false });
+                    if (step || scope) router.replace(pathname, { scroll: false });
                   }}
                 >
                   Clear filters

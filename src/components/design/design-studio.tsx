@@ -62,6 +62,7 @@ export function DesignStudio({ projectId }: { projectId: string }) {
   const list = React.useMemo(() => plans.data ?? [], [plans.data]);
   // ?concept=<room> opens that room in 3D with the concept panel
   const params = useSearchParams();
+  const startWalking = params.get("view") === "walk" || params.get("view") === "3d";
   const concept = params.get("concept");
   // …&floor=<plan>: room ids repeat from floor to floor
   const onFloor = params.get("floor");
@@ -224,7 +225,7 @@ export function DesignStudio({ projectId }: { projectId: string }) {
           return on ? (
             <DropdownMenu key={p.id}>
               <DropdownMenuTrigger asChild>
-                <button role="tab" aria-selected className="flex h-7 shrink-0 items-center gap-1 rounded-md bg-card px-2.5 text-xs font-semibold shadow-sm">
+                <button role="tab" aria-selected className="flex h-7 shrink-0 items-center gap-1 rounded-md bg-brand px-2.5 text-xs font-semibold text-brand-foreground">
                   <Layers className="size-3.5 text-primary" />
                   {p.name}
                   {p.levels > 1 && <span className="text-muted-foreground">×{p.levels}</span>}
@@ -275,7 +276,7 @@ export function DesignStudio({ projectId }: { projectId: string }) {
         projectId={projectId}
         initialPlan={active}
         studio={{
-          start3d: !!concept || !!front,
+          start3d: !!concept || !!front || startWalking,
           backHref: `/projects/${projectId}`,
           backLabel: projectName,
           header,
@@ -288,7 +289,7 @@ export function DesignStudio({ projectId }: { projectId: string }) {
             setActiveId(p.id);
           },
           render3d: (_plan, commit) => (
-            <Building3D plans={merged} intake={project.data?.intake} title={projectName} structure={structure.data} onReviewStructure={editable ? () => openStructure("review") : undefined} projectId={projectId} concept={concept} conceptFloor={onFloor} trend={trend} colours={colours} like={photo} startFront={front} onPlanEdit={(id, change) => editPlan(id, change, commit)} />
+            <Building3D startWalking={startWalking} plans={merged} intake={project.data?.intake} title={projectName} structure={structure.data} onReviewStructure={editable ? () => openStructure("review") : undefined} projectId={projectId} concept={concept} conceptFloor={onFloor} trend={trend} colours={colours} like={photo} startFront={front} onPlanEdit={(id, change) => editPlan(id, change, commit)} />
           ),
           actions: (plan) => (
             <>
