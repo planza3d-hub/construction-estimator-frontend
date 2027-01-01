@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { OutlineLogo as Logo } from "@/components/common/logo";
 import { ArrowRight } from "lucide-react";
-import { BRAND, inApp } from "./brand";
+import { BRAND } from "./brand";
 import { Boq } from "./boq";
 import { Enter } from "./enter";
 import { Journey } from "./journey";
@@ -41,9 +41,9 @@ export function Welcome() {
     <div className={s.page}>
       <div className={s.progress} aria-hidden />
       <header className={s.top}>
-        <a href="#top" className={s.logo}>
+        <Link href="/" aria-label={`Back to ${BRAND} home`} className={s.logo}>
           <Logo />
-        </a>
+        </Link>
         <nav aria-label="On this page">
           {NAV.map(([href, label]) => (
             <a key={href} href={href}>
@@ -81,7 +81,7 @@ export function Welcome() {
         </section>
         <Torch>
           <h2>Bring one drawing. See what&rsquo;s inside it.</h2>
-          <Link href={inApp("/design")} className={s.primary}>
+          <Link href="/design" className={s.primary}>
             Open the studio <ArrowRight aria-hidden />
           </Link>
         </Torch>

@@ -2,10 +2,8 @@
 // One continuous flight: the drawing becomes the house, then every picture
 // opens inside a window, a doorway or a mirror of the one before it.
 import * as React from "react";
-import Link from "next/link";
 import { ArrowRight, MoveHorizontal } from "lucide-react";
 import { useMotionValueEvent, useReducedMotion, useScroll, useSpring } from "framer-motion";
-import { inApp } from "./brand";
 import { PHOTOS, lines, sizes, type Box, type Photo } from "./photos";
 import s from "./welcome.module.css";
 
@@ -198,10 +196,10 @@ export function Journey() {
             ))}
           </h1>
           <div>
-            <p>Upload a floor plan. Get a 3D home you can walk through, rooms you can restyle, and a bill of quantities measured from the same walls.</p>
-            <Link href={inApp("/design")} className={s.primary}>
-              Open the studio <ArrowRight aria-hidden />
-            </Link>
+            <p>Drag the divider to reveal the house. Scroll through the rooms, then explore a sample floor plan and estimate.</p>
+            <button type="button" onClick={() => still ? layers.current[1]?.scrollIntoView({ block: "center" }) : go(1)} className={s.primary}>
+              Explore rooms <ArrowRight aria-hidden />
+            </button>
           </div>
         </div>
         <input className={s.slide} type="range" min={0} max={100} step={0.5} defaultValue={REST} disabled={now > 0} onChange={(e) => drag(Number(e.currentTarget.value))} aria-label="Slide between the drawing and the finished home" />

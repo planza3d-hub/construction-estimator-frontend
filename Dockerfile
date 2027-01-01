@@ -1,13 +1,13 @@
-# The web app as a small container. Both addresses are fixed when it is built.
+# The browser uses the web origin for both navigation and /api/v1.
 FROM node:24-bookworm-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
-ARG NEXT_PUBLIC_API_URL=/api/v1
+ARG NEXT_PUBLIC_SITE_URL=https://planza3d.com
 ARG NEXT_PUBLIC_APP_NAME="Planza3D"
 ARG API_INTERNAL_URL=http://gateway.railway.internal:8080
-ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL NEXT_PUBLIC_APP_NAME=$NEXT_PUBLIC_APP_NAME \
+ENV NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL NEXT_PUBLIC_APP_NAME=$NEXT_PUBLIC_APP_NAME \
     API_INTERNAL_URL=$API_INTERNAL_URL NEXT_OUTPUT=standalone NEXT_TELEMETRY_DISABLED=1
 RUN npm run build
 

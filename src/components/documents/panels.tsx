@@ -261,7 +261,7 @@ export function VersionsPanel({ onBring }: { onBring: (d: DocData) => void }) {
 // ---------------------------------------------------------------- finish, send, sign
 
 const HAPPENED: Record<string, string> = { made: "Made", asked: "Asked for approval", sent_back: "Taken back or sent back", finished: "Finished", approved: "Approved", sent: "Marked as sent", reopened: "Opened again to change", cancelled: "Cancelled", link_on: "Link made", link_off: "Link closed", opened: "Opened for the first time by the other side", signed: "Signed", signed_all: "Signed, now complete", unsigned: "Signature taken back", deleted: "Moved to the bin", restored: "Taken out of the bin", declined: "Asked for a change" };
-export const signUrl = (key: string | null) => (key && typeof window !== "undefined" ? `${process.env.NEXT_PUBLIC_APP_URL || window.location.origin}/sign/${key}` : "");
+export const signUrl = (key: string | null) => (key && typeof window !== "undefined" ? `${window.location.origin}/sign/${key}` : "");
 export const slotsOf = (d: DocData): Slot[] => { const out: Slot[] = []; const walk = (n: import("@tiptap/core").JSONContent) => { if (n.type === "signs") out.push(...((n.attrs?.slots as Slot[]) ?? [])); n.content?.forEach(walk); }; walk(d.content); return out; };
 
 export function SendPanel() {

@@ -261,7 +261,7 @@
   max-width: 50ch;
   font-size: 18px;
 }
-.heroText a {
+.heroText :is(a,button) {
   pointer-events: auto;
 }
 @keyframes rise {
@@ -485,7 +485,10 @@
 }
 
 /* ------------------------------------------------ floor plan */
+/* Deep link to the furnished stage of the scroll sequence. */
+.furnished { position: absolute; top: 268vh; }
 .plan {
+  position: relative;
   height: 640vh;
   background: #0f1a25;
   color: #fff;
@@ -662,6 +665,7 @@
   transform: none;
 }
 @media (scripting: none), (prefers-reduced-motion: reduce) {
+  .furnished { top: 0; scroll-margin-top: 64px; }
   .plan {
     height: auto;
   }

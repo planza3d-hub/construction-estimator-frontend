@@ -11,7 +11,7 @@ const archivo = Archivo({ variable: "--font-archivo", subsets: ["latin"], axes: 
 export const metadata: Metadata = {
   title: { default: APP_NAME, template: `%s · ${APP_NAME}` },
   description: "Floor plan to 3D walkthrough, room design and bill of quantities.",
-  metadataBase: process.env.NEXT_PUBLIC_SITE_URL ? new URL(process.env.NEXT_PUBLIC_SITE_URL) : undefined,
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || (process.env.NODE_ENV === "production" ? "https://planza3d.com" : "http://localhost:3030")),
 };
 
 export const viewport: Viewport = {

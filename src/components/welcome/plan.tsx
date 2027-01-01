@@ -126,13 +126,20 @@ export function Plan() {
   React.useEffect(() => {
     if (still) return;
     for (const el of section.current!.querySelectorAll<HTMLElement>("[data-part]")) parts.current[el.dataset.part!] = el;
-    const first = requestAnimationFrame(() => show(smooth.get()));
+    // Opening a sample link can restore scroll before the spring receives its first event.
+    const place = () => {
+      const bounds = section.current!.getBoundingClientRect();
+      const progress = clamp((window.innerHeight - bounds.top) / bounds.height);
+      smooth.jump(progress);
+      show(progress);
+    };
+    const first = requestAnimationFrame(place);
     // the turning home is only fetched by people who are about to see it
     const eye = new IntersectionObserver(
       ([e]) => {
         if (!e.isIntersecting || film.current) return;
         film.current = reel(parts.current.turn as HTMLCanvasElement, innerWidth < 861 ? "plan-s" : "plan");
-        show(smooth.get());
+        place();
       },
       { rootMargin: "150% 0px" },
     );
@@ -147,6 +154,7 @@ export function Plan() {
 
   return (
     <section ref={section} className={s.plan} id="plan">
+      <span id="furnished" className={s.furnished} aria-hidden />
       <div className={s.planPin}>
         <div className={s.planText}>
           <h2>It all starts with a flat floor plan.</h2>
