@@ -51,6 +51,15 @@ export function inScope(p: ProjectSummary, scope: ProjectScope) {
   return projectPrice(p) !== null && (scope === "valued" || projectArea(p) !== null);
 }
 
+// A failed refresh can leave the last successful list in the query cache.
+// An empty workspace needs a successful response, and lost access wins over cached data.
+export function portfolioState(status: "pending" | "error" | "success", active: number, errorStatus?: number) {
+  if (status === "pending") return "loading";
+  if (status === "success") return active ? "ready" : "empty";
+  if (errorStatus === 401 || errorStatus === 403) return "denied";
+  return active ? "stale" : "unavailable";
+}
+
 // A project without a measured area still contributes to portfolio value.
 // Only include the same set of estimates in both halves of the unit rate.
 export function portfolio(projects: ProjectSummary[], sites: SiteRow[], includeCosts: boolean) {

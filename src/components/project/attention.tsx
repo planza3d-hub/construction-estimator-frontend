@@ -21,16 +21,15 @@ interface Item {
   late?: boolean;
 }
 
-/** null while it is still being looked up. */
 export function useWaiting() {
   const { user } = useAuth();
   const costs = may(user, "see_cost");
   const leads = may(user, "see_marketing");
   const overview = useOverview(30, leads);
   const sites = useSites({ live: true });
+  const pending = sites.isPending || (leads && overview.isPending);
   const items = React.useMemo(() => {
-    if (sites.isPending || (leads && overview.isPending)) return null;
-    const n = overview.data?.now;
+    const n = leads ? overview.data?.now : undefined;
     const items: Item[] = [];
     if (n?.waiting) items.push({ icon: <Clock />, text: few(n.waiting, "new lead waits for a first call", "new leads wait for a first call"), where: "Leads", href: "/marketing/leads?show=waiting", late: true });
     if (n?.unread) items.push({ icon: <MessageCircle />, text: few(n.unread, "chat to answer", "chats to answer"), where: "WhatsApp", href: "/marketing/whatsapp" });
@@ -45,9 +44,9 @@ export function useWaiting() {
       if (s.defects > 0) items.push({ icon: <Wrench />, text: few(s.defects, "defect not closed", "defects not closed"), where: s.name, href: to("quality") });
     }
     return items.sort((a, b) => Number(!!b.late) - Number(!!a.late));
-  }, [leads, costs, overview.data, overview.isPending, sites.data, sites.isPending]);
+  }, [leads, costs, overview.data, sites.data]);
   const failed = [sites.isError && "site", leads && overview.isError && "lead"].filter(Boolean);
-  return { items, failed, retry() {
+  return { items, pending, failed, retry() {
     if (sites.isError) void sites.refetch();
     if (leads && overview.isError) void overview.refetch();
   } };
@@ -56,9 +55,8 @@ export function useWaiting() {
 const FIRST = 3;
 
 export function Attention() {
-  const { items, failed, retry } = useWaiting();
+  const { items: list, pending, failed, retry } = useWaiting();
   const [all, setAll] = React.useState(false);
-  const list = items ?? [];
   return (
     <section id="waiting" aria-labelledby="waiting-title" className={s.attention}>
       <h2 id="waiting-title">Needs attention</h2>
@@ -66,9 +64,10 @@ export function Attention() {
         Some {failed.join(" and ")} updates are unavailable.{" "}
         <button className="font-semibold underline" onClick={retry}>Retry</button>
       </div>}
-      {items === null ? (
+      {pending && (
         <p role="status" className="mt-4 text-sm text-muted-foreground">Checking for updates…</p>
-      ) : list.length ? (
+      )}
+      {list.length ? (
         <ul>
           {(all ? list : list.slice(0, FIRST)).map((i, index) => (
             <li key={i.href + i.text + index}>
@@ -83,7 +82,7 @@ export function Attention() {
             </li>
           ))}
         </ul>
-      ) : !failed.length && (
+      ) : !pending && !failed.length && (
         <div role="status" className="flex flex-1 flex-col items-center justify-center gap-2 py-6 text-center">
           <CheckCheck className="size-8 text-success" />
           <p className="font-semibold">All clear</p>

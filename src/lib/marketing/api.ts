@@ -8,7 +8,7 @@ const m = (p: string) => `/marketing/${p}`;
 const post = <T>(p: string, body: unknown = {}) => request<T>(m(p), { method: "POST", body });
 
 export const marketing = {
-  overview: (days: number) => request<Overview>(m("overview"), { query: { days } }),
+  overview: (days: number) => request<Overview>(m("overview"), { query: { days }, signal: AbortSignal.timeout(10_000) }),
   /** Claude looks at the figures. Costs money on every call. */
   advice: (days: number) => request<Advice>(m("advice"), { method: "POST", query: { days } }),
   sync: () => post<{ new: number; accounts: number; problems: string[] }>("sync"),

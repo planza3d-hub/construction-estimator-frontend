@@ -302,7 +302,7 @@ export const api = {
   },
 
   projects: {
-    list: () => request<ProjectSummary[]>("/projects"),
+    list: () => request<ProjectSummary[]>("/projects", { signal: AbortSignal.timeout(10_000) }),
     get: (id: string) => request<Project>(`/projects/${id}`),
     create: (body: CreateProjectRequest) => request<Project>("/projects", { method: "POST", body }),
     update: (id: string, body: UpdateProjectRequest) =>

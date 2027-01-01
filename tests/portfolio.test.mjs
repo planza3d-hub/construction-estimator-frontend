@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { inScope, portfolio, projectScope, stepOf } from "../src/lib/stages.ts";
+import { inScope, portfolio, portfolioState, projectScope, stepOf } from "../src/lib/stages.ts";
 
 function project(id, value, area, status = "draft") {
   return { id, latest_total: value, latest_built_up_area_sqft: area, status, updated_at: "2026-12-0" + id };
@@ -13,6 +13,21 @@ const projects = [
   project("4", null, 1600),
   project("5", "9000000", 1000, "archived"),
 ];
+
+test("a failed project request never implies an empty workspace", () => {
+  assert.equal(portfolioState("pending", 0), "loading");
+  assert.equal(portfolioState("error", 0, 503), "unavailable");
+  assert.equal(portfolioState("error", 0, 0), "unavailable");
+  assert.equal(portfolioState("success", 0), "empty");
+});
+
+test("cached projects survive transient errors but disappear on loss of access", () => {
+  assert.equal(portfolioState("error", 1, 503), "stale");
+  assert.equal(portfolioState("error", 1, 0), "stale");
+  assert.equal(portfolioState("error", 1, 401), "denied");
+  assert.equal(portfolioState("error", 1, 403), "denied");
+  assert.equal(portfolioState("success", 1), "ready");
+});
 
 test("value uses all estimates and unit cost weights only those with an area", () => {
   const result = portfolio(projects, [], true);

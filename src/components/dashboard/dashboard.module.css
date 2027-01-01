@@ -75,7 +75,7 @@ button.eyebrow:hover { text-decoration: underline; text-underline-offset: 4px; }
 }
 .actions, .tools, .switch { display: flex; align-items: center; }
 .actions { flex-wrap: wrap; gap: 1.32cqw; margin-top: 3.2cqw; }
-.actions a, .tools button, .switch {
+.actions :is(a, button), .tools button, .switch {
   display: inline-flex; align-items: center; justify-content: center; gap: .55em;
   border-radius: 8px; border: 1px solid var(--input);
   min-height: clamp(39px, 3.65cqw, 54px);
@@ -84,8 +84,8 @@ button.eyebrow:hover { text-decoration: underline; text-underline-offset: 4px; }
   transition: background .16s, box-shadow .16s;
 }
 .switch { font-size: 14px; min-height: 40px; }
-.actions a:first-child { background: var(--primary); border-color: transparent; color: var(--primary-foreground); font-weight: 700; }
-.actions a:hover,.tools button:hover,.switch:hover { box-shadow: 0 0 0 2px var(--foreground); }
+.actions :is(a, button):first-child { background: var(--primary); border-color: transparent; color: var(--primary-foreground); font-weight: 700; }
+.actions :is(a, button):hover,.tools button:hover,.switch:hover { box-shadow: 0 0 0 2px var(--foreground); }
 .actions svg,.tools svg,.switch svg { width: 1.28em; height: 1.28em; stroke-width: 1.85; }
 .tools { position: absolute; z-index: 2; top: 1cqw; right: 1cqw; gap: .8cqw; }
 .tools button { min-height: 0; height: clamp(36px,3.42cqw,49px); padding: 0 .56em; }
@@ -126,7 +126,7 @@ button.eyebrow:hover { text-decoration: underline; text-underline-offset: 4px; }
   .copy { padding-block: 3cqw; width: 39%; }
   .art { width: 69%; }
   .actions { gap: 8px; margin-top: 2.3cqw; }
-  .actions a { padding: 0 10px; }
+  .actions :is(a, button) { padding: 0 10px; }
   .figure { padding: 5px 1.6cqw; gap: 1.2cqw; }
   .tools { top: 8px; right: 8px; }
   .attention, .pipeline { min-height: 0; padding-block: 16px; }
@@ -151,7 +151,7 @@ button.eyebrow:hover { text-decoration: underline; text-underline-offset: 4px; }
   .estimate strong { font-size: clamp(24px,6cqw,32px); }
   .estimate p { font-size: 13px; }
   .actions { margin-top: 14px; }
-  .actions a { min-height: 42px; font-size: 14px; }
+  .actions :is(a, button) { min-height: 42px; font-size: 14px; }
   .caption { bottom: 1px; right: 5px; }
   .metrics { padding: 0; grid-template-columns: repeat(2, minmax(0,1fr)); }
   .figure { gap: 12px; padding: 12px; }
@@ -175,7 +175,7 @@ button.eyebrow:hover { text-decoration: underline; text-underline-offset: 4px; }
 }
 @container (max-width:346px) {
   .copy { padding-inline: 13px; }
-  .actions a { font-size: 13px; gap: 5px; padding: 0 8px; }
+  .actions :is(a, button) { font-size: 13px; gap: 5px; padding: 0 8px; }
   .figure { padding-inline: 8px; }
   .figure strong { font-size: 16px; }
   .figure>svg { display: none; }

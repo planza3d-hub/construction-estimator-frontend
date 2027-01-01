@@ -3,7 +3,7 @@ import * as React from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useTheme } from "next-themes";
-import { ChevronDown, Moon, Sun } from "lucide-react";
+import { ChevronDown, Moon, RotateCw, Sun } from "lucide-react";
 import { canEdit, may, useAuth } from "@/lib/auth";
 import { formatINR, formatINRCompact, formatIndian } from "@/lib/format";
 import { projectArea, projectPrice, STEPS, type Step } from "@/lib/stages";
@@ -34,7 +34,7 @@ function Courtyard({ night }: { night: boolean }) {
   );
 }
 
-export function Scene({ list, loading }: { list: Shown[]; loading: boolean }) {
+export function Scene({ list, loading, onRetry }: { list: Shown[]; loading: boolean; onRetry?: () => void }) {
   const { user } = useAuth();
   const { resolvedTheme, setTheme } = useTheme();
   const [selected, select] = React.useState<string>();
@@ -61,6 +61,15 @@ export function Scene({ list, loading }: { list: Shown[]; loading: boolean }) {
         {loading ? (
           <div className="grid animate-pulse gap-5" role="status" aria-label="Loading recent projects">
             <Skeleton className="h-4 w-32" /><Skeleton className="h-12 w-4/5" /><Skeleton className="h-8 w-1/2" />
+          </div>
+        ) : onRetry ? (
+          <div role="status">
+            <span className={s.eyebrow}>Your workspace</span>
+            <h2 className={s.name}>Projects unavailable</h2>
+            <p className={s.subtitle}>We couldn’t load your projects. We’ll keep trying automatically.</p>
+            <div className={s.actions}>
+              <button type="button" onClick={onRetry}><RotateCw /> Try again</button>
+            </div>
           </div>
         ) : p ? (
           <>

@@ -22,7 +22,7 @@ const upload = (path: string, file: Blob, name: string, fields: Record<string, s
 export type SiteSettings = Omit<Site, "project_id" | "name" | "link_key" | "seen_at">;
 
 export const works = {
-  sites: () => request<SiteRow[]>(w("sites")),
+  sites: () => request<SiteRow[]>(w("sites"), { signal: AbortSignal.timeout(10_000) }),
   site: (id: string) => request<SiteState>(of(id)),
   start: (id: string, start_on: string | null) => post(of(id), { start_on }),
   settings: (id: string, b: SiteSettings) => patch(of(id), b),
